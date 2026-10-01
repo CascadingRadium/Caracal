@@ -1,0 +1,34 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "io",
+    srcs = ["io.cpp"],
+    hdrs = ["io.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "io_test",
+    srcs = ["io_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":io"],
+)
+
+cc_library(
+    name = "mapped_file",
+    srcs = ["mapped_file.cpp"],
+    hdrs = ["mapped_file.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "mapped_file_test",
+    srcs = ["mapped_file_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":io",
+        ":mapped_file",
+    ],
+)

@@ -1,0 +1,32 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "query_service",
+    srcs = ["query_service.cpp"],
+    hdrs = ["query_service.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/data:cluster",
+        "//src/ivf:ivf_index",
+        "//src/snapshot",
+        "//src/snapshot:snapshot_factory",
+        "//src/utils:he_server",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "query_service_test",
+    srcs = ["query_service_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":query_service",
+        "//src/algo:kmeans",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+    ],
+)
+

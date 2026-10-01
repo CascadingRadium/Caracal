@@ -1,0 +1,48 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "session",
+    srcs = ["session.cpp"],
+    hdrs = ["session.hpp"],
+    copts = CARACAL_COPTS,
+    # SPU's static libraries need libm; .bazelrc's static libstdc++ link line
+    # does not pull it in on its own.
+    linkopts = ["-lm"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@spulib//libspu/core:context",
+        "@spulib//libspu/mpc:factory",
+        "@yacl//yacl/link:context",
+        "@yacl//yacl/link:factory",
+    ],
+)
+
+cc_library(
+    name = "secure_topk",
+    srcs = ["secure_topk.cpp"],
+    hdrs = ["secure_topk.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "@spulib//libspu/core:context",
+        "@spulib//libspu/core:ndarray_ref",
+        "@spulib//libspu/core:type",
+        "@spulib//libspu/mpc/cheetah:state",
+        "@spulib//libspu/mpc/cheetah:type",
+        "@spulib//libspu/mpc/cheetah/nonlinear:compare_prot",
+        "@spulib//libspu/mpc/cheetah/ot",
+        "@yacl//yacl/link:context",
+    ],
+)
+
+cc_test(
+    name = "secure_topk_test",
+    size = "medium",
+    srcs = ["secure_topk_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":secure_topk",
+        ":session",
+    ],
+)

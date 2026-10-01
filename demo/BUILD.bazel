@@ -1,0 +1,56 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "demo_util",
+    hdrs = ["demo_util.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+# Offline: generate 100k vectors, run k-means, write the index file.
+cc_binary(
+    name = "build_index",
+    srcs = ["build_index.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":demo_util",
+        "//src/algo:kmeans",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+    ],
+)
+
+# Online: open the index (mmap) through the API layer and run queries.
+cc_binary(
+    name = "query_demo",
+    srcs = ["query_demo.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":demo_util",
+        "//src/api:query_service",
+        "//src/data:distance",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+    ],
+)
+
+# Client and server threads talking over an in-process channel.
+cc_binary(
+    name = "client_server_demo",
+    srcs = ["client_server_demo.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":demo_util",
+        "//src/rpc:channel",
+        "//src/rpc:client",
+        "//src/api:query_service",
+        "//src/rpc:server",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+        "//src/mpc:session",
+        "//src/utils:quantize",
+    ],
+)

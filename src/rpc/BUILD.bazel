@@ -1,0 +1,80 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "messages",
+    hdrs = ["messages.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = ["//src/data:cluster"],
+)
+
+cc_library(
+    name = "channel",
+    hdrs = ["channel.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
+)
+
+cc_library(
+    name = "server",
+    srcs = ["server.cpp"],
+    hdrs = ["server.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":channel",
+        ":messages",
+        "//src/api:query_service",
+        "//src/mpc:secure_topk",
+        "//src/mpc:session",
+        "//src/snapshot",
+        "//src/utils:bfv",
+        "//src/utils:he_server",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "client",
+    srcs = ["client.cpp"],
+    hdrs = ["client.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":channel",
+        ":messages",
+        "//src/data:cluster",
+        "//src/mpc:secure_topk",
+        "//src/mpc:session",
+        "//src/utils:bfv",
+        "//src/utils:he_client",
+        "//src/utils:quantize",
+    ],
+)
+
+cc_test(
+    name = "channel_test",
+    srcs = ["channel_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":channel"],
+)
+
+cc_test(
+    name = "client_server_test",
+    srcs = ["client_server_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":channel",
+        ":client",
+        "//src/api:query_service",
+        ":server",
+        "//src/algo:kmeans",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+        "//src/mpc:session",
+        "//src/utils:quantize",
+    ],
+)

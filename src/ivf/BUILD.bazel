@@ -1,0 +1,29 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "ivf_index",
+    srcs = ["ivf_index.cpp"],
+    hdrs = ["ivf_index.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/data:cluster",
+        "//src/data:distance",
+        "//src/data:vector_table",
+    ],
+)
+
+cc_test(
+    name = "ivf_index_test",
+    size = "medium",
+    srcs = ["ivf_index_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":ivf_index",
+        "//src/algo:kmeans",
+        "//src/data:cluster",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+    ],
+)

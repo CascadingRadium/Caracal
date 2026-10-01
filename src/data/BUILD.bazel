@@ -1,0 +1,63 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "vector_generator",
+    srcs = ["vector_generator.cpp"],
+    hdrs = ["vector_generator.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "vector_generator_test",
+    srcs = ["vector_generator_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":vector_generator"],
+)
+
+cc_library(
+    name = "vector_table",
+    srcs = ["vector_table.cpp"],
+    hdrs = ["vector_table.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":distance",
+        ":vector_generator",
+    ],
+)
+
+cc_library(
+    name = "distance",
+    hdrs = ["distance.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "cluster",
+    srcs = ["cluster.cpp"],
+    hdrs = ["cluster.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "cluster_test",
+    srcs = ["cluster_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":distance",
+    ],
+)
+
+cc_test(
+    name = "vector_table_test",
+    srcs = ["vector_table_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":vector_generator",
+        ":vector_table",
+    ],
+)

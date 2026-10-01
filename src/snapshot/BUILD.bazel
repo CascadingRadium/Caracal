@@ -1,0 +1,50 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "snapshot",
+    srcs = ["snapshot.cpp"],
+    hdrs = ["snapshot.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/data:cluster",
+        "//src/data:distance",
+        "//src/ivf:ivf_index",
+        "//src/utils:he_server",
+        "//src/utils:quantize",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "snapshot_factory",
+    srcs = ["snapshot_factory.cpp"],
+    hdrs = ["snapshot_factory.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":snapshot",
+        "//src/io:mapped_file",
+        "//src/ivf:ivf_index",
+        "//src/utils:quantize",
+    ],
+)
+
+cc_test(
+    name = "snapshot_test",
+    srcs = ["snapshot_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":snapshot",
+        ":snapshot_factory",
+        "//src/algo:kmeans",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+        "//src/utils:he_client",
+        "//src/utils:he_server",
+        "//src/utils:quantize",
+        "@seal//:seal",
+    ],
+)
