@@ -1,0 +1,45 @@
+module(
+    name = "caracal",
+    version = "0.0.1",
+    compatibility_level = 1,
+)
+
+bazel_dep(name = "spulib", version = "0.9.4")
+bazel_dep(name = "psi", version = "0.6.0.dev250507")
+bazel_dep(name = "yacl", version = "0.4.5b10-nightly-20250110")
+bazel_dep(name = "seal", version = "4.1.1")
+bazel_dep(name = "emp-tool", version = "0.2.5.bcr.1")
+bazel_dep(name = "emp-ot", version = "0.2.4.bcr.1")
+bazel_dep(name = "rules_cuda", version = "0.2.3")
+bazel_dep(name = "grpc", version = "1.66.0.bcr.4")
+bazel_dep(name = "protobuf", version = "27.3")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+http_archive(
+    name = "emp-sh2pc",
+    build_file_content = """
+cc_library(
+    name = "emp-sh2pc",
+    hdrs = glob(["emp-sh2pc/*.h"]),
+    includes = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@emp-ot//:emp-ot",
+        "@emp-tool//:emp-tool",
+    ],
+)
+""",
+    sha256 = "95e98fcb7e58a4a69942280aadf95b832cdd2a202acf7905c1b482f8bef56559",
+    strip_prefix = "emp-sh2pc-0.2.2",
+    urls = ["https://github.com/emp-toolkit/emp-sh2pc/archive/refs/tags/0.2.2.tar.gz"],
+)
+
+single_version_override(
+    module_name = "grpc",
+    version = "1.66.0.bcr.4",
+)
+
+single_version_override(
+    module_name = "protobuf",
+    version = "27.3",
+)

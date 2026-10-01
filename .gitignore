@@ -68,6 +68,9 @@ vcpkg_installed/
 Testing/
 .cache/
 
+# Bazel output symlinks 
+/bazel-*
+
 # MD files
 CLAUDE.md
 AGENTS.md
