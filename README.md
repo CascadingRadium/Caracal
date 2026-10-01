@@ -11,7 +11,7 @@ never sees the rest of the database.
 
 ## Features
 
-- **Approximate nearest-neighbor search** over an IVF index
+- **Private vector search:** query a database you can't see, with a query it can't read
 - **Query privacy:** the server never sees the query or the results
 - **Database privacy:** the client learns only its top-*k* IDs, nothing
   else about the stored vectors
