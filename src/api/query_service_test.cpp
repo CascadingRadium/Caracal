@@ -9,11 +9,20 @@
 #include <utility>
 #include <vector>
 
+#include <algorithm>
+#include <cstdint>
+
+#include "seal/seal.h"
 #include "src/algo/kmeans.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
 #include "src/io/io.hpp"
 #include "src/ivf/ivf_index.hpp"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
+#include "src/utils/he_client.hpp"
+#include "src/utils/he_server.hpp"
+#include "src/utils/quantize.hpp"
 
 namespace {
 
@@ -33,6 +42,17 @@ using caracal::data::VectorId;
 using caracal::data::VectorTable;
 using caracal::io::IO;
 using caracal::ivf::IvfIndex;
+using caracal::pir::Answer;
+using caracal::pir::kPirPlainBits;
+using caracal::pir::PirClient;
+using caracal::pir::PirHeParams;
+using caracal::pir::PirParams;
+using caracal::pir::PirServer;
+using caracal::snapshot::PackLists;
+using caracal::snapshot::PirLayout;
+using caracal::utils::HeClient;
+using caracal::utils::HeServer;
+using caracal::utils::Quantize8;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -121,6 +141,76 @@ void TestNprobeClampedToListCount() {
   CHECK(service.nprobe() == 20);
 }
 
+// Private steps 1 and 3 together, as the protocol runs them: one snapshot
+// for the whole query; the centroid-distance step runs on it, then the
+// client asks for shuffled labels through PIR, and the shares it and the
+// server end up with add back (+-1 per value) to the real list behind each
+// label.
+void TestSelectSingleSharesTheShuffledList() {
+  const auto path = TempDir() / "service_pir.bin";
+  const IvfIndex reference = WriteIndex(path);
+  const QueryService service =
+      QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 9});
+
+  // The query's snapshot carries its shuffle through every step.
+  const caracal::snapshot::Snapshot snapshot = service.NewSnapshot();
+  HeClient dist_client;
+  const HeServer dist_server({}, dist_client.public_key_bytes());
+  std::vector<seal::Ciphertext> enc_query;
+  for (const std::uint32_t v : Quantize8(std::vector<std::float32_t>(16, 0.4F32))) {
+    enc_query.push_back(dist_client.Encrypt(std::vector<std::uint64_t>{v}));
+  }
+  const auto table = service.CentroidDistanceShares(snapshot, dist_server, enc_query);
+  CHECK(table.labels.size() == 20);
+
+  // PIR keys for this session: the client's HE blocks make them, the
+  // server's PIR module holds the public parts.
+  const auto he_params = PirHeParams();
+  HeClient pir_he0(he_params[0]);
+  HeClient pir_he1(he_params[1]);
+  const HeServer pir_server_he0(he_params[0], pir_he0.public_key_bytes());
+  const HeServer pir_server_he1(he_params[1], pir_he1.public_key_bytes());
+  PirClient client(service.pir_params(), pir_he0, pir_he1);
+  const auto galois = client.GaloisKeysBytes();
+  const PirServer server(service.pir_params(), pir_server_he0, pir_server_he1,
+                         galois[0], galois[1]);
+
+  const PirLayout layout = service.pir_layout();
+  CHECK(service.pir_params().num_elements == 20);
+  CHECK(service.pir_params().element_coeffs == layout.element_values());
+  const auto lists = PackLists(reference, layout);
+  const std::size_t len = layout.element_values();
+
+  constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
+  std::size_t shuffled = 0;
+  for (const std::size_t label : {0UL, 7UL, 19UL}) {
+    // The client sends only the encoded selector.
+    const Answer answer =
+        service.SelectSingle(server, snapshot, client.EncodeSelector(label));
+    const auto client_share = client.DecodeReply(answer.for_client);
+    const std::size_t real = snapshot.real_list_id(label);
+    shuffled += (real != label);
+    for (std::size_t i = 0; i < len; ++i) {
+      const std::uint64_t sum = (client_share[i] + answer.server_shares[i]) % kT;
+      const std::uint64_t want = lists[real * len + i];
+      const std::uint64_t diff = (sum + kT - want) % kT;
+      CHECK(std::min(diff, kT - diff) <= 1);
+    }
+  }
+  CHECK(shuffled > 0);  // the labels really went through the shuffle
+
+  // A PIR server made for other parameters is refused.
+  const PirParams wrong{.num_elements = 19, .element_coeffs = len};
+  PirClient wrong_client(wrong, pir_he0, pir_he1);
+  const auto wrong_keys = wrong_client.GaloisKeysBytes();
+  const PirServer wrong_server(wrong, pir_server_he0, pir_server_he1,
+                               wrong_keys[0], wrong_keys[1]);
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)service.SelectSingle(wrong_server, snapshot,
+                               wrong_client.EncodeSelector(0));
+  }));
+}
+
 void TestErrors() {
   const auto path = TempDir() / "service_errors.bin";
   (void)WriteIndex(path);
@@ -151,6 +241,7 @@ int main() {
   TestGetVectorsReturnsRowsInOrder();
   TestSearchIsStableAcrossShuffles();
   TestNprobeClampedToListCount();
+  TestSelectSingleSharesTheShuffledList();
   TestErrors();
   std::puts("query_service_test: all checks passed");
   return 0;

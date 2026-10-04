@@ -8,17 +8,6 @@
 
 namespace caracal::utils {
 
-namespace {
-
-// round(x * t / q) mod t, for x in [0, q).
-std::uint64_t ScaleRound(std::uint64_t x, std::uint64_t t, std::uint64_t q) {
-  const unsigned __int128 num =
-      static_cast<unsigned __int128>(x) * t + (q >> 1);
-  return static_cast<std::uint64_t>(num / q) % t;
-}
-
-}  // namespace
-
 HeServer::HeServer(BfvParams params,
                    std::span<const std::uint8_t> client_public_key)
     : params_(params),
@@ -26,6 +15,15 @@ HeServer::HeServer(BfvParams params,
       public_key_(LoadPublicKey(context_, client_public_key)),
       encryptor_(context_, public_key_),
       evaluator_(context_) {}
+
+seal::Ciphertext HeServer::EncryptZero(seal::parms_id_type parms_id) const {
+  if (!context_.get_context_data(parms_id)) {
+    throw std::invalid_argument("HeServer::EncryptZero: unknown parms_id");
+  }
+  seal::Ciphertext zero;
+  encryptor_.encrypt_zero(parms_id, zero);
+  return zero;
+}
 
 std::vector<seal::Ciphertext> HeServer::InnerProducts(
     std::span<const seal::Ciphertext> enc_query,

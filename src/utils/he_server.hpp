@@ -36,11 +36,17 @@ class HeServer {
     return params_.poly_degree;
   }
   [[nodiscard]] std::uint64_t plain_modulus() const noexcept {
-    return std::uint64_t{1} << params_.plain_bits;
+    return PlainModulus(params_);
   }
   [[nodiscard]] const seal::SEALContext& context() const noexcept {
     return context_;
   }
+
+  // A fresh public-key encryption of zero at level `parms_id` (not in NTT
+  // form). Adding it to a ciphertext re-randomizes it without changing what
+  // it encrypts. Throws std::invalid_argument if `parms_id` is not a level of
+  // this context.
+  [[nodiscard]] seal::Ciphertext EncryptZero(seal::parms_id_type parms_id) const;
 
   // Encrypted inner products (OpenPanther DisServer::DoDistanceCmp).
   // enc_query[j] encrypts q_j as a constant polynomial; `rows` is row-major,

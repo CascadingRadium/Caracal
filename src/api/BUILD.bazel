@@ -9,7 +9,9 @@ cc_library(
     deps = [
         "//src/data:cluster",
         "//src/ivf:ivf_index",
+        "//src/pir:seal_pir",
         "//src/snapshot",
+        "//src/snapshot:pir_layout",
         "//src/snapshot:snapshot_factory",
         "//src/utils:he_server",
         "@seal//:seal",
@@ -27,6 +29,12 @@ cc_test(
         "//src/data:vector_table",
         "//src/io",
         "//src/ivf:ivf_index",
+        "//src/pir:seal_pir",
+        "//src/snapshot:pir_layout",
+        "//src/utils:he_client",
+        "//src/utils:he_server",
+        "//src/utils:quantize",
+        "@seal//:seal",
     ],
 )
 

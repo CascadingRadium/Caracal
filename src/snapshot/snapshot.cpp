@@ -81,6 +81,19 @@ EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
   return out;
 }
 
+pir::Answer Snapshot::pir_select_single(
+    const pir::PirServer& pir, const pir::PirDatabase& db,
+    const pir::EncodedSelector& selector) const {
+  if (pir.params().num_elements != num_lists() ||
+      db.params().num_elements != num_lists()) {
+    throw std::invalid_argument(
+        "Snapshot::pir_select_single: PIR not made for this index");
+  }
+  // Grid cell s holds real list shuffled_to_real_[s], so the cell the client
+  // selects is its shuffled label.
+  return pir.Respond(pir.DecodeSelector(selector), db, shuffled_to_real_);
+}
+
 std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {
   if (shuffled_id >= shuffled_to_real_.size()) {
     throw std::out_of_range("Snapshot: shuffled list ID out of range");

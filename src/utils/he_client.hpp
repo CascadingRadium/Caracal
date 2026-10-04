@@ -17,8 +17,8 @@ namespace caracal::utils {
 
 // The client's homomorphic-encryption instance, set up the way OpenPanther's
 // DisClient sets up its own: BFV on Microsoft SEAL at 128-bit security, with
-// coefficient encoding. t is a power of two, so SIMD batching is unavailable;
-// each value occupies one polynomial coefficient.
+// coefficient encoding: each value occupies one polynomial coefficient (t is
+// usually a power of two, which rules out SIMD batching anyway).
 //
 // It generates the key pair and keeps the secret key. Only the public key is
 // meant to leave the client (see public_key_bytes()).
@@ -28,8 +28,7 @@ namespace caracal::utils {
 class HeClient {
  public:
   // Builds the SEAL context and generates a fresh key pair. Throws
-  // std::invalid_argument if poly_degree is not 2048 or 4096, plain_bits is
-  // outside [2, 32], or SEAL rejects the parameters.
+  // std::invalid_argument if MakeBfvContext rejects the parameters.
   explicit HeClient(BfvParams params = {});
 
   HeClient(const HeClient&) = delete;
@@ -40,7 +39,7 @@ class HeClient {
     return params_.poly_degree;
   }
   [[nodiscard]] std::uint64_t plain_modulus() const noexcept {
-    return std::uint64_t{1} << params_.plain_bits;
+    return PlainModulus(params_);
   }
   // Total bit length of the ciphertext modulus q.
   [[nodiscard]] int coeff_modulus_bits() const;
@@ -56,6 +55,13 @@ class HeClient {
   [[nodiscard]] std::vector<std::uint8_t> public_key_bytes() const {
     return SaveSeal(public_key_);
   }
+
+  // Galois keys for the given Galois elements, in SEAL's serialized (seeded)
+  // form, ready to send to the server. They let the server apply the
+  // automorphisms x -> x^elt to the client's ciphertexts; like the public key
+  // they reveal nothing about the secret key. Not thread-safe.
+  [[nodiscard]] std::vector<std::uint8_t> GaloisKeysBytes(
+      std::span<const std::uint32_t> galois_elts);
 
   // Encrypts one polynomial: coeffs[i] becomes coefficient i, the rest are
   // zero. Uses secret-key (symmetric) encryption, as DisClient does for its

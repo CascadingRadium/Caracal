@@ -38,13 +38,22 @@ std::vector<data::VectorId> QueryService::Search(
   return ids;
 }
 
-CentroidShareStep QueryService::CentroidDistanceShares(
-    const utils::HeServer& he,
+snapshot::EncryptedCentroidDistances QueryService::CentroidDistanceShares(
+    const snapshot::Snapshot& snapshot, const utils::HeServer& he,
     std::span<const seal::Ciphertext> enc_query) const {
-  snapshot::Snapshot snap = factory_.NewSnapshot();
-  snapshot::EncryptedCentroidDistances table =
-      snap.encrypted_centroid_distances(he, enc_query);
-  return CentroidShareStep{std::move(snap), std::move(table)};
+  return snapshot.encrypted_centroid_distances(he, enc_query);
+}
+
+pir::Answer QueryService::SelectSingle(
+    const pir::PirServer& pir, const snapshot::Snapshot& snapshot,
+    const pir::EncodedSelector& selector) const {
+  const pir::PirParams expected = pir_params();
+  if (pir.params().num_elements != expected.num_elements ||
+      pir.params().element_coeffs != expected.element_coeffs) {
+    throw std::invalid_argument(
+        "QueryService::SelectSingle: PIR server not made with pir_params()");
+  }
+  return snapshot.pir_select_single(pir, factory_.pir_database(), selector);
 }
 
 std::vector<std::vector<std::float32_t>> QueryService::GetVectors(

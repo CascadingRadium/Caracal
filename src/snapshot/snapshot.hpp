@@ -15,6 +15,7 @@
 #include "seal/seal.h"
 #include "src/data/cluster.hpp"
 #include "src/ivf/ivf_index.hpp"
+#include "src/pir/seal_pir.hpp"
 #include "src/utils/he_server.hpp"
 
 namespace caracal::snapshot {
@@ -93,6 +94,19 @@ class Snapshot {
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
       const utils::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
+
+  // Panther's step 5 for one list, server side (PIR -> secret shares). The
+  // client asked, through `selector`, for the list with some shuffled ID s,
+  // without revealing s. `pir` expands the selector and answers over `db`
+  // (every list, in real ID order) with grid cell s mapped to real list
+  // real_list_id(s): this snapshot's shuffle, applied by indexing, at no
+  // cost. The client's share of list s goes in Answer::for_client; the
+  // server keeps Answer::server_shares. Throws std::invalid_argument if
+  // `pir` or `db` was not made for num_lists() lists, or the selector is
+  // malformed.
+  [[nodiscard]] pir::Answer pir_select_single(
+      const pir::PirServer& pir, const pir::PirDatabase& db,
+      const pir::EncodedSelector& selector) const;
 
   // Centroid / vector IDs / size of the list with shuffled ID `shuffled_id`.
   // Throw std::out_of_range if shuffled_id >= num_lists().

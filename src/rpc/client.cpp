@@ -13,7 +13,12 @@ namespace caracal::rpc {
 
 Client::Client(Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link,
                utils::BfvParams he_params)
-    : channel_(channel), he_(he_params), mpc_link_(std::move(mpc_link)) {}
+    : channel_(channel), he_(he_params), mpc_link_(std::move(mpc_link)) {
+  const auto pir_params = pir::PirHeParams();
+  for (std::size_t layer = 0; layer < 2; ++layer) {
+    pir_he_[layer] = std::make_unique<utils::HeClient>(pir_params[layer]);
+  }
+}
 
 template <typename T>
 T Client::Call(Request request) {
@@ -49,11 +54,63 @@ std::vector<std::vector<std::float32_t>> Client::GetVectors(
 
 void Client::Shutdown() { (void)Call<ShutdownResponse>(ShutdownRequest{}); }
 
-void Client::RegisterHeKey() {
-  (void)Call<RegisterHeKeyResponse>(
-      RegisterHeKeyRequest{.poly_degree = he_.params().poly_degree,
-                           .plain_bits = he_.params().plain_bits,
-                           .public_key = he_.public_key_bytes()});
+DatabaseInfo Client::Hello() {
+  const DatabaseInfo info = Info();
+  if (info.pir_points_per_list == 0) {
+    throw ServerError("the database does not support PIR");
+  }
+  // The PIR grid (and so the Galois keys) depends on the database's shape.
+  const snapshot::PirLayout layout{.dims = info.dims,
+                                   .points_per_list = info.pir_points_per_list};
+  const pir::PirParams params{.num_elements = info.num_lists,
+                              .element_coeffs = layout.element_values()};
+  auto pir = std::make_unique<pir::PirClient>(params, *pir_he_[0], *pir_he_[1]);
+  const auto galois = pir->GaloisKeysBytes();
+
+  (void)Call<HelloResponse>(HelloRequest{
+      .poly_degree = he_.params().poly_degree,
+      .plain_bits = he_.params().plain_bits,
+      .public_key = he_.public_key_bytes(),
+      .pir_public_keys = {pir_he_[0]->public_key_bytes(),
+                          pir_he_[1]->public_key_bytes()},
+      .pir_galois_keys = {galois[0], galois[1]}});
+  pir_ = std::move(pir);
+  pir_layout_ = layout;
+  return info;
+}
+
+void Client::Goodbye() {
+  (void)Call<GoodbyeResponse>(GoodbyeRequest{});
+  pir_.reset();
+}
+
+void Client::BeginQuery() { (void)Call<BeginQueryResponse>(BeginQueryRequest{}); }
+
+void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
+
+ListShare Client::SelectSingle(std::uint32_t label) {
+  if (pir_ == nullptr) {
+    throw std::logic_error("Client::SelectSingle: call Hello first");
+  }
+  ListShare out;
+  SelectSingleRequest request{pir_->EncodeSelector(label).ToBytes()};
+  for (const auto& bytes : request.selector) {
+    out.bytes_sent += bytes.size();
+  }
+  const SelectSingleResponse response =
+      Call<SelectSingleResponse>(std::move(request));
+  for (const auto& bytes : response.reply) {
+    out.bytes_received += bytes.size();
+  }
+  out.shares = pir_->DecodeReply(pir_->LoadReply(response.reply));
+  return out;
+}
+
+const snapshot::PirLayout& Client::pir_layout() const {
+  if (pir_ == nullptr) {
+    throw std::logic_error("Client::pir_layout: call Hello first");
+  }
+  return pir_layout_;
 }
 
 CentroidShareTable Client::CentroidDistanceShares(

@@ -22,6 +22,8 @@
 #include "src/io/io.hpp"
 #include "src/ivf/ivf_index.hpp"
 #include "src/mpc/session.hpp"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
@@ -38,13 +40,19 @@ constexpr std::size_t kK = 10;
 constexpr std::size_t kNumQueries = 5;
 constexpr std::size_t kNprobe = 32;   // lists to select (k of ApproxTopK)
 constexpr std::size_t kNumBins = 64;  // stage-1 bins
+// Lists fetched by PIR. The protocol fetches all kNprobe selected lists; the
+// demo fetches the first few to keep the run short.
+constexpr std::size_t kPirFetches = 4;
 
-// What each party ends up holding after the private step. Only main reads
+// What each party ends up holding after the private steps. Only main reads
 // both, after the threads finish, to check the protocol; neither party ever
 // sees the other's half.
 struct Outcome {
   std::optional<rpc::CentroidShareTable> client_half;  // client thread writes
   std::vector<std::uint32_t> selected_labels;          // client thread writes
+  std::vector<rpc::ListShare> fetched;                 // client thread writes
+  snapshot::PirLayout pir_layout;                      // client thread writes
+  // Copied at EndQuery, just before the server destroys it.
   std::optional<rpc::PendingQuery> server_half;        // server thread writes
 };
 
@@ -59,9 +67,11 @@ void ServerMain(rpc::Channel& channel,
         path.c_str(), open_time.Seconds(),
         server.service().vectors_mapped() ? "yes" : "no");
 
+    server.set_query_observer([&outcome](const rpc::PendingQuery& query) {
+      outcome.server_half = query;
+    });
     const std::size_t answered = server.Run();
     Log("server", "shutdown after answering %zu requests\n", answered);
-    outcome.server_half = server.pending();
   } catch (const std::exception& e) {
     Log("server", "failed: %s\n", e.what());
     channel.Close();  // never leave the client blocked
@@ -107,9 +117,20 @@ void ClientMain(rpc::Channel& channel,
           static_cast<double>(vectors[i][2]));
     }
 
+    // ---- Session: the client's public keys, once.
+    demo::Stopwatch hello_time;
+    (void)client.Hello();
+    outcome.pir_layout = client.pir_layout();
+    Log("client", "Hello -> sent the public keys (distance + 2 PIR layers with "
+        "Galois keys) in %.3f s; PIR element = %zu points x %zu values\n",
+        hello_time.Seconds(), outcome.pir_layout.points_per_list,
+        outcome.pir_layout.point_values());
+
+    // ---- One private query, under one fresh shuffle.
+    client.BeginQuery();
+    Log("client", "BeginQuery -> the server took a fresh snapshot\n");
+
     // ---- Private step 1 (Panther step 2): secret-shared centroid distances.
-    client.RegisterHeKey();
-    Log("client", "RegisterHeKey -> sent the public key\n");
     demo::Stopwatch step_time;
     rpc::CentroidShareTable table = client.CentroidDistanceShares(queries.row(0));
     Log("client", "CentroidDistanceShares(query 0) -> %zu rows in %.3f s, sent "
@@ -135,6 +156,21 @@ void ClientMain(rpc::Channel& channel,
         labels.c_str());
     outcome.client_half = std::move(table);
 
+    // ---- Private step 3 (Panther step 5): fetch selected lists by PIR.
+    for (std::size_t i = 0; i < kPirFetches; ++i) {
+      demo::Stopwatch pir_time;
+      outcome.fetched.push_back(client.SelectSingle(outcome.selected_labels[i]));
+      const rpc::ListShare& got = outcome.fetched.back();
+      Log("client", "SelectSingle(label %u) -> my share of the list in %.3f s%s, "
+          "sent %.2f MB, received %.2f MB\n",
+          outcome.selected_labels[i], pir_time.Seconds(),
+          i == 0 ? " (incl. building the PIR database)" : "",
+          static_cast<double>(got.bytes_sent) / 1e6,
+          static_cast<double>(got.bytes_received) / 1e6);
+    }
+    client.EndQuery();
+    Log("client", "EndQuery -> the server destroyed the snapshot and shares\n");
+
     // A bad request: the server answers with an error and keeps serving.
     try {
       const std::vector<std::float32_t> wrong(3, 0.0F32);
@@ -143,6 +179,8 @@ void ClientMain(rpc::Channel& channel,
       Log("client", "Search(wrong dims) -> server error: %s\n", e.what());
     }
 
+    client.Goodbye();
+    Log("client", "Goodbye -> the server dropped the keys\n");
     client.Shutdown();
     Log("client", "server acknowledged shutdown\n");
   } catch (const std::exception& e) {
@@ -224,6 +262,29 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   Log("main", "check: selected labels %s the secure bin minima; %zu of the "
       "true %zu nearest lists selected (approximate top-k)\n",
       exact ? "are exactly" : "are NOT", overlap, kNprobe);
+
+  // PIR: client share + server share of each fetched list vs. the list
+  // packed in plaintext.
+  const snapshot::PirLayout& layout = outcome.pir_layout;
+  const auto lists = snapshot::PackLists(index, layout);
+  const std::size_t len = layout.element_values();
+  const std::uint64_t pt = std::uint64_t{1} << pir::kPirPlainBits;
+  std::uint64_t pir_max_err = 0;
+  std::size_t pir_exact = 0;
+  for (std::size_t i = 0; i < outcome.fetched.size(); ++i) {
+    const std::size_t real = s.snapshot.real_list_id(outcome.selected_labels[i]);
+    for (std::size_t v = 0; v < len; ++v) {
+      const std::uint64_t sum =
+          (outcome.fetched[i].shares[v] + s.list_shares[i][v]) % pt;
+      const std::uint64_t err = (sum + pt - lists[real * len + v]) % pt;
+      pir_max_err = std::max(pir_max_err, std::min(err, pt - err));
+      pir_exact += (err == 0);
+    }
+  }
+  Log("main", "check: %zu lists fetched by PIR, client + server = the real "
+      "list behind each label in %zu of %zu values, max error %llu\n",
+      outcome.fetched.size(), pir_exact, outcome.fetched.size() * len,
+      static_cast<unsigned long long>(pir_max_err));
 }
 
 }  // namespace

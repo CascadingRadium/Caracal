@@ -45,6 +45,21 @@ SnapshotFactory::SnapshotFactory(ivf::IvfIndex index,
   quantized_ = std::move(quantized);
 }
 
+PirLayout SnapshotFactory::pir_layout() const { return MakePirLayout(*index_); }
+
+pir::PirParams SnapshotFactory::pir_params() const {
+  return {.num_elements = index_->num_lists(),
+          .element_coeffs = pir_layout().element_values()};
+}
+
+const pir::PirDatabase& SnapshotFactory::pir_database() const {
+  std::call_once(pir_->once, [this] {
+    const PirLayout layout = pir_layout();
+    pir_->db.emplace(pir_params(), PackLists(*index_, layout));
+  });
+  return *pir_->db;
+}
+
 Snapshot SnapshotFactory::NewSnapshot() const {
   std::vector<std::uint32_t> perm(index_->num_lists());
   std::iota(perm.begin(), perm.end(), std::uint32_t{0});

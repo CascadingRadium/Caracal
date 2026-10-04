@@ -5,6 +5,7 @@
 #error "Caracal requires C++23 (build with -std=gnu++23, see bazel/copts.bzl)"
 #endif
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -18,6 +19,8 @@
 #include "src/rpc/messages.hpp"
 #include "src/data/cluster.hpp"
 #include "src/mpc/session.hpp"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
 
 namespace caracal::rpc {
@@ -34,6 +37,16 @@ struct CentroidShareTable {
   std::size_t bytes_received = 0;
 };
 
+// The client's half of one list fetched by private step 3 (PIR). Added to
+// the server's half mod 2^12 it gives the list's packed values (laid out as
+// Client::pir_layout()), +-1 per value.
+struct ListShare {
+  std::vector<std::uint32_t> shares;
+  // Communication for this step.
+  std::size_t bytes_sent = 0;
+  std::size_t bytes_received = 0;
+};
+
 // Thrown when the server answers a request with an ErrorResponse.
 class ServerError : public std::runtime_error {
  public:
@@ -43,9 +56,13 @@ class ServerError : public std::runtime_error {
 // Asks a Server for data over a Channel. Each call sends one request and
 // blocks until the server's response arrives.
 //
-// The client also owns its homomorphic-encryption instance (BFV, Panther's
-// parameters), created with a fresh key pair at construction. Nothing is
-// encrypted or sent with it yet.
+// The client also owns its homomorphic-encryption instances, each created
+// with a fresh key pair at construction: one for distances (BFV, Panther's
+// parameters) and one per PIR layer (pir::PirHeParams). Only public keys
+// ever leave it, in Hello.
+//
+// Private queries follow the lifecycle in messages.hpp: Hello, then
+// BeginQuery / steps / EndQuery for each query, then Goodbye.
 //
 // Every call throws ServerError if the server reports an error, and
 // ChannelClosed if the channel closes before the response arrives. Calls from
@@ -78,16 +95,30 @@ class Client {
   // Asks the server to stop; returns once the server acknowledges.
   void Shutdown();
 
-  // Sends this client's HE public key to the server. Required once, before
-  // CentroidDistanceShares().
-  void RegisterHeKey();
+  // Opens a session. Asks for the public parameters (Info), sets up PIR for
+  // that database, and sends the server this client's public keys: the
+  // distance key, and per PIR layer the public key and the Galois keys the
+  // server needs to expand selectors. Returns the database's info. Throws
+  // ServerError if a session is already open or the database does not
+  // support PIR.
+  DatabaseInfo Hello();
 
-  // Private step 1 (Panther step 2). Quantizes `query` to 8 bits, encrypts
-  // each coordinate, and receives the client's half of the secret-shared
-  // centroid distance table: decrypts the H2A ciphertexts to inner-product
-  // shares and turns them into distance shares (||q||^2 - 2 * share mod t,
-  // as in OpenPanther). Throws ServerError if no key is registered or the
-  // query has the wrong dimension.
+  // Closes the session; the server drops the keys and any open query.
+  void Goodbye();
+
+  // Starts a query (the server takes a fresh shuffle) / ends it (the server
+  // destroys the query's snapshot and shares). Throw ServerError out of
+  // order (see messages.hpp).
+  void BeginQuery();
+  void EndQuery();
+
+  // Private step 1 (Panther step 2) of the open query. Quantizes `query` to
+  // 8 bits, encrypts each coordinate, and receives the client's half of the
+  // secret-shared centroid distance table: decrypts the H2A ciphertexts to
+  // inner-product shares and turns them into distance shares
+  // (||q||^2 - 2 * share mod t, as in OpenPanther). Throws ServerError
+  // outside a query, if the step already ran in it, or if the query has the
+  // wrong dimension.
   [[nodiscard]] CentroidShareTable CentroidDistanceShares(
       std::span<const std::float32_t> query);
 
@@ -101,7 +132,19 @@ class Client {
       const CentroidShareTable& table, std::size_t nprobe,
       std::size_t num_bins);
 
-  // The client's HE instance (holds the secret key).
+  // Private step 3 (Panther step 5, one list) of the open query: fetches the
+  // list with shuffled label `label` (one SelectClusters returned) by PIR.
+  // Sends only the encoded selector; returns this client's share of the
+  // list. Throws std::logic_error before Hello, std::out_of_range if
+  // label >= num_lists, ServerError before SelectClusters or after nprobe
+  // lists.
+  [[nodiscard]] ListShare SelectSingle(std::uint32_t label);
+
+  // The PIR element layout of this session's database, to read ListShares.
+  // Throws std::logic_error before Hello.
+  [[nodiscard]] const snapshot::PirLayout& pir_layout() const;
+
+  // The client's HE instance for distances (holds the secret key).
   [[nodiscard]] utils::HeClient& he() noexcept { return he_; }
 
  private:
@@ -112,6 +155,11 @@ class Client {
   Channel& channel_;
   std::mutex mu_;  // one request in flight at a time
   utils::HeClient he_;
+  // PIR: an HE block per layer (made at construction), and the PIR client
+  // and layout for the session's database (set by Hello).
+  std::array<std::unique_ptr<utils::HeClient>, 2> pir_he_;
+  std::unique_ptr<pir::PirClient> pir_;
+  snapshot::PirLayout pir_layout_;
   // MPC: the link, and the session over it, created at the first joint step
   // (session setup is itself joint; see mpc::Session).
   std::shared_ptr<yacl::link::Context> mpc_link_;

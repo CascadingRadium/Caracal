@@ -4,7 +4,9 @@
 #include "src/utils/he_client.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <stdexcept>
+#include <string>
 
 namespace caracal::utils {
 
@@ -30,6 +32,18 @@ HeClient::HeClient(BfvParams params)
 
 int HeClient::coeff_modulus_bits() const {
   return context_.key_context_data()->total_coeff_modulus_bit_count();
+}
+
+std::vector<std::uint8_t> HeClient::GaloisKeysBytes(
+    std::span<const std::uint32_t> galois_elts) {
+  const std::vector<std::uint32_t> elts(galois_elts.begin(), galois_elts.end());
+  try {
+    return SaveSeal(keygen_.create_galois_keys(elts));
+  } catch (const std::exception& e) {
+    throw std::invalid_argument(
+        std::string("HeClient::GaloisKeysBytes: bad Galois element: ") +
+        e.what());
+  }
 }
 
 seal::Ciphertext HeClient::Encrypt(std::span<const std::uint64_t> coeffs) const {

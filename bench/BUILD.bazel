@@ -1,0 +1,30 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# SIFT-1M run in Panther's shape, compared with Panther's reported numbers.
+cc_binary(
+    name = "panther_compare",
+    srcs = ["panther_compare.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//demo:demo_util",
+        "//src/algo:capped_clusters",
+        "//src/algo:kmeans",
+        "//src/api:query_service",
+        "//src/data:fvecs",
+        "//src/data:vector_table",
+        "//src/io",
+        "//src/ivf:ivf_index",
+        "//src/mpc:session",
+        "//src/pir:seal_pir",
+        "//src/rpc:channel",
+        "//src/rpc:client",
+        "//src/rpc:server",
+        "//src/snapshot:pir_layout",
+        "//src/utils:bfv",
+        "//src/utils:he_client",
+        "//src/utils:he_server",
+        "//src/utils:quantize",
+        "@seal//:seal",
+        "@yacl//yacl/link:context",
+    ],
+)

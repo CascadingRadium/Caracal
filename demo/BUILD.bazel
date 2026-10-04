@@ -4,6 +4,7 @@ cc_library(
     name = "demo_util",
     hdrs = ["demo_util.hpp"],
     copts = CARACAL_COPTS,
+    visibility = ["//bench:__pkg__"],
 )
 
 # Offline: generate 100k vectors, run k-means, write the index file.
@@ -51,6 +52,8 @@ cc_binary(
         "//src/io",
         "//src/ivf:ivf_index",
         "//src/mpc:session",
+        "//src/pir:seal_pir",
+        "//src/snapshot:pir_layout",
         "//src/utils:quantize",
     ],
 )

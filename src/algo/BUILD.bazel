@@ -13,6 +13,33 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "capped_clusters",
+    srcs = ["capped_clusters.cpp"],
+    hdrs = ["capped_clusters.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/data:cluster",
+        "//src/data:distance",
+        "//src/data:vector_table",
+    ],
+)
+
+cc_test(
+    name = "capped_clusters_test",
+    srcs = ["capped_clusters_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":capped_clusters",
+        ":kmeans",
+        "//src/data:cluster",
+        "//src/data:distance",
+        "//src/data:vector_generator",
+        "//src/data:vector_table",
+    ],
+)
+
 cc_test(
     name = "kmeans_test",
     size = "medium",

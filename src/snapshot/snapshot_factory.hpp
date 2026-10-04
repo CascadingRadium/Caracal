@@ -14,6 +14,8 @@
 #include <random>
 
 #include "src/ivf/ivf_index.hpp"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
 
 namespace caracal::snapshot {
@@ -63,7 +65,27 @@ class SnapshotFactory {
     return index_->vectors().borrowed();
   }
 
+  // PIR view of the index (Panther step 5): one element per list, laid out
+  // as pir_layout() describes. Both are public parameters. Throw
+  // std::invalid_argument if the index does not fit the layout (see
+  // MakePirLayout).
+  [[nodiscard]] PirLayout pir_layout() const;
+  [[nodiscard]] pir::PirParams pir_params() const;
+
+  // Every list packed as a PIR database, in real list ID order. Built on the
+  // first call (it is large: about 64 KiB per 4,096 values of every list)
+  // and shared by every later call; thread-safe. Throws like pir_layout(),
+  // and then retries on the next call.
+  [[nodiscard]] const pir::PirDatabase& pir_database() const;
+
  private:
+  // Lazily built PIR database, behind a pointer so the factory stays
+  // movable.
+  struct PirStore {
+    std::once_flag once;
+    std::optional<pir::PirDatabase> db;
+  };
+
   // Generator for the seeded (test) mode, shared by all calls.
   struct SeededRng {
     explicit SeededRng(std::uint64_t seed) : rng(seed) {}
@@ -74,6 +96,7 @@ class SnapshotFactory {
   std::shared_ptr<const ivf::IvfIndex> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
   std::unique_ptr<SeededRng> seeded_;  // null unless options.seed was set
+  std::shared_ptr<PirStore> pir_ = std::make_shared<PirStore>();
 };
 
 }  // namespace caracal::snapshot

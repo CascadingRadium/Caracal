@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -27,6 +28,14 @@ inline constexpr std::size_t kServerRank = 1;
 // network connection between client and server. Each thread gets one.
 [[nodiscard]] std::array<std::shared_ptr<yacl::link::Context>, 2>
 MakeInMemoryLinkPair(const std::string& id = "caracal");
+
+// The same pair over YACL's brpc (TCP) transport on 127.0.0.1, ports
+// base_port (rank 0) and base_port + 1 (rank 1), with default link options as
+// in OpenPanther's MakeLink. For measuring under a shaped loopback (tc
+// netem); both ends live in this process.
+[[nodiscard]] std::array<std::shared_ptr<yacl::link::Context>, 2>
+MakeLoopbackBrpcLinkPair(std::uint16_t base_port,
+                         const std::string& id = "caracal");
 
 // One party's secure-computation context: a SecretFlow SPU context running
 // the Cheetah two-party protocol (ring Z_2^32) over `link`. The OT-based

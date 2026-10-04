@@ -15,6 +15,8 @@
 
 #include "src/data/cluster.hpp"
 #include "seal/seal.h"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
 #include "src/snapshot/snapshot_factory.hpp"
 #include "src/utils/he_server.hpp"
@@ -28,14 +30,6 @@ struct QueryServiceOptions {
   // Tests only: makes the per-query cluster shuffles reproducible. Leave
   // unset in real use.
   std::optional<std::uint64_t> shuffle_seed = std::nullopt;
-};
-
-// Result of the first private step: the snapshot the query runs against
-// (its shuffle must be reused by later steps) and the secret-shared centroid
-// distance table.
-struct CentroidShareStep {
-  snapshot::Snapshot snapshot;
-  snapshot::EncryptedCentroidDistances table;
 };
 
 // The query layer over a serialized IVF index on disk.
@@ -78,15 +72,47 @@ class QueryService {
   [[nodiscard]] std::vector<std::vector<std::float32_t>> GetVectors(
       std::span<const data::VectorId> ids) const;
 
-  // Private step 1 (Panther step 2), server side: takes a new snapshot, then
-  // computes the encrypted centroid distances in its shuffled order and
-  // secret-shares them (see Snapshot::encrypted_centroid_distances).
-  // `enc_query` encrypts the client's 8-bit quantized query, one ciphertext
-  // per dimension, under the key `he` holds. Throws std::invalid_argument if
+  // Starts a private query: a snapshot with a fresh random shuffle of the
+  // list IDs. Every private step of that query must use this same snapshot,
+  // so a shuffled label means the same list throughout; the next query gets
+  // a new one.
+  [[nodiscard]] snapshot::Snapshot NewSnapshot() const {
+    return factory_.NewSnapshot();
+  }
+
+  // Private step 1 (Panther step 2), server side: computes the encrypted
+  // centroid distances in `snapshot`'s shuffled order and secret-shares them
+  // (see Snapshot::encrypted_centroid_distances). `enc_query` encrypts the
+  // client's 8-bit quantized query, one ciphertext per dimension, under the
+  // key `he` holds. Throws std::invalid_argument if
   // enc_query.size() != dims().
-  [[nodiscard]] CentroidShareStep CentroidDistanceShares(
-      const utils::HeServer& he,
+  [[nodiscard]] snapshot::EncryptedCentroidDistances CentroidDistanceShares(
+      const snapshot::Snapshot& snapshot, const utils::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
+
+  // Public PIR parameters of SelectSingle; the client builds its PirClient
+  // from pir_params() and reads the shares with pir_layout(). Throw
+  // std::invalid_argument if the index does not fit the PIR layout.
+  [[nodiscard]] snapshot::PirLayout pir_layout() const {
+    return factory_.pir_layout();
+  }
+  [[nodiscard]] pir::PirParams pir_params() const {
+    return factory_.pir_params();
+  }
+
+  // Private step 3 (Panther step 5, one list at a time), server side. The
+  // client sends only `selector`, its encoded (compressed) request for the
+  // list with some shuffled label s. The server passes it to `pir` (this
+  // session's PIR server, holding the client's keys), which decodes it into
+  // the full selector and answers over every list, with the labels of
+  // `snapshot` translated to real lists. `snapshot` must be this query's
+  // (from NewSnapshot), so s means the same list as in the earlier steps. Returns the reply for the client (its share of list
+  // s, laid out as pir_layout()) and the server's share. The first call
+  // builds the PIR database. Throws std::invalid_argument if `pir` was not
+  // made with pir_params() or the selector is malformed.
+  [[nodiscard]] pir::Answer SelectSingle(
+      const pir::PirServer& pir, const snapshot::Snapshot& snapshot,
+      const pir::EncodedSelector& selector) const;
 
   [[nodiscard]] std::size_t dims() const noexcept { return factory_.dims(); }
   [[nodiscard]] std::size_t num_vectors() const noexcept {

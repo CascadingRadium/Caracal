@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Client and Server on separate threads, talking only through a Channel.
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -19,6 +23,8 @@
 #include "src/data/vector_table.hpp"
 #include "src/io/io.hpp"
 #include "src/mpc/session.hpp"
+#include "src/pir/seal_pir.hpp"
+#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
 #include "src/ivf/ivf_index.hpp"
 
@@ -172,20 +178,21 @@ void TestPrivateCentroidDistances() {
     } catch (const ServerError&) {
       rejected_without_key = true;
     }
-    client.RegisterHeKey();
+    (void)client.Hello();
+    client.BeginQuery();
     table = client.CentroidDistanceShares(queries.row(0));
-    client.Shutdown();
+    client.Shutdown();  // the query stays open, for the checks below
   });
   client_thread.join();
   server_thread.join();
 
   CHECK(rejected_without_key);
-  CHECK(answered == 4);  // failed attempt, register, distances, shutdown
+  CHECK(answered == 6);  // failed attempt, Info, Hello, Begin, distances, shutdown
   CHECK(table.labels.size() == 20);
   CHECK(table.bytes_sent > 0 && table.bytes_received > 0);
-  CHECK(server.pending().has_value());
+  CHECK(server.query().has_value());
 
-  const auto& pending = *server.pending();
+  const auto& pending = *server.query();
   // The same index file the server opened, to compute plaintext answers.
   const ivf::IvfIndex index(io::IO::Read(IndexPath()));
 
@@ -239,8 +246,9 @@ void TestPrivateClusterSelection() {
   bool rejected_bad_params = false;
   std::thread client_thread([&] {
     Client client(channel, links[mpc::kClientRank]);
-    client.RegisterHeKey();
-    try {  // no pending query yet: rejected before any MPC starts
+    (void)client.Hello();
+    client.BeginQuery();
+    try {  // no distances yet: rejected before any MPC starts
       (void)client.SelectClusters(CentroidShareTable{}, 4, 8);
     } catch (const ServerError&) {
       rejected_without_query = true;
@@ -259,9 +267,9 @@ void TestPrivateClusterSelection() {
 
   CHECK(rejected_without_query);
   CHECK(rejected_bad_params);
-  CHECK(answered == 6);
+  CHECK(answered == 8);  // Info, Hello, Begin, 2 rejected, distances, select, shutdown
   CHECK(selected.size() == 4);
-  const auto& pending = *server.pending();
+  const auto& pending = *server.query();
   CHECK(pending.selected.has_value());
 
   // Reconstructed distances (both halves), then the expected selection.
@@ -278,6 +286,141 @@ void TestPrivateClusterSelection() {
   }
 }
 
+// Requests out of lifecycle order are refused and change nothing; EndQuery
+// and Goodbye close their scopes, and a new session works afterwards.
+void TestLifecycleOrder() {
+  Channel channel;
+  Server server(QueryService::Open(IndexPath(), {.nprobe = 4}), channel);
+  std::size_t answered = 0;
+  std::thread server_thread([&] { answered = server.Run(); });
+
+  const data::VectorTable queries(data::VectorGenerator(16, 1, 51));
+  std::vector<std::string> not_refused;
+  std::thread client_thread([&] {
+    Client client(channel);
+    const auto expect_refused = [&](const char* what, auto&& fn) {
+      try {
+        fn();
+        not_refused.emplace_back(what);
+      } catch (const ServerError&) {
+      }
+    };
+    const auto distances = [&] { (void)client.CentroidDistanceShares(queries.row(0)); };
+
+    expect_refused("BeginQuery before Hello", [&] { client.BeginQuery(); });
+    expect_refused("Goodbye before Hello", [&] { client.Goodbye(); });
+    expect_refused("distances before Hello", distances);
+    (void)client.Hello();
+    expect_refused("second Hello", [&] { (void)client.Hello(); });
+    expect_refused("distances before BeginQuery", distances);
+    expect_refused("EndQuery without a query", [&] { client.EndQuery(); });
+    client.BeginQuery();
+    expect_refused("second BeginQuery", [&] { client.BeginQuery(); });
+    distances();
+    expect_refused("second distances in one query", distances);
+    expect_refused("SelectSingle before SelectClusters",
+                   [&] { (void)client.SelectSingle(0); });
+    client.EndQuery();
+    client.Goodbye();
+    expect_refused("distances after Goodbye", distances);
+
+    (void)client.Hello();  // a new session
+    client.BeginQuery();
+    distances();
+    client.EndQuery();
+    client.Goodbye();
+    client.Shutdown();
+  });
+  client_thread.join();
+  server_thread.join();
+
+  for (const auto& what : not_refused) {
+    std::fprintf(stderr, "not refused: %s\n", what.c_str());
+  }
+  CHECK(not_refused.empty());
+  CHECK(!server.in_session());
+  CHECK(!server.query().has_value());
+}
+
+// The whole private path over RPC, twice in one session: Hello, then per
+// query BeginQuery, distances, SelectClusters, PIR for each selected label,
+// EndQuery. The client's list shares plus the server's (copied by the
+// observer at EndQuery) give the real lists behind the labels, and each
+// query ran under its own shuffle.
+void TestFetchSelectedListsByPir() {
+  auto links = mpc::MakeInMemoryLinkPair("client_server_pir");
+  Channel channel;
+  Server server(QueryService::Open(IndexPath(), {.nprobe = 4}), channel,
+                links[mpc::kServerRank]);
+  std::vector<PendingQuery> ended;  // written by the server thread
+  server.set_query_observer([&](const PendingQuery& q) { ended.push_back(q); });
+  std::size_t answered = 0;
+  std::thread server_thread([&] { answered = server.Run(); });
+
+  const data::VectorTable queries(data::VectorGenerator(16, 1, 61));
+  std::array<std::vector<std::uint32_t>, 2> selected;
+  std::array<std::vector<ListShare>, 2> fetched;
+  snapshot::PirLayout layout;
+  bool extra_refused = false;
+  std::thread client_thread([&] {
+    Client client(channel, links[mpc::kClientRank]);
+    (void)client.Hello();
+    layout = client.pir_layout();
+    for (std::size_t q = 0; q < 2; ++q) {
+      client.BeginQuery();
+      const CentroidShareTable table = client.CentroidDistanceShares(queries.row(0));
+      selected[q] = client.SelectClusters(table, /*nprobe=*/4, /*num_bins=*/8);
+      for (const std::uint32_t label : selected[q]) {
+        fetched[q].push_back(client.SelectSingle(label));
+      }
+      try {  // a fifth list: more than were selected
+        (void)client.SelectSingle(selected[q][0]);
+      } catch (const ServerError&) {
+        extra_refused = true;
+      }
+      client.EndQuery();
+    }
+    client.Goodbye();
+    client.Shutdown();
+  });
+  client_thread.join();
+  server_thread.join();
+
+  CHECK(extra_refused);
+  CHECK(ended.size() == 2);
+  CHECK(!server.query().has_value());  // destroyed at EndQuery
+  CHECK(!server.in_session());
+
+  const ivf::IvfIndex index(io::IO::Read(IndexPath()));
+  CHECK(layout.points_per_list == snapshot::MakePirLayout(index).points_per_list);
+  const auto lists = snapshot::PackLists(index, layout);
+  const std::size_t len = layout.element_values();
+  constexpr std::uint64_t kT = std::uint64_t{1} << pir::kPirPlainBits;
+  for (std::size_t q = 0; q < 2; ++q) {
+    CHECK(selected[q].size() == 4);
+    CHECK(ended[q].list_shares.size() == 4);
+    for (std::size_t i = 0; i < 4; ++i) {
+      const ListShare& mine = fetched[q][i];
+      CHECK(mine.bytes_sent > 0 && mine.bytes_received > 0);
+      CHECK(mine.shares.size() == len);
+      const std::size_t real = ended[q].snapshot.real_list_id(selected[q][i]);
+      for (std::size_t v = 0; v < len; ++v) {
+        const std::uint64_t sum = (mine.shares[v] + ended[q].list_shares[i][v]) % kT;
+        const std::uint64_t diff = (sum + kT - lists[real * len + v]) % kT;
+        CHECK(std::min(diff, kT - diff) <= 1);
+      }
+    }
+  }
+
+  // Each query had its own shuffle.
+  bool shuffles_differ = false;
+  for (std::size_t s = 0; s < 20; ++s) {
+    shuffles_differ |= ended[0].snapshot.real_list_id(s) !=
+                       ended[1].snapshot.real_list_id(s);
+  }
+  CHECK(shuffles_differ);
+}
+
 }  // namespace
 
 int main() {
@@ -287,6 +430,8 @@ int main() {
   TestServerFailureUnblocksClient();
   TestPrivateCentroidDistances();
   TestPrivateClusterSelection();
+  TestLifecycleOrder();
+  TestFetchSelectedListsByPir();
   std::puts("client_server_test: all checks passed");
   return 0;
 }

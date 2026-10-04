@@ -28,6 +28,22 @@ cc_library(
 )
 
 cc_library(
+    name = "fvecs",
+    srcs = ["fvecs.cpp"],
+    hdrs = ["fvecs.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [":vector_table"],
+)
+
+cc_test(
+    name = "fvecs_test",
+    srcs = ["fvecs_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":fvecs"],
+)
+
+cc_library(
     name = "distance",
     hdrs = ["distance.hpp"],
     copts = CARACAL_COPTS,

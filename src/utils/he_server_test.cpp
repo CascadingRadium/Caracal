@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "src/utils/he_server.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -182,6 +183,59 @@ void TestCiphertextBytesRoundTrip() {
   }));
 }
 
+// Custom ciphertext modulus and a prime t (PIR's layers), Galois keys, and
+// EncryptZero.
+void TestCustomParamsGaloisAndEncryptZero() {
+  const BfvParams layer0{.poly_degree = 4096,
+                         .plain_bits = 12,
+                         .coeff_modulus_bits = {24, 36, 37}};
+  HeClient client(layer0);
+  const HeServer server(layer0, client.public_key_bytes());
+  CHECK(client.plain_modulus() == 4096 && server.plain_modulus() == 4096);
+  CHECK(client.coeff_modulus_bits() == 24 + 36 + 37);
+
+  // EncryptZero at the first and the last level decrypts to all zeros.
+  for (const auto parms_id :
+       {client.context().first_parms_id(), client.context().last_parms_id()}) {
+    const auto out = client.Decrypt(server.EncryptZero(parms_id));
+    CHECK(std::all_of(out.begin(), out.end(), [](auto c) { return c == 0; }));
+  }
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)server.EncryptZero(seal::parms_id_zero); }));
+
+  // Galois keys load on the server side and rotate correctly: x -> x^3 maps
+  // the constant 5 to itself and 1 * x to x^3.
+  const std::vector<std::uint32_t> elts = {3};
+  const seal::GaloisKeys keys =
+      LoadGaloisKeys(server.context(), client.GaloisKeysBytes(elts));
+  CHECK(keys.has_key(3) && !keys.has_key(5));
+  const seal::Evaluator evaluator(server.context());
+  seal::Ciphertext rotated;
+  evaluator.apply_galois(client.Encrypt(std::vector<std::uint64_t>{5, 1}), 3,
+                         keys, rotated);
+  const auto out = client.Decrypt(rotated);
+  CHECK(out[0] == 5 && out[1] == 0 && out[3] == 1);
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)LoadGaloisKeys(server.context(), std::vector<std::uint8_t>(64, 1));
+  }));
+
+  // A prime t (layer 1 uses layer 0's 24-bit prime).
+  const std::uint64_t p =
+      client.context().last_context_data()->parms().coeff_modulus()[0].value();
+  const BfvParams layer1{.poly_degree = 4096,
+                         .coeff_modulus_bits = {36, 36, 37},
+                         .plain_modulus = p};
+  HeClient client1(layer1);
+  CHECK(client1.plain_modulus() == p);
+  const auto back = client1.Decrypt(client1.Encrypt(std::vector<std::uint64_t>{p - 1}));
+  CHECK(back[0] == p - 1);
+
+  CHECK(Throws<std::invalid_argument>([] {
+    HeClient bad({.poly_degree = 4096, .coeff_modulus_bits = {100, 100}});
+  }));
+  CHECK(Throws<std::invalid_argument>([] { HeClient bad({.plain_modulus = 1}); }));
+}
+
 }  // namespace
 
 int main() {
@@ -191,6 +245,7 @@ int main() {
   TestZeroRowsGiveZero();
   TestRejectsBadInput();
   TestCiphertextBytesRoundTrip();
+  TestCustomParamsGaloisAndEncryptZero();
   std::puts("he_server_test: all checks passed");
   return 0;
 }
