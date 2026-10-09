@@ -25,7 +25,6 @@ using caracal::io::ReadIO;
 using caracal::io::ReadMode;
 using caracal::io::WriteIO;
 
-// Bazel gives each test a private scratch directory in TEST_TMPDIR.
 std::filesystem::path TempDir() {
   const char* dir = std::getenv("TEST_TMPDIR");
   return dir != nullptr ? std::filesystem::path(dir)

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "src/data/cluster.hpp"
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 
 // How an inverted list becomes one PIR element (Panther's PirData,
 // OpenPanther experimental/panther/protocol/common.cc). Every value is one

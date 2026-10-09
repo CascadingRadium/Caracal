@@ -1,4 +1,4 @@
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -296,7 +296,7 @@ void TestRoundTrip() {
 // in both read modes.
 void TestPathConstructorBorrowsVectors() {
   const Index original = SmallIndex();
-  const auto path = TempDir() / "ivf_small.bin";
+  const auto path = TempDir() / "index_small.bin";
   WriteIO::Write(path, original.serialize());
 
   const std::vector<std::float32_t> query = {1.0F32, 9.0F32};
@@ -309,8 +309,8 @@ void TestPathConstructorBorrowsVectors() {
   }
 
   CHECK(Throws<std::runtime_error>(
-      [&] { Index index(TempDir() / "ivf_missing.bin"); }));
-  const auto bad = TempDir() / "ivf_bad.bin";
+      [&] { Index index(TempDir() / "index_missing.bin"); }));
+  const auto bad = TempDir() / "index_bad.bin";
   WriteIO::Write(bad, Bytes{1, 2, 3});
   CHECK(Throws<std::invalid_argument>([&] { Index index(bad); }));
 }
@@ -395,7 +395,7 @@ void TestHundredThousandVectorPipeline() {
   CHECK(bytes.size() == words * 4);
 
   // Disk round trip.
-  const auto path = TempDir() / "ivf_100k.bin";
+  const auto path = TempDir() / "index_100k.bin";
   WriteIO::Write(path, bytes);
   auto t2 = Clock::now();
   const ReadIO read_io(path);
@@ -432,6 +432,6 @@ int main() {
   TestPathConstructorBorrowsVectors();
   TestRejectsMalformedBytes();
   TestHundredThousandVectorPipeline();
-  std::puts("ivf_index_test: all checks passed");
+  std::puts("index_test: all checks passed");
   return 0;
 }

@@ -9,7 +9,7 @@
 
 #include "seal/seal.h"
 #include "src/data/cluster.hpp"
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/utils/he_server.hpp"
 

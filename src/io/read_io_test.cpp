@@ -25,7 +25,6 @@ using caracal::io::ReadIO;
 using caracal::io::ReadMode;
 using caracal::io::WriteIO;
 
-// Bazel gives each test a private scratch directory in TEST_TMPDIR.
 std::filesystem::path TempDir() {
   const char* dir = std::getenv("TEST_TMPDIR");
   return dir != nullptr ? std::filesystem::path(dir)
@@ -54,7 +53,6 @@ void TestContentsInBothModes() {
     const auto got = file.bytes();
     CHECK(std::vector<std::uint8_t>(got.begin(), got.end()) == bytes);
     if (file.mapped()) {
-      // Page-aligned, so any 4-byte field at a 4-byte offset is aligned too.
       CHECK(reinterpret_cast<std::uintptr_t>(got.data()) % 4096 == 0);
     }
   }

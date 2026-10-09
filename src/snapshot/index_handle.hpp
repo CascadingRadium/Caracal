@@ -9,7 +9,7 @@
 #include <random>
 
 #include "src/io/read_io.hpp"
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"

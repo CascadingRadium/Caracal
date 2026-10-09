@@ -8,7 +8,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/data:cluster",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/pir:seal_pir",
         "//src/snapshot",
         "//src/snapshot:pir_layout",
@@ -28,7 +28,7 @@ cc_test(
         "//src/data:vector_generator",
         "//src/data:vector_table",
         "//src/io:write_io",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/pir:seal_pir",
         "//src/snapshot:pir_layout",
         "//src/utils:he_client",

@@ -1,4 +1,4 @@
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 
 #include <algorithm>
 #include <bit>

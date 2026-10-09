@@ -13,7 +13,7 @@
 #include "src/algo/kmeans.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 #include "src/utils/quantize.hpp"
 
 namespace {

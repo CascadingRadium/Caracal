@@ -77,7 +77,7 @@ cc_test(
         "//src/data:vector_table",
         "//src/io:read_io",
         "//src/io:write_io",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/mpc:session",
         "//src/pir:seal_pir",
         "//src/snapshot:pir_layout",

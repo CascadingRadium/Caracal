@@ -9,7 +9,7 @@ cc_library(
     deps = [
         "//src/data:cluster",
         "//src/data:distance",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/pir:seal_pir",
         "//src/utils:he_server",
         "//src/utils:quantize",
@@ -28,7 +28,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/data:cluster",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/utils:quantize",
     ],
 )
@@ -43,7 +43,7 @@ cc_library(
         ":pir_layout",
         ":snapshot",
         "//src/io:read_io",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/pir:seal_pir",
         "//src/utils:quantize",
     ],
@@ -58,7 +58,7 @@ cc_test(
         "//src/algo:kmeans",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/utils:quantize",
     ],
 )
@@ -74,7 +74,7 @@ cc_test(
         "//src/data:vector_generator",
         "//src/data:vector_table",
         "//src/io:write_io",
-        "//src/ivf:ivf_index",
+        "//src/index:index",
         "//src/utils:he_client",
         "//src/utils:he_server",
         "//src/utils:quantize",

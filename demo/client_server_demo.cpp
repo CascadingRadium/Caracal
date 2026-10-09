@@ -14,7 +14,7 @@
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
 #include "src/io/read_io.hpp"
-#include "src/ivf/ivf_index.hpp"
+#include "src/index/index.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/rpc/channel.hpp"
