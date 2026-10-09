@@ -60,7 +60,6 @@ void ReadIO::Map(const std::filesystem::path& path) {
     map_addr_ = addr;
     map_size_ = size;
   }
-  // The mapping stays valid after the descriptor is closed.
   ::close(fd);
 }
 

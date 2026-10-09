@@ -1,9 +1,5 @@
 #pragma once
 
-#if __cplusplus <= 202002L
-#error "Caracal requires C++23 (build with -std=gnu++23, see bazel/copts.bzl)"
-#endif
-
 #include <cstddef>
 #include <cstdint>
 #include <stdfloat>
