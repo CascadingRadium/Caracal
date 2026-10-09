@@ -46,8 +46,8 @@ std::size_t LogCeil(std::size_t m) { return std::bit_width(m - 1); }
 std::vector<std::uint32_t> GaloisElements(std::size_t m) {
   std::vector<std::uint32_t> elts;
   for (std::size_t i = 0; i < LogCeil(m); ++i) {
-    elts.push_back(
-        static_cast<std::uint32_t>((kPirPolyDegree + (std::size_t{1} << i)) >> i));
+    elts.push_back(static_cast<std::uint32_t>(
+        (kPirPolyDegree + (std::size_t{1} << i)) >> i));
   }
   return elts;
 }
@@ -55,7 +55,8 @@ std::vector<std::uint32_t> GaloisElements(std::size_t m) {
 // Throws unless `context` was built from PirHeParams()[layer].
 void CheckLayer(const seal::SEALContext& context, std::size_t layer,
                 const char* who) {
-  const seal::SEALContext expected = utils::MakeBfvContext(PirHeParams()[layer]);
+  const seal::SEALContext expected =
+      utils::MakeBfvContext(PirHeParams()[layer]);
   if (context.key_parms_id() != expected.key_parms_id()) {
     throw std::invalid_argument(std::string(who) + ": HE block of layer " +
                                 std::to_string(layer) +

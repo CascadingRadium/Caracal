@@ -29,7 +29,7 @@ class VectorGenerator {
   // Throws std::invalid_argument if dims or num_vecs is zero, and
   // std::length_error if dims * num_vecs overflows std::size_t.
   VectorGenerator(std::size_t dims, std::size_t num_vecs,
-            std::uint64_t seed = kDefaultSeed);
+                  std::uint64_t seed = kDefaultSeed);
 
   // A table can be tens of megabytes, so copying is deleted. Move it instead.
   VectorGenerator(const VectorGenerator&) = delete;

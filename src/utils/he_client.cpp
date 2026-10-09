@@ -46,7 +46,8 @@ std::vector<std::uint8_t> HeClient::GaloisKeysBytes(
   }
 }
 
-seal::Ciphertext HeClient::Encrypt(std::span<const std::uint64_t> coeffs) const {
+seal::Ciphertext HeClient::Encrypt(
+    std::span<const std::uint64_t> coeffs) const {
   if (coeffs.size() > params_.poly_degree) {
     throw std::invalid_argument("HeClient::Encrypt: more coefficients than N");
   }

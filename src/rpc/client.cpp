@@ -41,8 +41,7 @@ DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
 
 std::vector<data::VectorId> Client::Search(
     std::span<const std::float32_t> query, std::size_t k) {
-  return Call<SearchResponse>(
-             SearchRequest{{query.begin(), query.end()}, k})
+  return Call<SearchResponse>(SearchRequest{{query.begin(), query.end()}, k})
       .ids;
 }
 
@@ -67,13 +66,13 @@ DatabaseInfo Client::Hello() {
   auto pir = std::make_unique<pir::PirClient>(params, *pir_he_[0], *pir_he_[1]);
   const auto galois = pir->GaloisKeysBytes();
 
-  (void)Call<HelloResponse>(HelloRequest{
-      .poly_degree = he_.params().poly_degree,
-      .plain_bits = he_.params().plain_bits,
-      .public_key = he_.public_key_bytes(),
-      .pir_public_keys = {pir_he_[0]->public_key_bytes(),
-                          pir_he_[1]->public_key_bytes()},
-      .pir_galois_keys = {galois[0], galois[1]}});
+  (void)Call<HelloResponse>(
+      HelloRequest{.poly_degree = he_.params().poly_degree,
+                   .plain_bits = he_.params().plain_bits,
+                   .public_key = he_.public_key_bytes(),
+                   .pir_public_keys = {pir_he_[0]->public_key_bytes(),
+                                       pir_he_[1]->public_key_bytes()},
+                   .pir_galois_keys = {galois[0], galois[1]}});
   pir_ = std::move(pir);
   pir_layout_ = layout;
   return info;
@@ -84,7 +83,9 @@ void Client::Goodbye() {
   pir_.reset();
 }
 
-void Client::BeginQuery() { (void)Call<BeginQueryResponse>(BeginQueryRequest{}); }
+void Client::BeginQuery() {
+  (void)Call<BeginQueryResponse>(BeginQueryRequest{});
+}
 
 void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 
@@ -140,8 +141,8 @@ CentroidShareTable Client::CentroidDistanceShares(
   table.distance_shares.resize(rows);
   for (std::size_t c = 0; c < response.ciphertexts.size(); ++c) {
     table.bytes_received += response.ciphertexts[c].size();
-    const std::vector<std::uint64_t> ip_shares =
-        he_.Decrypt(utils::LoadCiphertext(he_.context(), response.ciphertexts[c]));
+    const std::vector<std::uint64_t> ip_shares = he_.Decrypt(
+        utils::LoadCiphertext(he_.context(), response.ciphertexts[c]));
     for (std::size_t i = 0; i < n && c * n + i < rows; ++i) {
       // Unsigned arithmetic wraps mod 2^64, a multiple of t = 2^bits.
       table.distance_shares[c * n + i] =
@@ -152,11 +153,8 @@ CentroidShareTable Client::CentroidDistanceShares(
   return table;
 }
 
-
-
-std::vector<std::uint32_t> Client::SelectClusters(const CentroidShareTable& table,
-                                                  std::size_t nprobe,
-                                                  std::size_t num_bins) {
+std::vector<std::uint32_t> Client::SelectClusters(
+    const CentroidShareTable& table, std::size_t nprobe, std::size_t num_bins) {
   if (mpc_link_ == nullptr) {
     throw std::logic_error("Client::SelectClusters: no MPC link");
   }
@@ -175,8 +173,9 @@ std::vector<std::uint32_t> Client::SelectClusters(const CentroidShareTable& tabl
 
   // The client's share of each label is 0: the labels are public, the
   // server holds them in full.
-  const mpc::SharedPairs mine{table.distance_shares,
-                              std::vector<std::uint32_t>(table.labels.size(), 0)};
+  const mpc::SharedPairs mine{
+      table.distance_shares,
+      std::vector<std::uint32_t>(table.labels.size(), 0)};
   if (mpc_ == nullptr) {  // joint setup, at the same time as the server's
     mpc_ = std::make_unique<mpc::Session>(mpc_link_);
   }

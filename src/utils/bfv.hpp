@@ -68,10 +68,10 @@ template <typename SealObject>
 
 // Deserializes and validates against `context`. Throw std::invalid_argument
 // if the bytes are not a valid object for that context.
-[[nodiscard]] seal::Ciphertext LoadCiphertext(const seal::SEALContext& context,
-                                              std::span<const std::uint8_t> bytes);
-[[nodiscard]] seal::PublicKey LoadPublicKey(const seal::SEALContext& context,
-                                            std::span<const std::uint8_t> bytes);
+[[nodiscard]] seal::Ciphertext LoadCiphertext(
+    const seal::SEALContext& context, std::span<const std::uint8_t> bytes);
+[[nodiscard]] seal::PublicKey LoadPublicKey(
+    const seal::SEALContext& context, std::span<const std::uint8_t> bytes);
 [[nodiscard]] seal::GaloisKeys LoadGaloisKeys(
     const seal::SEALContext& context, std::span<const std::uint8_t> bytes);
 

@@ -54,11 +54,11 @@ int main(int argc, char** argv) {
                 service.nprobe());
     std::printf("  vectors served from mmap: %s\n",
                 service.vectors_mapped() ? "yes" : "no");
-    std::printf("  resident memory: %.1f MB before open, %.1f MB after "
-                "(file holds %.1f MB of vectors)\n\n",
-                rss_before, rss_after_open,
-                static_cast<double>(service.num_vectors() * service.dims() * 4) /
-                    1e6);
+    std::printf(
+        "  resident memory: %.1f MB before open, %.1f MB after "
+        "(file holds %.1f MB of vectors)\n\n",
+        rss_before, rss_after_open,
+        static_cast<double>(service.num_vectors() * service.dims() * 4) / 1e6);
 
     // Queries: random vectors from a different seed than the database.
     const data::VectorTable queries(
@@ -73,15 +73,15 @@ int main(int argc, char** argv) {
     std::printf("\n");
 
     // ---- API 2: fetch the actual vectors for the top 3 IDs.
-    const std::vector<data::VectorId> top3(first.begin(),
-                                           first.begin() + std::min<std::size_t>(3, first.size()));
+    const std::vector<data::VectorId> top3(
+        first.begin(), first.begin() + std::min<std::size_t>(3, first.size()));
     const auto vectors = service.GetVectors(top3);
     std::printf("API 2  GetVectors(top 3):\n");
     for (std::size_t i = 0; i < vectors.size(); ++i) {
       std::printf("  id %6u  ", top3[i]);
       PrintVector(vectors[i]);
-      std::printf("  dist^2 = %.3f\n",
-                  static_cast<double>(data::L2Squared(vectors[i], queries.row(0))));
+      std::printf("  dist^2 = %.3f\n", static_cast<double>(data::L2Squared(
+                                           vectors[i], queries.row(0))));
     }
 
     // ---- Throughput.
@@ -92,8 +92,9 @@ int main(int argc, char** argv) {
       results.push_back(service.Search(queries.row(q), kK));
     }
     const double per_query_ms = search_time.Seconds() * 1e3 / kNumQueries;
-    std::printf("\n%zu searches: %.3f ms per query; resident memory now %.1f MB\n",
-                kNumQueries, per_query_ms, demo::ResidentMb());
+    std::printf(
+        "\n%zu searches: %.3f ms per query; resident memory now %.1f MB\n",
+        kNumQueries, per_query_ms, demo::ResidentMb());
 
     // ---- Recall@k against an exact scan (reads every vector through API 2).
     std::vector<data::VectorId> all_ids(service.num_vectors());
@@ -114,14 +115,16 @@ int main(int argc, char** argv) {
         hits += std::ranges::count(results[q], exact[r].second);
       }
     }
-    std::printf("recall@%zu at nprobe %zu: %.3f  (uniform random data has no "
-                "cluster structure; real data scores far higher)\n",
-                kK, service.nprobe(),
-                static_cast<double>(hits) / static_cast<double>(kNumQueries * kK));
+    std::printf(
+        "recall@%zu at nprobe %zu: %.3f  (uniform random data has no "
+        "cluster structure; real data scores far higher)\n",
+        kK, service.nprobe(),
+        static_cast<double>(hits) / static_cast<double>(kNumQueries * kK));
     return 0;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "query_demo: %s\n", e.what());
-    std::fprintf(stderr, "Build the index first: bazel run -c opt //demo:build_index\n");
+    std::fprintf(
+        stderr, "Build the index first: bazel run -c opt //demo:build_index\n");
     return 1;
   }
 }

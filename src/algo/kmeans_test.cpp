@@ -16,13 +16,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::algo::KMeans;
@@ -148,9 +148,9 @@ void TestHundredThousandVectors() {
   const auto start = std::chrono::steady_clock::now();
   const auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
-  const auto seconds = std::chrono::duration<double>(
-                           std::chrono::steady_clock::now() - start)
-                           .count();
+  const auto seconds =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
+          .count();
   CheckPartition(clusters, table, 316);
 
   std::size_t smallest = table.size();
@@ -159,8 +159,9 @@ void TestHundredThousandVectors() {
     smallest = std::min(smallest, cluster.size());
     largest = std::max(largest, cluster.size());
   }
-  std::printf("100k x 128, M=316, 10 iterations: %.2f s, cluster sizes %zu..%zu\n",
-              seconds, smallest, largest);
+  std::printf(
+      "100k x 128, M=316, 10 iterations: %.2f s, cluster sizes %zu..%zu\n",
+      seconds, smallest, largest);
 }
 
 }  // namespace

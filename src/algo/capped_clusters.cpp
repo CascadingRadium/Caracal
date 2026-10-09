@@ -80,8 +80,8 @@ std::vector<std::vector<data::VectorId>> SplitOne(
     for (std::size_t c = 0; c < chunks; ++c) {
       if (load[c] == 0) continue;
       for (std::size_t k = 0; k < d; ++k) {
-        centers[c * d + k] =
-            static_cast<std::float32_t>(sum[c * d + k] / static_cast<double>(load[c]));
+        centers[c * d + k] = static_cast<std::float32_t>(
+            sum[c * d + k] / static_cast<double>(load[c]));
       }
     }
   }
@@ -107,7 +107,8 @@ data::Cluster MakeCluster(std::vector<data::VectorId> members,
   }
   std::vector<std::float32_t> centroid(d);
   for (std::size_t k = 0; k < d; ++k) {
-    centroid[k] = static_cast<std::float32_t>(sum[k] / static_cast<double>(members.size()));
+    centroid[k] = static_cast<std::float32_t>(
+        sum[k] / static_cast<double>(members.size()));
   }
   return data::Cluster(std::move(centroid), std::move(members));
 }
@@ -136,7 +137,8 @@ std::vector<data::Cluster> SplitCapped(const std::vector<data::Cluster>& coarse,
   std::vector<std::size_t> chunks(coarse.size());
   for (std::size_t j = 0; j < coarse.size(); ++j) {
     const std::size_t s = coarse[j].size();
-    const std::size_t needed = (s + options.max_points - 1) / options.max_points;
+    const std::size_t needed =
+        (s + options.max_points - 1) / options.max_points;
     // round(s * target / n), in integers.
     const std::size_t wanted =
         n == 0 ? 0 : (s * options.target_clusters + n / 2) / n;

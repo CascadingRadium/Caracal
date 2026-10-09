@@ -25,7 +25,8 @@ std::array<std::shared_ptr<yacl::link::Context>, 2> MakeInMemoryLinkPair(
     links[rank] = yacl::link::FactoryMem().CreateContext(desc, rank);
   }
   // Both ends must connect at the same time.
-  auto peer = std::async(std::launch::async, [&] { links[1]->ConnectToMesh(); });
+  auto peer =
+      std::async(std::launch::async, [&] { links[1]->ConnectToMesh(); });
   links[0]->ConnectToMesh();
   peer.get();
   return links;
@@ -45,7 +46,8 @@ std::array<std::shared_ptr<yacl::link::Context>, 2> MakeLoopbackBrpcLinkPair(
   for (std::size_t rank = 0; rank < 2; ++rank) {
     links[rank] = yacl::link::FactoryBrpc().CreateContext(desc, rank);
   }
-  auto peer = std::async(std::launch::async, [&] { links[1]->ConnectToMesh(); });
+  auto peer =
+      std::async(std::launch::async, [&] { links[1]->ConnectToMesh(); });
   links[0]->ConnectToMesh();
   peer.get();
   return links;

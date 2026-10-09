@@ -6,38 +6,38 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/rpc/channel.hpp"
-#include "src/rpc/client.hpp"
 #include "src/api/query_service.hpp"
-#include "src/rpc/server.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
 #include "src/io/read_io.hpp"
 #include "src/io/write_io.hpp"
+#include "src/ivf/ivf_index.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/rpc/channel.hpp"
+#include "src/rpc/client.hpp"
+#include "src/rpc/server.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
-#include "src/ivf/ivf_index.hpp"
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal;
@@ -188,7 +188,8 @@ void TestPrivateCentroidDistances() {
   server_thread.join();
 
   CHECK(rejected_without_key);
-  CHECK(answered == 6);  // failed attempt, Info, Hello, Begin, distances, shutdown
+  CHECK(answered ==
+        6);  // failed attempt, Info, Hello, Begin, distances, shutdown
   CHECK(table.labels.size() == 20);
   CHECK(table.bytes_sent > 0 && table.bytes_received > 0);
   CHECK(server.query().has_value());
@@ -202,10 +203,11 @@ void TestPrivateCentroidDistances() {
   std::size_t client_matches_truth = 0;
   for (std::size_t s = 0; s < 20; ++s) {
     CHECK(table.labels[s] == s);
-    const std::uint64_t got =
-        (std::uint64_t{table.distance_shares[s]} +
-         pending.centroid_distance_shares[s]) & (t - 1);
-    const auto c8 = utils::Quantize8(index.centroid(pending.snapshot.real_list_id(s)));
+    const std::uint64_t got = (std::uint64_t{table.distance_shares[s]} +
+                               pending.centroid_distance_shares[s]) &
+                              (t - 1);
+    const auto c8 =
+        utils::Quantize8(index.centroid(pending.snapshot.real_list_id(s)));
     std::uint64_t want = 0;
     for (std::size_t j = 0; j < 16; ++j) {
       const std::int64_t diff = std::int64_t{q8[j]} - std::int64_t{c8[j]};
@@ -268,7 +270,8 @@ void TestPrivateClusterSelection() {
 
   CHECK(rejected_without_query);
   CHECK(rejected_bad_params);
-  CHECK(answered == 8);  // Info, Hello, Begin, 2 rejected, distances, select, shutdown
+  CHECK(answered ==
+        8);  // Info, Hello, Begin, 2 rejected, distances, select, shutdown
   CHECK(selected.size() == 4);
   const auto& pending = *server.query();
   CHECK(pending.selected.has_value());
@@ -278,7 +281,8 @@ void TestPrivateClusterSelection() {
   std::vector<std::uint64_t> dist(20);
   for (std::size_t s = 0; s < 20; ++s) {
     dist[s] = (std::uint64_t{table.distance_shares[s]} +
-               pending.centroid_distance_shares[s]) & (t - 1);
+               pending.centroid_distance_shares[s]) &
+              (t - 1);
   }
   const auto want = PlainBinMin(PlainBinMin(dist, 8), 4);
   for (std::size_t i = 0; i < 4; ++i) {
@@ -306,7 +310,9 @@ void TestLifecycleOrder() {
       } catch (const ServerError&) {
       }
     };
-    const auto distances = [&] { (void)client.CentroidDistanceShares(queries.row(0)); };
+    const auto distances = [&] {
+      (void)client.CentroidDistanceShares(queries.row(0));
+    };
 
     expect_refused("BeginQuery before Hello", [&] { client.BeginQuery(); });
     expect_refused("Goodbye before Hello", [&] { client.Goodbye(); });
@@ -369,7 +375,8 @@ void TestFetchSelectedListsByPir() {
     layout = client.pir_layout();
     for (std::size_t q = 0; q < 2; ++q) {
       client.BeginQuery();
-      const CentroidShareTable table = client.CentroidDistanceShares(queries.row(0));
+      const CentroidShareTable table =
+          client.CentroidDistanceShares(queries.row(0));
       selected[q] = client.SelectClusters(table, /*nprobe=*/4, /*num_bins=*/8);
       for (const std::uint32_t label : selected[q]) {
         fetched[q].push_back(client.SelectSingle(label));
@@ -393,7 +400,8 @@ void TestFetchSelectedListsByPir() {
   CHECK(!server.in_session());
 
   const ivf::IvfIndex index(io::ReadIO(IndexPath()).bytes());
-  CHECK(layout.points_per_list == snapshot::MakePirLayout(index).points_per_list);
+  CHECK(layout.points_per_list ==
+        snapshot::MakePirLayout(index).points_per_list);
   const auto lists = snapshot::PackLists(index, layout);
   const std::size_t len = layout.element_values();
   constexpr std::uint64_t kT = std::uint64_t{1} << pir::kPirPlainBits;
@@ -406,7 +414,8 @@ void TestFetchSelectedListsByPir() {
       CHECK(mine.shares.size() == len);
       const std::size_t real = ended[q].snapshot.real_list_id(selected[q][i]);
       for (std::size_t v = 0; v < len; ++v) {
-        const std::uint64_t sum = (mine.shares[v] + ended[q].list_shares[i][v]) % kT;
+        const std::uint64_t sum =
+            (mine.shares[v] + ended[q].list_shares[i][v]) % kT;
         const std::uint64_t diff = (sum + kT - lists[real * len + v]) % kT;
         CHECK(std::min(diff, kT - diff) <= 1);
       }
@@ -416,8 +425,8 @@ void TestFetchSelectedListsByPir() {
   // Each query had its own shuffle.
   bool shuffles_differ = false;
   for (std::size_t s = 0; s < 20; ++s) {
-    shuffles_differ |= ended[0].snapshot.real_list_id(s) !=
-                       ended[1].snapshot.real_list_id(s);
+    shuffles_differ |=
+        ended[0].snapshot.real_list_id(s) != ended[1].snapshot.real_list_id(s);
   }
   CHECK(shuffles_differ);
 }

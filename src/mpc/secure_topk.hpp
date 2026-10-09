@@ -45,7 +45,8 @@ struct SecureMinOptions {
 // Returns this party's shares of each bin's (min value, its id), bin order.
 // Throws std::invalid_argument if values and ids differ in length, are
 // empty, num_bins is 0 or exceeds the item count, or bits is outside [2, 31].
-[[nodiscard]] SharedPairs SecureBinMin(Session& session, const SharedPairs& mine,
+[[nodiscard]] SharedPairs SecureBinMin(Session& session,
+                                       const SharedPairs& mine,
                                        std::size_t num_bins,
                                        const SecureMinOptions& options = {});
 

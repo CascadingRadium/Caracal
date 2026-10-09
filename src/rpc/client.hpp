@@ -15,11 +15,11 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/rpc/channel.hpp"
-#include "src/rpc/messages.hpp"
 #include "src/data/cluster.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/rpc/channel.hpp"
+#include "src/rpc/messages.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
 

@@ -23,13 +23,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::algo::KMeans;
@@ -166,7 +166,8 @@ void TestCentroidDistances() {
   CHECK(dists[1].list_id == 1 && dists[1].distance == 1.0F32);    // (10, 0)
   CHECK(dists[2].list_id == 2 && dists[2].distance == 181.0F32);  // (0, 10)
   const std::vector<std::float32_t> wrong = {1.0F32};
-  CHECK(Throws<std::invalid_argument>([&] { (void)index.centroid_distances(wrong); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)index.centroid_distances(wrong); }));
 }
 
 void TestSearchScansOnlyProbedLists() {
@@ -178,7 +179,7 @@ void TestSearchScansOnlyProbedLists() {
   CHECK(one.size() == 2);  // the list holds only 2 vectors
   CHECK(one[0].id == 3);   // (0, 10): distance 1 + 1 = 2
   CHECK(one[0].distance == 2.0F32);
-  CHECK(one[1].id == 4);   // (0, 11): distance 1 + 4 = 5
+  CHECK(one[1].id == 4);  // (0, 11): distance 1 + 4 = 5
 
   // nprobe = 3 scans everything; k = 3 keeps the three nearest.
   const auto all = index.search(query, 3, 3);
@@ -187,7 +188,8 @@ void TestSearchScansOnlyProbedLists() {
   CHECK(all[1].id == 4);
   CHECK(all[2].id == 1);  // (1, 0): distance 0 + 81 = 81, beats (0, 0) = 82
 
-  CHECK(Throws<std::invalid_argument>([&] { (void)index.search(query, 1, 0); }));
+  CHECK(
+      Throws<std::invalid_argument>([&] { (void)index.search(query, 1, 0); }));
 }
 
 void TestRejectsBadClusters() {
@@ -285,23 +287,23 @@ void TestRoundTrip() {
   }
   // Each vector is back at row = its ID.
   for (std::size_t i = 0; i < loaded.num_vectors(); ++i) {
-    CHECK(std::ranges::equal(loaded.vectors().row(i), original.vectors().row(i)));
+    CHECK(
+        std::ranges::equal(loaded.vectors().row(i), original.vectors().row(i)));
   }
   CHECK(loaded.serialize() == bytes);
 }
 
 // FromMapped copies the metadata but reads the vectors in place.
 void TestFromMappedBorrowsVectors() {
-  auto image =
-      std::make_shared<const Bytes>(SmallIndex().serialize());
+  auto image = std::make_shared<const Bytes>(SmallIndex().serialize());
   const std::uint8_t* begin = image->data();
   const std::uint8_t* end = begin + image->size();
 
   const IvfIndex index = IvfIndex::FromMapped(*image, image);
   CHECK(index.vectors().borrowed());
   for (std::size_t i = 0; i < index.num_vectors(); ++i) {
-    const auto* row = reinterpret_cast<const std::uint8_t*>(
-        index.vectors().row(i).data());
+    const auto* row =
+        reinterpret_cast<const std::uint8_t*>(index.vectors().row(i).data());
     CHECK(row >= begin && row < end);  // points into the image
   }
   // The vectors block is the image's last N*D floats: row 0 starts there.
@@ -371,7 +373,8 @@ void TestHundredThousandVectorPipeline() {
   };
 
   VectorTable table(VectorGenerator(128, 100'000));
-  auto clusters = KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
+  auto clusters =
+      KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
   const IvfIndex index(std::move(clusters), std::move(table));
   CHECK(index.num_lists() == 316);
   CHECK(index.num_vectors() == 100'000);
@@ -386,9 +389,8 @@ void TestHundredThousandVectorPipeline() {
       const auto truth = BruteForce(index.vectors(), query, k);
       const auto got = index.search(query, nprobe, k);
       for (const Neighbor& t : truth) {
-        hits += std::ranges::any_of(got, [&](const Neighbor& g) {
-          return g.id == t.id;
-        });
+        hits += std::ranges::any_of(
+            got, [&](const Neighbor& g) { return g.id == t.id; });
       }
     }
     std::printf("nprobe=%3zu  recall@10=%.3f\n", nprobe,

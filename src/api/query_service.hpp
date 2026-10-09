@@ -13,8 +13,8 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/data/cluster.hpp"
 #include "seal/seal.h"
+#include "src/data/cluster.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
@@ -106,10 +106,11 @@ class QueryService {
   // session's PIR server, holding the client's keys), which decodes it into
   // the full selector and answers over every list, with the labels of
   // `snapshot` translated to real lists. `snapshot` must be this query's
-  // (from NewSnapshot), so s means the same list as in the earlier steps. Returns the reply for the client (its share of list
-  // s, laid out as pir_layout()) and the server's share. The first call
-  // builds the PIR database. Throws std::invalid_argument if `pir` was not
-  // made with pir_params() or the selector is malformed.
+  // (from NewSnapshot), so s means the same list as in the earlier steps.
+  // Returns the reply for the client (its share of list s, laid out as
+  // pir_layout()) and the server's share. The first call builds the PIR
+  // database. Throws std::invalid_argument if `pir` was not made with
+  // pir_params() or the selector is malformed.
   [[nodiscard]] pir::Answer SelectSingle(
       const pir::PirServer& pir, const snapshot::Snapshot& snapshot,
       const pir::EncodedSelector& selector) const;

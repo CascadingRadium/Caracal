@@ -46,7 +46,8 @@ class HeServer {
   // form). Adding it to a ciphertext re-randomizes it without changing what
   // it encrypts. Throws std::invalid_argument if `parms_id` is not a level of
   // this context.
-  [[nodiscard]] seal::Ciphertext EncryptZero(seal::parms_id_type parms_id) const;
+  [[nodiscard]] seal::Ciphertext EncryptZero(
+      seal::parms_id_type parms_id) const;
 
   // Encrypted inner products (OpenPanther DisServer::DoDistanceCmp).
   // enc_query[j] encrypts q_j as a constant polynomial; `rows` is row-major,
@@ -75,8 +76,8 @@ class HeServer {
   // client's share reveals nothing about m or the server's inputs.
   //
   // Throws std::invalid_argument if count > cts.size() * N.
-  [[nodiscard]] std::vector<std::uint32_t> H2A(std::vector<seal::Ciphertext>& cts,
-                                               std::size_t count) const;
+  [[nodiscard]] std::vector<std::uint32_t> H2A(
+      std::vector<seal::Ciphertext>& cts, std::size_t count) const;
 
  private:
   BfvParams params_;

@@ -11,13 +11,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::data::ReadFvecs;
@@ -70,7 +70,8 @@ void TestRejectsBadFiles() {
 
   const auto truncated = TempPath("truncated.fvecs");
   WriteFvecs(truncated, 4, 2);
-  std::filesystem::resize_file(truncated, std::filesystem::file_size(truncated) - 3);
+  std::filesystem::resize_file(truncated,
+                               std::filesystem::file_size(truncated) - 3);
   CHECK(Throws<std::invalid_argument>([&] { (void)ReadFvecs(truncated); }));
 
   const auto mixed = TempPath("mixed.fvecs");

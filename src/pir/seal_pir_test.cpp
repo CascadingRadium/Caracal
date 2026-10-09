@@ -19,13 +19,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal::pir;
@@ -137,7 +137,8 @@ void TestDecodeSelectorGivesOneHot() {
 // The full path under a shuffle: shares reconstruct element order[index]
 // within +-1 per value, and the client's share alone is masked.
 void TestRespondReconstructsUnderShuffle() {
-  const PirParams params{.num_elements = 37, .element_coeffs = 5000};  // 2 slices
+  const PirParams params{.num_elements = 37,
+                         .element_coeffs = 5000};  // 2 slices
   Session s(params);
   const auto elements = RandomElements(params, 11);
   const PirDatabase db(params, elements);
@@ -157,7 +158,8 @@ void TestRespondReconstructsUnderShuffle() {
     std::size_t unmasked = 0;
     for (std::size_t i = 0; i < len; ++i) {
       const std::uint64_t want = elements[order[index] * len + i];
-      const std::uint64_t sum = (client_share[i] + answer.server_shares[i]) % kT;
+      const std::uint64_t sum =
+          (client_share[i] + answer.server_shares[i]) % kT;
       CHECK(ModDistance(sum, want, kT) <= 1);
       exact += (sum == want);
       unmasked += (client_share[i] == want);
@@ -223,8 +225,9 @@ void TestRejectsBadInput() {
 
   CHECK(Throws<std::invalid_argument>([] { (void)GridShape({0, 5}); }));
   CHECK(Throws<std::invalid_argument>([] { (void)GridShape({5, 0}); }));
-  CHECK(Throws<std::invalid_argument>(
-      [] { (void)GridShape({.num_elements = 4096 * 4096, .element_coeffs = 1}); }));
+  CHECK(Throws<std::invalid_argument>([] {
+    (void)GridShape({.num_elements = 4096 * 4096, .element_coeffs = 1});
+  }));
   CHECK(Throws<std::out_of_range>([&] { (void)s.client.EncodeSelector(10); }));
 
   // Database of the wrong size or with a value >= 2^12.
@@ -237,8 +240,9 @@ void TestRejectsBadInput() {
   }));
 
   // Order of the wrong size, out of range, or with a repeat.
-  CHECK(Throws<std::invalid_argument>(
-      [&] { (void)s.server.Respond(expanded, db, std::vector<std::uint32_t>(9)); }));
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)s.server.Respond(expanded, db, std::vector<std::uint32_t>(9));
+  }));
   CHECK(Throws<std::invalid_argument>([&] {
     auto bad = order;
     bad[0] = 10;

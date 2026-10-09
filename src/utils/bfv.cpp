@@ -40,9 +40,9 @@ seal::SEALContext MakeBfvContext(const BfvParams& params) {
   // Default security level: 128-bit (HomomorphicEncryption.org standard).
   seal::SEALContext context(parms);
   if (!context.parameters_set()) {
-    throw std::invalid_argument(std::string("BFV: SEAL rejected the ") +
-                                "parameters: " +
-                                context.parameter_error_message());
+    throw std::invalid_argument(
+        std::string("BFV: SEAL rejected the ") +
+        "parameters: " + context.parameter_error_message());
   }
   return context;
 }

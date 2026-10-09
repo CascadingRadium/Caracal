@@ -88,7 +88,8 @@ Vec Select(Session& session, const Vec& bit_shares, const Vec& msg) {
   const spu::Type bool_type =
       spu::makeType<spu::mpc::cheetah::BShrTy>(kField, 1);
   const NdArrayRef out = spu::mpc::cheetah::TiledDispatchOTFunc(
-      session.kernel(), ToArray(msg, RingType()), ToArray(bit_shares, bool_type),
+      session.kernel(), ToArray(msg, RingType()),
+      ToArray(bit_shares, bool_type),
       [](const NdArrayRef& m, const NdArrayRef& b,
          const std::shared_ptr<BasicOTProtocols>& ot) {
         return ot->Multiplexer(m, b);
@@ -105,7 +106,8 @@ void CheckBits(std::size_t bits) {
 }  // namespace
 
 SharedPairs SecureBinMin(Session& session, const SharedPairs& mine,
-                         std::size_t num_bins, const SecureMinOptions& options) {
+                         std::size_t num_bins,
+                         const SecureMinOptions& options) {
   const std::size_t n = mine.values.size();
   if (n == 0 || mine.ids.size() != n) {
     throw std::invalid_argument(
@@ -197,7 +199,8 @@ SharedPairs ApproxTopK(Session& session, const SharedPairs& mine, std::size_t k,
 
 std::vector<std::uint32_t> RevealTo(Session& session,
                                     std::span<const std::uint32_t> shares,
-                                    std::size_t receiver_rank, std::size_t bits) {
+                                    std::size_t receiver_rank,
+                                    std::size_t bits) {
   CheckBits(bits);
   yacl::link::Context& link = session.link();
   const std::string tag = "caracal_reveal";

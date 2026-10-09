@@ -18,13 +18,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal::mpc;
@@ -169,8 +169,12 @@ void TestRevealGoesToReceiverOnly() {
   const auto sh = Share(secret, rng);
   Vec at_client, at_server;
   RunTwoParty(
-      [&](Session& s) { at_client = RevealTo(s, sh[kClientRank], kClientRank); },
-      [&](Session& s) { at_server = RevealTo(s, sh[kServerRank], kClientRank); });
+      [&](Session& s) {
+        at_client = RevealTo(s, sh[kClientRank], kClientRank);
+      },
+      [&](Session& s) {
+        at_server = RevealTo(s, sh[kServerRank], kClientRank);
+      });
   CHECK(at_client == secret);
   CHECK(at_server.empty());
 }
@@ -180,13 +184,25 @@ void TestRejectsBadArguments() {
       [](Session& s) {
         const SharedPairs p{{1, 2, 3}, {0, 1, 2}};
         bool threw = false;
-        try { (void)SecureBinMin(s, p, 4); } catch (const std::invalid_argument&) { threw = true; }
+        try {
+          (void)SecureBinMin(s, p, 4);
+        } catch (const std::invalid_argument&) {
+          threw = true;
+        }
         CHECK(threw);
         threw = false;
-        try { (void)ApproxTopK(s, p, 3, 2); } catch (const std::invalid_argument&) { threw = true; }
+        try {
+          (void)ApproxTopK(s, p, 3, 2);
+        } catch (const std::invalid_argument&) {
+          threw = true;
+        }
         CHECK(threw);
         threw = false;
-        try { (void)SecureBinMin(s, SharedPairs{{1}, {}}, 1); } catch (const std::invalid_argument&) { threw = true; }
+        try {
+          (void)SecureBinMin(s, SharedPairs{{1}, {}}, 1);
+        } catch (const std::invalid_argument&) {
+          threw = true;
+        }
         CHECK(threw);
       },
       [](Session&) {});

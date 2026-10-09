@@ -69,8 +69,8 @@ std::vector<std::size_t> SeedPlusPlus(const VectorTable& table, std::size_t m,
     const Span seed = table.row(next);
 #pragma omp parallel for
     for (std::size_t i = 0; i < n; ++i) {
-      min_dist[i] = std::min(min_dist[i],
-                             static_cast<double>(L2Squared(table.row(i), seed)));
+      min_dist[i] = std::min(
+          min_dist[i], static_cast<double>(L2Squared(table.row(i), seed)));
     }
   }
   return seeds;

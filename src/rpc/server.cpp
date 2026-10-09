@@ -88,7 +88,8 @@ Response Server::HandleHello(const HelloRequest& r) {
   // leaves no half-open session.
   ClientSession s;
   s.he = std::make_unique<utils::HeServer>(
-      utils::BfvParams{.poly_degree = r.poly_degree, .plain_bits = r.plain_bits},
+      utils::BfvParams{.poly_degree = r.poly_degree,
+                       .plain_bits = r.plain_bits},
       r.public_key);
   const auto he_params = pir::PirHeParams();
   for (std::size_t layer = 0; layer < 2; ++layer) {

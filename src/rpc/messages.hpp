@@ -182,11 +182,10 @@ struct SelectSingleResponse {
   std::vector<std::vector<std::uint8_t>> reply;
 };
 
-using Response =
-    std::variant<DatabaseInfo, SearchResponse, GetVectorsResponse,
-                 ShutdownResponse, HelloResponse, GoodbyeResponse,
-                 BeginQueryResponse, EndQueryResponse,
-                 CentroidDistancesResponse, SelectClustersResponse,
-                 SelectSingleResponse, ErrorResponse>;
+using Response = std::variant<DatabaseInfo, SearchResponse, GetVectorsResponse,
+                              ShutdownResponse, HelloResponse, GoodbyeResponse,
+                              BeginQueryResponse, EndQueryResponse,
+                              CentroidDistancesResponse, SelectClustersResponse,
+                              SelectSingleResponse, ErrorResponse>;
 
 }  // namespace caracal::rpc

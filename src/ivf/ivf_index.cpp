@@ -46,11 +46,11 @@ std::size_t CheckedAdd(std::size_t a, std::size_t b) {
 
 // Total byte size of a serialized index with the given header.
 std::size_t SerializedSize(std::size_t nc, std::size_t n, std::size_t d) {
-  std::size_t words = 3;                          // NC, N, D
-  words = CheckedAdd(words, CheckedMul(nc, d));   // centroids
-  words = CheckedAdd(words, nc);                  // list sizes
-  words = CheckedAdd(words, n);                   // vector IDs
-  words = CheckedAdd(words, CheckedMul(n, d));    // vectors
+  std::size_t words = 3;                         // NC, N, D
+  words = CheckedAdd(words, CheckedMul(nc, d));  // centroids
+  words = CheckedAdd(words, nc);                 // list sizes
+  words = CheckedAdd(words, n);                  // vector IDs
+  words = CheckedAdd(words, CheckedMul(n, d));   // vectors
   return CheckedMul(words, 4);
 }
 
@@ -133,7 +133,8 @@ IvfIndex::IvfIndex(std::vector<Cluster> clusters, VectorTable&& vectors)
         throw std::invalid_argument("IvfIndex: listed ID is not a vector row");
       }
       if (seen[id]) {
-        throw std::invalid_argument("IvfIndex: vector ID in more than one list");
+        throw std::invalid_argument(
+            "IvfIndex: vector ID in more than one list");
       }
       seen[id] = true;
       ++listed;
@@ -202,7 +203,8 @@ IvfIndex::Parts IvfIndex::Parse(std::span<const std::uint8_t> bytes,
     // The size check above guarantees the block is the last n*d floats.
     const std::uint8_t* start =
         bytes.data() + (bytes.size() - n * d * sizeof(std::float32_t));
-    if (reinterpret_cast<std::uintptr_t>(start) % alignof(std::float32_t) != 0) {
+    if (reinterpret_cast<std::uintptr_t>(start) % alignof(std::float32_t) !=
+        0) {
       throw std::invalid_argument(
           "IvfIndex: vectors block is not 4-byte aligned in memory");
     }

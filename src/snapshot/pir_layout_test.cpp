@@ -19,13 +19,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal::snapshot;
@@ -76,7 +76,8 @@ void TestPackUnpackRoundTrip() {
     for (std::size_t i = 0; i < layout.points_per_list; ++i) {
       const PirPoint p = UnpackPoint(layout, element, i);
       if (i < members.size()) {
-        const auto q = caracal::utils::Quantize8(index.vectors().row(members[i]));
+        const auto q =
+            caracal::utils::Quantize8(index.vectors().row(members[i]));
         CHECK(p.id == members[i]);
         CHECK(p.coords == q);
         CHECK(p.norm == caracal::utils::SquaredNorm(q));
@@ -112,13 +113,15 @@ void TestRejectsBadInput() {
       [&] { (void)UnpackPoint(layout, first, layout.points_per_list); }));
   std::vector<std::uint32_t> bad(first.begin(), first.end());
   bad[0] = 256;
-  CHECK(Throws<std::invalid_argument>([&] { (void)UnpackPoint(layout, bad, 0); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)UnpackPoint(layout, bad, 0); }));
 
   // 259 dims: 259 * 255^2 >= 2^24, so norms no longer fit in 3 bytes.
   VectorTable wide(VectorGenerator(259, 10));
   auto clusters = KMeans({.num_clusters = 2}).fit(wide);
   const IvfIndex wide_index(std::move(clusters), std::move(wide));
-  CHECK(Throws<std::invalid_argument>([&] { (void)MakePirLayout(wide_index); }));
+  CHECK(
+      Throws<std::invalid_argument>([&] { (void)MakePirLayout(wide_index); }));
 }
 
 }  // namespace

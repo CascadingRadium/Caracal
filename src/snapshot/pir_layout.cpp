@@ -17,7 +17,8 @@ constexpr std::uint64_t kThreeBytes = std::uint64_t{1} << 24;
 // Writes `value` as `bytes` bytes, most significant first.
 void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   for (std::size_t b = 0; b < bytes; ++b) {
-    out[b] = static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF);
+    out[b] =
+        static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF);
   }
 }
 
@@ -33,8 +34,7 @@ std::uint32_t GetBytes(const std::uint32_t* in, std::size_t bytes) {
 
 PirLayout MakePirLayout(const ivf::IvfIndex& index) {
   if (index.num_vectors() >= kPirPaddingId) {
-    throw std::invalid_argument(
-        "PirLayout: vector IDs do not fit in 3 bytes");
+    throw std::invalid_argument("PirLayout: vector IDs do not fit in 3 bytes");
   }
   if (utils::MaxQuantizedDistance(index.dims()) >= kThreeBytes) {
     throw std::invalid_argument(
@@ -42,7 +42,8 @@ PirLayout MakePirLayout(const ivf::IvfIndex& index) {
   }
   PirLayout layout{.dims = index.dims()};
   for (std::size_t l = 0; l < index.num_lists(); ++l) {
-    layout.points_per_list = std::max(layout.points_per_list, index.list_size(l));
+    layout.points_per_list =
+        std::max(layout.points_per_list, index.list_size(l));
   }
   return layout;
 }
@@ -79,7 +80,8 @@ std::vector<std::uint32_t> PackList(const ivf::IvfIndex& index,
                                     const PirLayout& layout,
                                     std::size_t list_id) {
   std::vector<std::uint32_t> out(layout.element_values());
-  PackInto(index, layout, list_id, out.data());  // index.list throws if out of range
+  PackInto(index, layout, list_id,
+           out.data());  // index.list throws if out of range
   return out;
 }
 

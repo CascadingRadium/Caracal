@@ -15,8 +15,8 @@ QueryService QueryService::Open(const std::filesystem::path& path,
     throw std::invalid_argument("QueryService: nprobe must be > 0");
   }
   // The factory opens (memory-maps) the index; this layer never sees it.
-  snapshot::SnapshotFactory factory = snapshot::SnapshotFactory::Open(
-      path, {.seed = options.shuffle_seed});
+  snapshot::SnapshotFactory factory =
+      snapshot::SnapshotFactory::Open(path, {.seed = options.shuffle_seed});
   const std::size_t nprobe = std::min(options.nprobe, factory.num_lists());
   return QueryService(std::move(factory), nprobe);
 }

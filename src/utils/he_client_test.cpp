@@ -13,13 +13,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::utils::BfvParams;
@@ -83,15 +83,16 @@ void TestInnerProductLikePanther() {
   std::mt19937_64 rng(2);
   // 8-bit quantized values, as in Panther: <q, p> < 128 * 255^2 < 2^24.
   std::vector<std::uint64_t> q(kDims);
-  std::vector<std::vector<std::uint64_t>> points(kPoints,
-                                                 std::vector<std::uint64_t>(kDims));
+  std::vector<std::vector<std::uint64_t>> points(
+      kPoints, std::vector<std::uint64_t>(kDims));
   for (auto& v : q) v = rng() % 256;
   for (auto& p : points)
     for (auto& v : p) v = rng() % 256;
 
   seal::Ciphertext acc;
   for (std::size_t j = 0; j < kDims; ++j) {
-    const seal::Ciphertext enc_qj = he.Encrypt(std::vector<std::uint64_t>{q[j]});
+    const seal::Ciphertext enc_qj =
+        he.Encrypt(std::vector<std::uint64_t>{q[j]});
     seal::Plaintext g(he.poly_degree());
     for (std::size_t i = 0; i < kPoints; ++i) {
       g[i] = points[i][j];
@@ -123,7 +124,8 @@ void TestPublicKeyBytesRoundTrip() {
   CHECK(!bytes.empty());
 
   seal::PublicKey loaded;
-  loaded.load(he.context(), reinterpret_cast<const seal::seal_byte*>(bytes.data()),
+  loaded.load(he.context(),
+              reinterpret_cast<const seal::seal_byte*>(bytes.data()),
               bytes.size());
   seal::Encryptor server_side(he.context(), loaded);
   seal::Plaintext plain(he.poly_degree());
@@ -143,13 +145,16 @@ void TestKeysAreFreshPerInstance() {
   CHECK(alice.Decrypt(ct)[0] == 1000);
   // Bob's secret key is different, so Alice's ciphertext is garbage to him.
   const auto wrong = bob.Decrypt(ct);
-  CHECK(std::vector<std::uint64_t>(wrong.begin(), wrong.begin() + 16) != coeffs);
+  CHECK(std::vector<std::uint64_t>(wrong.begin(), wrong.begin() + 16) !=
+        coeffs);
   CHECK(alice.public_key_bytes() != bob.public_key_bytes());
 }
 
 void TestRejectsBadInput() {
-  CHECK(Throws<std::invalid_argument>([] { HeClient he({.poly_degree = 1024}); }));
-  CHECK(Throws<std::invalid_argument>([] { HeClient he({.poly_degree = 8192}); }));
+  CHECK(Throws<std::invalid_argument>(
+      [] { HeClient he({.poly_degree = 1024}); }));
+  CHECK(Throws<std::invalid_argument>(
+      [] { HeClient he({.poly_degree = 8192}); }));
   CHECK(Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 1}); }));
   CHECK(Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 33}); }));
 

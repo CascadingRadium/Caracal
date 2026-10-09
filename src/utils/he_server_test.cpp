@@ -16,13 +16,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal::utils;
@@ -43,8 +43,8 @@ std::uint64_t ModDistance(std::uint64_t a, std::uint64_t b, std::uint64_t t) {
   return std::min(d, t - d);
 }
 
-std::vector<seal::Ciphertext> EncryptQuery(const HeClient& he,
-                                           const std::vector<std::uint32_t>& q) {
+std::vector<seal::Ciphertext> EncryptQuery(
+    const HeClient& he, const std::vector<std::uint32_t>& q) {
   std::vector<seal::Ciphertext> out;
   for (const std::uint32_t v : q) {
     out.push_back(he.Encrypt(std::vector<std::uint64_t>{v}));
@@ -67,7 +67,8 @@ void TestInnerProductsPackAcrossCiphertexts() {
   CHECK(cts.size() == 2);
   for (std::size_t r = 0; r < kRows; ++r) {
     std::uint64_t dot = 0;
-    for (std::size_t j = 0; j < kDims; ++j) dot += std::uint64_t{q[j]} * rows[r * kDims + j];
+    for (std::size_t j = 0; j < kDims; ++j)
+      dot += std::uint64_t{q[j]} * rows[r * kDims + j];
     const auto coeffs = client.Decrypt(cts[r / 2048]);
     CHECK(coeffs[r % 2048] == dot % client.plain_modulus());
   }
@@ -133,7 +134,8 @@ void TestDistanceSharesLikePanther() {
       dist += static_cast<std::uint64_t>(diff * diff);
     }
     const std::uint64_t d_client = (q2 - 2 * ip_client[r]) & (t - 1);
-    const std::uint64_t d_server = (c2 - 2 * std::uint64_t{ip_server[r]}) & (t - 1);
+    const std::uint64_t d_server =
+        (c2 - 2 * std::uint64_t{ip_server[r]}) & (t - 1);
     CHECK(ModDistance((d_client + d_server) & (t - 1), dist, t) <= 2);
   }
 }
@@ -153,14 +155,19 @@ void TestRejectsBadInput() {
   const HeServer server({}, client.public_key_bytes());
   const auto enc = EncryptQuery(client, {1, 2, 3});
 
-  CHECK(Throws<std::invalid_argument>(
-      [&] { (void)server.InnerProducts(enc, std::vector<std::uint32_t>(8, 1), 4); }));
-  CHECK(Throws<std::invalid_argument>(
-      [&] { (void)server.InnerProducts(enc, std::vector<std::uint32_t>{}, 3); }));
-  CHECK(Throws<std::invalid_argument>(
-      [&] { (void)server.InnerProducts(enc, std::vector<std::uint32_t>{1, 2, 1u << 24}, 3); }));
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)server.InnerProducts(enc, std::vector<std::uint32_t>(8, 1), 4);
+  }));
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)server.InnerProducts(enc, std::vector<std::uint32_t>{}, 3);
+  }));
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)server.InnerProducts(enc, std::vector<std::uint32_t>{1, 2, 1u << 24},
+                               3);
+  }));
 
-  std::vector<seal::Ciphertext> one = {client.Encrypt(std::vector<std::uint64_t>{1})};
+  std::vector<seal::Ciphertext> one = {
+      client.Encrypt(std::vector<std::uint64_t>{1})};
   CHECK(Throws<std::invalid_argument>([&] { (void)server.H2A(one, 2049); }));
 
   // A key for other parameters, or garbage, is rejected.
@@ -227,13 +234,15 @@ void TestCustomParamsGaloisAndEncryptZero() {
                          .plain_modulus = p};
   HeClient client1(layer1);
   CHECK(client1.plain_modulus() == p);
-  const auto back = client1.Decrypt(client1.Encrypt(std::vector<std::uint64_t>{p - 1}));
+  const auto back =
+      client1.Decrypt(client1.Encrypt(std::vector<std::uint64_t>{p - 1}));
   CHECK(back[0] == p - 1);
 
   CHECK(Throws<std::invalid_argument>([] {
     HeClient bad({.poly_degree = 4096, .coeff_modulus_bits = {100, 100}});
   }));
-  CHECK(Throws<std::invalid_argument>([] { HeClient bad({.plain_modulus = 1}); }));
+  CHECK(Throws<std::invalid_argument>(
+      [] { HeClient bad({.plain_modulus = 1}); }));
 }
 
 }  // namespace

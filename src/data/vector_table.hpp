@@ -86,9 +86,9 @@ class VectorTable {
  private:
   std::size_t dims_;
   std::size_t num_vecs_;
-  std::vector<std::float32_t> owned_;      // empty when borrowed
-  std::span<const std::float32_t> data_;   // into owned_ or borrowed memory
-  std::shared_ptr<const void> owner_;      // keeps borrowed memory alive
+  std::vector<std::float32_t> owned_;     // empty when borrowed
+  std::span<const std::float32_t> data_;  // into owned_ or borrowed memory
+  std::shared_ptr<const void> owner_;     // keeps borrowed memory alive
 };
 
 }  // namespace caracal::data

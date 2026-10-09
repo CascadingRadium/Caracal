@@ -24,13 +24,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using namespace caracal;
@@ -116,10 +116,10 @@ void TestSearchMatchesIndexWhateverTheShuffle() {
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto expected = reference.search(queries.row(q), nprobe, 10);
       // Two snapshots, two permutations, the same answer.
-      CHECK(SameNeighbors(factory.NewSnapshot().search(queries.row(q), nprobe, 10),
-                          expected));
-      CHECK(SameNeighbors(factory.NewSnapshot().search(queries.row(q), nprobe, 10),
-                          expected));
+      CHECK(SameNeighbors(
+          factory.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
+      CHECK(SameNeighbors(
+          factory.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
     }
   }
 }
@@ -241,7 +241,8 @@ void TestEncryptedCentroidDistancesReconstruct() {
       const std::uint64_t got = (d_client + result.server_shares[s]) & (t - 1);
 
       // Plaintext reference on the same quantized values, real list behind s.
-      const auto c8 = utils::Quantize8(reference.centroid(snap.real_list_id(s)));
+      const auto c8 =
+          utils::Quantize8(reference.centroid(snap.real_list_id(s)));
       std::uint64_t want = 0;
       for (std::size_t j = 0; j < q8.size(); ++j) {
         const std::int64_t diff = std::int64_t{q8[j]} - std::int64_t{c8[j]};
@@ -254,7 +255,8 @@ void TestEncryptedCentroidDistancesReconstruct() {
 
   const Snapshot snap = factory.NewSnapshot();
   CHECK(Throws<std::invalid_argument>([&] {
-    (void)snap.encrypted_centroid_distances(server, std::vector<seal::Ciphertext>(3));
+    (void)snap.encrypted_centroid_distances(server,
+                                            std::vector<seal::Ciphertext>(3));
   }));
 }
 

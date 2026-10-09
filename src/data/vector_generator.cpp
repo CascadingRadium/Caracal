@@ -9,13 +9,15 @@
 namespace caracal::data {
 
 VectorGenerator::VectorGenerator(std::size_t dims, std::size_t num_vecs,
-                     std::uint64_t seed)
+                                 std::uint64_t seed)
     : dims_(dims), num_vecs_(num_vecs) {
   if (dims == 0 || num_vecs == 0) {
-    throw std::invalid_argument("VectorGenerator: dims and num_vecs must be > 0");
+    throw std::invalid_argument(
+        "VectorGenerator: dims and num_vecs must be > 0");
   }
   if (num_vecs > std::numeric_limits<std::size_t>::max() / dims) {
-    throw std::length_error("VectorGenerator: dims * num_vecs overflows size_t");
+    throw std::length_error(
+        "VectorGenerator: dims * num_vecs overflows size_t");
   }
 
   std::mt19937_64 rng(seed);

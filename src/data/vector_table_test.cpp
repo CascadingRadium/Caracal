@@ -14,13 +14,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::data::VectorGenerator;
@@ -76,12 +76,13 @@ void TestL2Squared() {
 }
 
 void TestRejectsBadShapes() {
-  CHECK(Throws<std::invalid_argument>(
-      [] { VectorTable(0, {1.0F32, 2.0F32}); }));
+  CHECK(
+      Throws<std::invalid_argument>([] { VectorTable(0, {1.0F32, 2.0F32}); }));
   CHECK(Throws<std::invalid_argument>(
       [] { VectorTable(2, std::vector<std::float32_t>{}); }));
-  CHECK(Throws<std::invalid_argument>(
-      [] { VectorTable(2, {1.0F32, 2.0F32, 3.0F32}); }));  // 3 not multiple of 2
+  CHECK(Throws<std::invalid_argument>([] {
+    VectorTable(2, {1.0F32, 2.0F32, 3.0F32});
+  }));  // 3 not multiple of 2
 }
 
 void TestMoveTransfersOwnership() {
@@ -101,12 +102,14 @@ void TestBuiltFromVectorGenerator() {
   CHECK(data.num_vecs() == 0);  // the source gave its table away
 
   // A second table from the now-empty source is rejected.
-  CHECK(Throws<std::invalid_argument>([&] { VectorTable again(std::move(data)); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { VectorTable again(std::move(data)); }));
 }
 
 void TestBorrowedViewDoesNotCopy() {
-  auto storage = std::make_shared<std::vector<std::float32_t>>(
-      std::vector<std::float32_t>{1.0F32, 2.0F32, 3.0F32, 4.0F32, 5.0F32, 6.0F32});
+  auto storage =
+      std::make_shared<std::vector<std::float32_t>>(std::vector<std::float32_t>{
+          1.0F32, 2.0F32, 3.0F32, 4.0F32, 5.0F32, 6.0F32});
   const std::float32_t* base = storage->data();
 
   VectorTable table(3, std::span<const std::float32_t>(*storage), storage);

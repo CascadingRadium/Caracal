@@ -13,12 +13,12 @@
 #include <optional>
 #include <vector>
 
-#include "src/rpc/channel.hpp"
-#include "src/rpc/messages.hpp"
 #include "src/api/query_service.hpp"
 #include "src/mpc/secure_topk.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/rpc/channel.hpp"
+#include "src/rpc/messages.hpp"
 #include "src/snapshot/snapshot.hpp"
 #include "src/utils/he_server.hpp"
 
@@ -79,10 +79,14 @@ class Server {
   // number of requests answered.
   std::size_t Run();
 
-  [[nodiscard]] const api::QueryService& service() const noexcept { return service_; }
+  [[nodiscard]] const api::QueryService& service() const noexcept {
+    return service_;
+  }
 
   // True between Hello and Goodbye.
-  [[nodiscard]] bool in_session() const noexcept { return session_.has_value(); }
+  [[nodiscard]] bool in_session() const noexcept {
+    return session_.has_value();
+  }
 
   // The query in progress, if any. Server-side only.
   [[nodiscard]] const std::optional<PendingQuery>& query() const noexcept {

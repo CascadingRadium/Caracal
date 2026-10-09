@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "src/api/query_service.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
 #include <utility>
 #include <vector>
-
-#include <algorithm>
-#include <cstdint>
 
 #include "seal/seal.h"
 #include "src/algo/kmeans.hpp"
@@ -26,13 +25,13 @@
 
 namespace {
 
-#define CHECK(cond)                                                       \
-  do {                                                                    \
-    if (!(cond)) {                                                        \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,         \
-                   __LINE__, #cond);                                      \
-      std::exit(1);                                                       \
-    }                                                                     \
+#define CHECK(cond)                                                         \
+  do {                                                                      \
+    if (!(cond)) {                                                          \
+      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                   #cond);                                                  \
+      std::exit(1);                                                         \
+    }                                                                       \
   } while (false)
 
 using caracal::algo::KMeans;
@@ -157,10 +156,12 @@ void TestSelectSingleSharesTheShuffledList() {
   HeClient dist_client;
   const HeServer dist_server({}, dist_client.public_key_bytes());
   std::vector<seal::Ciphertext> enc_query;
-  for (const std::uint32_t v : Quantize8(std::vector<std::float32_t>(16, 0.4F32))) {
+  for (const std::uint32_t v :
+       Quantize8(std::vector<std::float32_t>(16, 0.4F32))) {
     enc_query.push_back(dist_client.Encrypt(std::vector<std::uint64_t>{v}));
   }
-  const auto table = service.CentroidDistanceShares(snapshot, dist_server, enc_query);
+  const auto table =
+      service.CentroidDistanceShares(snapshot, dist_server, enc_query);
   CHECK(table.labels.size() == 20);
 
   // PIR keys for this session: the client's HE blocks make them, the
@@ -191,7 +192,8 @@ void TestSelectSingleSharesTheShuffledList() {
     const std::size_t real = snapshot.real_list_id(label);
     shuffled += (real != label);
     for (std::size_t i = 0; i < len; ++i) {
-      const std::uint64_t sum = (client_share[i] + answer.server_shares[i]) % kT;
+      const std::uint64_t sum =
+          (client_share[i] + answer.server_shares[i]) % kT;
       const std::uint64_t want = lists[real * len + i];
       const std::uint64_t diff = (sum + kT - want) % kT;
       CHECK(std::min(diff, kT - diff) <= 1);
@@ -217,7 +219,8 @@ void TestErrors() {
   const QueryService service = QueryService::Open(path);
 
   const std::vector<std::float32_t> wrong_dims(3, 0.0F32);
-  CHECK(Throws<std::invalid_argument>([&] { (void)service.Search(wrong_dims, 5); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)service.Search(wrong_dims, 5); }));
   const std::vector<std::float32_t> query(16, 0.5F32);
   CHECK(Throws<std::invalid_argument>([&] { (void)service.Search(query, 0); }));
   CHECK(Throws<std::out_of_range>(
