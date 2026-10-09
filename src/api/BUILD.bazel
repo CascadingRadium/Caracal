@@ -10,7 +10,7 @@ cc_library(
         "//src/index:cluster",
         "//src/index:index",
         "//src/pir:seal_pir",
-        "//src/query:validate_query",
+        "//src/query:query",
         "//src/snapshot",
         "//src/snapshot:pir_layout",
         "//src/snapshot:index_handle",

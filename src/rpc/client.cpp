@@ -39,8 +39,8 @@ T Client::Call(Request request) {
 
 DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
 
-std::vector<std::uint32_t> Client::Search(
-    std::span<const std::float32_t> query, std::size_t k) {
+std::vector<std::uint32_t> Client::Search(std::span<const std::float32_t> query,
+                                          std::size_t k) {
   return Call<SearchResponse>(SearchRequest{{query.begin(), query.end()}, k})
       .ids;
 }

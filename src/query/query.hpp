@@ -35,11 +35,10 @@ class Query {
   [[nodiscard]] std::size_t k() const noexcept { return k_; }
 
  private:
-  friend Query ValidateQuery(const IndexShape&,
-                                      std::span<const std::float32_t>,
-                                      std::size_t, std::size_t);
+  friend Query ValidateQuery(const IndexShape&, std::span<const std::float32_t>,
+                             std::size_t, std::size_t);
   Query(std::span<const std::float32_t> vector, std::size_t nprobe,
-                 std::size_t k) noexcept
+        std::size_t k) noexcept
       : vector_(vector), nprobe_(nprobe), k_(k) {}
 
   std::span<const std::float32_t> vector_;
@@ -47,17 +46,16 @@ class Query {
   std::size_t k_;
 };
 
-[[nodiscard]] Query ValidateQuery(
-    const IndexShape& shape, std::span<const std::float32_t> query,
-    std::size_t nprobe, std::size_t k);
+[[nodiscard]] Query ValidateQuery(const IndexShape& shape,
+                                  std::span<const std::float32_t> query,
+                                  std::size_t nprobe, std::size_t k);
 
 // A private query: one ciphertext per dimension, and quantized distances
 // small enough for the secure comparison under a plaintext modulus of
 // 2^plain_bits (every distance must stay below 2^(plain_bits-1) - 1).
 class EncryptedQuery {
  public:
-  [[nodiscard]] std::span<const seal::Ciphertext> ciphertexts()
-      const noexcept {
+  [[nodiscard]] std::span<const seal::Ciphertext> ciphertexts() const noexcept {
     return ciphertexts_;
   }
 
@@ -83,8 +81,7 @@ class Selection {
   [[nodiscard]] std::size_t num_bins() const noexcept { return num_bins_; }
 
  private:
-  friend Selection ValidateSelection(std::size_t, std::size_t,
-                                              std::size_t);
+  friend Selection ValidateSelection(std::size_t, std::size_t, std::size_t);
   Selection(std::size_t nprobe, std::size_t num_bins) noexcept
       : nprobe_(nprobe), num_bins_(num_bins) {}
 
@@ -92,8 +89,7 @@ class Selection {
   std::size_t num_bins_;
 };
 
-[[nodiscard]] Selection ValidateSelection(std::size_t rows,
-                                                   std::size_t nprobe,
-                                                   std::size_t num_bins);
+[[nodiscard]] Selection ValidateSelection(std::size_t rows, std::size_t nprobe,
+                                          std::size_t num_bins);
 
 }  // namespace caracal::query

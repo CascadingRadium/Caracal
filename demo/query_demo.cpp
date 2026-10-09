@@ -6,18 +6,18 @@
 // Shows that opening the index copies only the metadata (resident memory
 // barely moves) while the vectors are served from the memory-mapped file.
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <stdfloat>
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "src/api/query_service.hpp"
-#include "src/utils/distance.hpp"
 #include "demo/random/vector_generator.hpp"
+#include "src/api/query_service.hpp"
 #include "src/index/corpus.hpp"
+#include "src/utils/distance.hpp"
 
 namespace {
 

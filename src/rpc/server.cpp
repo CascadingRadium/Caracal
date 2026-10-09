@@ -6,7 +6,7 @@
 #include <utility>
 #include <variant>
 
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 #include "src/utils/bfv.hpp"
 
 namespace caracal::rpc {

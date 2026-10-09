@@ -1,5 +1,4 @@
 #include "src/index/index.hpp"
-#include "src/index/io/index_write.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,19 +10,20 @@
 #include <filesystem>
 #include <memory>
 #include <span>
-#include <string>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
 #include "src/index/cluster.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
+#include "src/index/io/index_write.hpp"
 #include "src/io/read_io.hpp"
 #include "src/io/write_io.hpp"
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 #include "src/utils/distance.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -38,19 +38,19 @@ namespace {
 
 using caracal::algo::KMeans;
 using caracal::index::Cluster;
-using caracal::io::ReadIO;
-using caracal::utils::UniformTable;
 using caracal::index::Corpus;
-using caracal::io::WriteIO;
 using caracal::index::Index;
 using caracal::index::Neighbor;
+using caracal::io::ReadIO;
+using caracal::io::WriteIO;
+using caracal::utils::UniformTable;
 using Bytes = std::vector<std::uint8_t>;
 
 // The one validation step every query passes through (src/query).
 template <typename Shaped>
 caracal::query::Query Valid(const Shaped& x,
-                                     std::span<const std::float32_t> query,
-                                     std::size_t nprobe, std::size_t k = 1) {
+                            std::span<const std::float32_t> query,
+                            std::size_t nprobe, std::size_t k = 1) {
   return caracal::query::ValidateQuery(x.shape(), query, nprobe, k);
 }
 
@@ -77,8 +77,8 @@ std::filesystem::path TempDir() {
 //   list 2, centroid (0, 10): IDs 4 (0, 11), 3 (0, 10)
 Corpus SmallTable() {
   static const std::vector<std::float32_t> values = {
-      0.0F32, 0.0F32, 1.0F32, 0.0F32, 10.0F32, 0.0F32,
-      0.0F32, 10.0F32, 0.0F32, 11.0F32};
+      0.0F32, 0.0F32, 1.0F32,  0.0F32, 10.0F32,
+      0.0F32, 0.0F32, 10.0F32, 0.0F32, 11.0F32};
   return Corpus(2, values);
 }
 
@@ -195,7 +195,7 @@ void TestCentroidDistances() {
   CHECK(dists.size() == 3);
   CHECK(dists[0] == 81.0F32);   // (0, 0)
   CHECK(dists[1] == 1.0F32);    // (10, 0)
-  CHECK(dists[2] == 181.0F32);   // (0, 10)
+  CHECK(dists[2] == 181.0F32);  // (0, 10)
 }
 
 void TestSearchScansOnlyProbedLists() {

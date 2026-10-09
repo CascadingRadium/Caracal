@@ -11,7 +11,7 @@
 namespace caracal::demo {
 
 FvecsTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
-                      float scale) {
+                     float scale) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
     throw std::runtime_error("ReadFvecs: cannot open " + path.string());

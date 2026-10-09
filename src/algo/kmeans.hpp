@@ -37,7 +37,8 @@ class KMeans {
   // centroid is the mean of its members.
   //
   // Throws std::invalid_argument if num_clusters > table.size(), and
-  // std::length_error if the table has more rows than a std::uint32_t can index.
+  // std::length_error if the table has more rows than a std::uint32_t can
+  // index.
   [[nodiscard]] std::vector<index::Cluster> fit(
       const index::Corpus& table) const;
 

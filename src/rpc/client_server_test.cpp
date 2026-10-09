@@ -15,12 +15,11 @@
 
 #include "src/algo/kmeans.hpp"
 #include "src/api/query_service.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
-#include "src/io/read_io.hpp"
-#include "src/io/write_io.hpp"
 #include "src/index/index.hpp"
 #include "src/index/io/index_write.hpp"
+#include "src/io/read_io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/rpc/channel.hpp"
@@ -28,6 +27,7 @@
 #include "src/rpc/server.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 

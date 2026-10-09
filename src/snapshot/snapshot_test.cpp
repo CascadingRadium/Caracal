@@ -13,16 +13,16 @@
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
-#include "src/io/write_io.hpp"
 #include "src/index/index.hpp"
 #include "src/index/io/index_write.hpp"
-#include "src/query/validate_query.hpp"
+#include "src/io/write_io.hpp"
+#include "src/query/query.hpp"
 #include "src/snapshot/index_handle.hpp"
 #include "src/utils/he_client.hpp"
 #include "src/utils/he_server.hpp"
 #include "src/utils/quantize.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -36,14 +36,13 @@ namespace {
   } while (false)
 
 using namespace caracal;
-using snapshot::Snapshot;
 using snapshot::IndexHandle;
+using snapshot::Snapshot;
 
 // The one validation step every query passes through (src/query).
 template <typename Shaped>
-query::Query Valid(const Shaped& x,
-                            std::span<const std::float32_t> query,
-                            std::size_t nprobe, std::size_t k = 1) {
+query::Query Valid(const Shaped& x, std::span<const std::float32_t> query,
+                   std::size_t nprobe, std::size_t k = 1) {
   return query::ValidateQuery(x.shape(), query, nprobe, k);
 }
 
@@ -157,12 +156,13 @@ void TestSearchMatchesIndexWhateverTheShuffle() {
   const index::Corpus queries(16, queries_values);
   for (const std::size_t nprobe : {1UL, 4UL, 20UL}) {
     for (std::size_t q = 0; q < queries.size(); ++q) {
-      const auto expected = reference.search(Valid(reference, queries.vector(q), nprobe, 10));
+      const auto expected =
+          reference.search(Valid(reference, queries.vector(q), nprobe, 10));
       // Two snapshots, two permutations, the same answer.
-      CHECK(SameNeighbors(
-          SearchFresh(handle, queries.vector(q), nprobe, 10), expected));
-      CHECK(SameNeighbors(
-          SearchFresh(handle, queries.vector(q), nprobe, 10), expected));
+      CHECK(SameNeighbors(SearchFresh(handle, queries.vector(q), nprobe, 10),
+                          expected));
+      CHECK(SameNeighbors(SearchFresh(handle, queries.vector(q), nprobe, 10),
+                          expected));
     }
   }
 }
@@ -308,8 +308,7 @@ void TestConcurrentSnapshots() {
     threads.emplace_back([&, t] {
       bool all = true;
       for (int i = 0; i < 50; ++i) {
-        all = all && SameNeighbors(SearchFresh(handle, query, 4, 10),
-                                   expected);
+        all = all && SameNeighbors(SearchFresh(handle, query, 4, 10), expected);
       }
       ok[t] = all;
     });

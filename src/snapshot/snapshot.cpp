@@ -1,7 +1,7 @@
 #include "src/snapshot/snapshot.hpp"
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
@@ -51,8 +51,7 @@ std::vector<std::float32_t> Snapshot::centroid_distances(
 }
 
 EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
-    const utils::HeServer& he,
-    const query::EncryptedQuery& enc_query) const {
+    const utils::HeServer& he, const query::EncryptedQuery& enc_query) const {
   const std::size_t m = num_lists();
   const std::size_t d = quantized_->dims;
   const std::uint64_t t = he.plain_modulus();
@@ -116,8 +115,7 @@ std::size_t Snapshot::list_size(std::size_t shuffled_id) const {
   return index_->list_size(real_list_id(shuffled_id));
 }
 
-std::vector<std::size_t> Snapshot::probe(
-    const query::Query& query) const {
+std::vector<std::size_t> Snapshot::probe(const query::Query& query) const {
   const std::size_t m = num_lists();
   const std::size_t nprobe = query.nprobe();
 
@@ -134,8 +132,7 @@ std::vector<std::size_t> Snapshot::probe(
   return order;
 }
 
-std::vector<index::Neighbor> Snapshot::search(
-    const query::Query& query) const {
+std::vector<index::Neighbor> Snapshot::search(const query::Query& query) const {
   std::vector<std::size_t> lists = probe(query);
   for (std::size_t& id : lists) {
     id = shuffled_to_real_[id];  // shuffled -> real, at the index boundary

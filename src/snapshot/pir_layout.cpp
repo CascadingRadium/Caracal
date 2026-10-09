@@ -2,8 +2,8 @@
 // protocol/common.cc); written independently, not adapted.
 #include "src/snapshot/pir_layout.hpp"
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <stdexcept>
 
 #include "src/utils/quantize.hpp"
@@ -51,8 +51,8 @@ PirLayout MakePirLayout(const index::Index& index) {
 namespace {
 
 // Writes list `l` into `out` (element_values() values, zero-initialized).
-void PackInto(const index::Index& index, const PirLayout& layout,
-              std::size_t l, std::uint32_t* out) {
+void PackInto(const index::Index& index, const PirLayout& layout, std::size_t l,
+              std::uint32_t* out) {
   const std::size_t d = layout.dims;
   const std::size_t pv = layout.point_values();
   const auto members = index.list(l);

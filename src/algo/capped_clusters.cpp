@@ -1,7 +1,7 @@
 #include "src/algo/capped_clusters.hpp"
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <numeric>
 #include <stdexcept>
@@ -16,8 +16,8 @@ namespace {
 
 // Splits one coarse cluster's members into `chunks` groups of at most `cap`.
 std::vector<std::vector<std::uint32_t>> SplitOne(
-    std::span<const std::uint32_t> members, std::size_t chunks,
-    std::size_t cap, std::size_t iterations, const index::Corpus& table) {
+    std::span<const std::uint32_t> members, std::size_t chunks, std::size_t cap,
+    std::size_t iterations, const index::Corpus& table) {
   const std::size_t s = members.size();
   const std::size_t d = table.dims();
   if (chunks <= 1) {
@@ -98,7 +98,7 @@ std::vector<std::vector<std::uint32_t>> SplitOne(
 }
 
 index::Cluster MakeCluster(std::vector<std::uint32_t> members,
-                          const index::Corpus& table) {
+                           const index::Corpus& table) {
   const std::size_t d = table.dims();
   std::vector<double> sum(d, 0.0);
   for (const std::uint32_t id : members) {
@@ -115,9 +115,9 @@ index::Cluster MakeCluster(std::vector<std::uint32_t> members,
 
 }  // namespace
 
-std::vector<index::Cluster> SplitCapped(const std::vector<index::Cluster>& coarse,
-                                       const index::Corpus& table,
-                                       const CappedClustersOptions& options) {
+std::vector<index::Cluster> SplitCapped(
+    const std::vector<index::Cluster>& coarse, const index::Corpus& table,
+    const CappedClustersOptions& options) {
   if (options.max_points == 0 || options.iterations == 0) {
     throw std::invalid_argument(
         "SplitCapped: max_points and iterations must be > 0");

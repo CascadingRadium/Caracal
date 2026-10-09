@@ -42,7 +42,7 @@ void ReadIO::Map(const std::filesystem::path& path) {
     Fail("cannot open", path, errno);
   }
 
-  struct stat st{};
+  struct stat st {};
   if (::fstat(fd, &st) != 0) {
     const int err = errno;
     ::close(fd);

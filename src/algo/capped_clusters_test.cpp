@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
+#include "src/index/corpus.hpp"
 #include "src/utils/distance.hpp"
 #include "src/utils/random.hpp"
-#include "src/index/corpus.hpp"
 
 namespace {
 

@@ -11,7 +11,7 @@
 #include "src/index/cluster.hpp"
 #include "src/index/index.hpp"
 #include "src/pir/seal_pir.hpp"
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 #include "src/utils/he_server.hpp"
 
 namespace caracal::snapshot {
@@ -49,8 +49,8 @@ struct EncryptedCentroidDistances {
 //
 // Snapshots are made by IndexHandle::NewSnapshot(), each with a fresh
 // uniformly random permutation. A snapshot shares ownership of the index, so
-// it stays usable even after its index handle is gone. It is immutable, so it can
-// be read from several threads; copying it copies only the permutation.
+// it stays usable even after its index handle is gone. It is immutable, so it
+// can be read from several threads; copying it copies only the permutation.
 class Snapshot {
  public:
   // Normally made by IndexHandle::NewSnapshot(). `shuffled_to_real[s]` is the
@@ -95,8 +95,7 @@ class Snapshot {
   // (||c||^2 - 2 * share mod t, as in OpenPanther). `enc_query` is already
   // validated: one ciphertext per dimension, distances below t.
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
-      const utils::HeServer& he,
-      const query::EncryptedQuery& enc_query) const;
+      const utils::HeServer& he, const query::EncryptedQuery& enc_query) const;
 
   // Panther's step 5 for one list, server side (PIR -> secret shares). The
   // client asked, through `selector`, for the list with some shuffled ID s,
@@ -122,8 +121,7 @@ class Snapshot {
   // Shuffled IDs of the `nprobe` lists whose centroids are nearest to
   // `query`, nearest first (ties broken by lower shuffled ID); query.nprobe()
   // says how many.
-  [[nodiscard]] std::vector<std::size_t> probe(
-      const query::Query& query) const;
+  [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
 
   // IVF-Flat search through the shuffle: probe() picks shuffled list IDs,
   // they are translated to real IDs, and the index scans those lists.

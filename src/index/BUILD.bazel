@@ -10,7 +10,7 @@ cc_library(
         ":cluster",
         ":corpus",
         "//src/index/io:index_read",
-        "//src/query:validate_query",
+        "//src/query:query",
         "//src/utils:distance",
         "//src/io:bytes",
         "//src/io:read_io",

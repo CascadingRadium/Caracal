@@ -12,11 +12,11 @@
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
 #include "src/index/io/index_write.hpp"
 #include "src/utils/quantize.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -31,9 +31,9 @@ namespace {
 
 using namespace caracal::snapshot;
 using caracal::algo::KMeans;
-using caracal::utils::UniformTable;
 using caracal::index::Corpus;
 using caracal::index::Index;
+using caracal::utils::UniformTable;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -63,9 +63,7 @@ Index MakeIndex(const char* name, std::size_t dims, std::size_t num_vecs,
   return Index(path);
 }
 
-Index MakeIndex() {
-  return MakeIndex("pir_layout.bin", 16, 2000, 20);
-}
+Index MakeIndex() { return MakeIndex("pir_layout.bin", 16, 2000, 20); }
 
 // Every point of every list unpacks to its ID, quantized coordinates and
 // norm; the tail of shorter lists is padding.
@@ -134,8 +132,7 @@ void TestRejectsBadInput() {
       [&] { (void)UnpackPoint(layout, bad, 0); }));
 
   // 259 dims: 259 * 255^2 >= 2^24, so norms no longer fit in 3 bytes.
-  const Index wide_index =
-      MakeIndex("pir_layout_wide.bin", 259, 10, 2);
+  const Index wide_index = MakeIndex("pir_layout_wide.bin", 259, 10, 2);
   CHECK(
       Throws<std::invalid_argument>([&] { (void)MakePirLayout(wide_index); }));
 }

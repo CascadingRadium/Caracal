@@ -11,7 +11,7 @@
 #include "seal/seal.h"
 #include "src/index/cluster.hpp"
 #include "src/pir/seal_pir.hpp"
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 #include "src/snapshot/index_handle.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"

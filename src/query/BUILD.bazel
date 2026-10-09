@@ -1,9 +1,9 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 cc_library(
-    name = "validate_query",
-    srcs = ["validate_query.cpp"],
-    hdrs = ["validate_query.hpp"],
+    name = "query",
+    srcs = ["query.cpp"],
+    hdrs = ["query.hpp"],
     copts = CARACAL_COPTS,
     linkopts = ["-lm"],
     visibility = ["//visibility:public"],
@@ -14,8 +14,8 @@ cc_library(
 )
 
 cc_test(
-    name = "validate_query_test",
-    srcs = ["validate_query_test.cpp"],
+    name = "query_test",
+    srcs = ["query_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":validate_query"],
+    deps = [":query"],
 )

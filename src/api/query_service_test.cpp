@@ -12,16 +12,16 @@
 
 #include "seal/seal.h"
 #include "src/algo/kmeans.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
-#include "src/io/write_io.hpp"
 #include "src/index/index.hpp"
 #include "src/index/io/index_write.hpp"
+#include "src/io/write_io.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
 #include "src/utils/he_server.hpp"
 #include "src/utils/quantize.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -36,10 +36,9 @@ namespace {
 
 using caracal::algo::KMeans;
 using caracal::api::QueryService;
-using caracal::utils::UniformTable;
 using caracal::index::Corpus;
-using caracal::io::WriteIO;
 using caracal::index::Index;
+using caracal::io::WriteIO;
 using caracal::pir::Answer;
 using caracal::pir::kPirPlainBits;
 using caracal::pir::PirClient;
@@ -51,6 +50,7 @@ using caracal::snapshot::PirLayout;
 using caracal::utils::HeClient;
 using caracal::utils::HeServer;
 using caracal::utils::Quantize8;
+using caracal::utils::UniformTable;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {

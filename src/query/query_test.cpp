@@ -1,4 +1,4 @@
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 
 #include <cstddef>
 #include <cstdio>
@@ -40,9 +40,11 @@ void TestValidateQuery() {
   CHECK(ok.vector().size() == 4 && ok.nprobe() == 10 && ok.k() == 5);
 
   const std::vector<std::float32_t> wrong(3, 1.0F32);
-  CHECK(Rejects([&] { (void)caracal::query::ValidateQuery(kShape, wrong, 1, 1); }));
+  CHECK(Rejects(
+      [&] { (void)caracal::query::ValidateQuery(kShape, wrong, 1, 1); }));
   CHECK(Rejects([&] { (void)caracal::query::ValidateQuery(kShape, q, 0, 1); }));
-  CHECK(Rejects([&] { (void)caracal::query::ValidateQuery(kShape, q, 11, 1); }));
+  CHECK(
+      Rejects([&] { (void)caracal::query::ValidateQuery(kShape, q, 11, 1); }));
   CHECK(Rejects([&] { (void)caracal::query::ValidateQuery(kShape, q, 1, 0); }));
 }
 
@@ -56,12 +58,10 @@ void TestValidateEncryptedQuery() {
     (void)caracal::query::ValidateEncryptedQuery(kShape, three, 24);
   }));
   // 4 * 255^2 = 260100 does not fit under 2^(bits-1) - 1 for bits = 16.
-  CHECK(Rejects([&] {
-    (void)caracal::query::ValidateEncryptedQuery(kShape, four, 16);
-  }));
-  CHECK(Rejects([&] {
-    (void)caracal::query::ValidateEncryptedQuery(kShape, four, 0);
-  }));
+  CHECK(Rejects(
+      [&] { (void)caracal::query::ValidateEncryptedQuery(kShape, four, 16); }));
+  CHECK(Rejects(
+      [&] { (void)caracal::query::ValidateEncryptedQuery(kShape, four, 0); }));
 }
 
 void TestValidateSelection() {
@@ -78,6 +78,6 @@ int main() {
   TestValidateQuery();
   TestValidateEncryptedQuery();
   TestValidateSelection();
-  std::puts("validate_query_test: all passed");
+  std::puts("query_test: all passed");
   return 0;
 }

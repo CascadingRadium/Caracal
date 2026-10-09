@@ -10,7 +10,7 @@
 #include "src/index/cluster.hpp"
 #include "src/index/corpus.hpp"
 #include "src/io/read_io.hpp"
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 
 namespace caracal::index {
 
@@ -37,9 +37,8 @@ class Index {
   }
   [[nodiscard]] const Corpus& corpus() const noexcept { return corpus_; }
   [[nodiscard]] query::IndexShape shape() const noexcept {
-    return {.dims = dims(),
-            .num_vectors = num_vectors(),
-            .num_lists = num_lists()};
+    return {
+        .dims = dims(), .num_vectors = num_vectors(), .num_lists = num_lists()};
   }
   [[nodiscard]] std::span<const std::float32_t> centroid(
       std::size_t list_id) const;
@@ -47,19 +46,16 @@ class Index {
   [[nodiscard]] std::size_t list_size(std::size_t list_id) const;
   // Squared L2 distance from `query` to every centroid: out[j] is the
   // distance to list j.
-  // The query methods take a Query (see src/query/validate_query.hpp)
+  // The query methods take a Query (see src/query/query.hpp)
   // made against shape(); they do not check it again.
   [[nodiscard]] std::vector<std::float32_t> centroid_distances(
       const query::Query& query) const;
-  [[nodiscard]] std::vector<std::size_t> probe(
-      const query::Query& query) const;
-  [[nodiscard]] std::vector<Neighbor> search(
-      const query::Query& query) const;
+  [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
+  [[nodiscard]] std::vector<Neighbor> search(const query::Query& query) const;
   // Scans only `list_ids` (real IDs) and keeps query.k() neighbors;
   // query.nprobe() is not used.
   [[nodiscard]] std::vector<Neighbor> search_lists(
-      const query::Query& query,
-      std::span<const std::size_t> list_ids) const;
+      const query::Query& query, std::span<const std::size_t> list_ids) const;
 
  private:
   const Cluster& at(std::size_t list_id) const;

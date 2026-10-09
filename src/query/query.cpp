@@ -1,4 +1,4 @@
-#include "src/query/validate_query.hpp"
+#include "src/query/query.hpp"
 
 #include <cstdint>
 #include <stdexcept>
@@ -8,8 +8,8 @@
 namespace caracal::query {
 
 Query ValidateQuery(const IndexShape& shape,
-                             std::span<const std::float32_t> query,
-                             std::size_t nprobe, std::size_t k) {
+                    std::span<const std::float32_t> query, std::size_t nprobe,
+                    std::size_t k) {
   if (query.size() != shape.dims) {
     throw std::invalid_argument("query size must equal dims");
   }
@@ -38,7 +38,7 @@ EncryptedQuery ValidateEncryptedQuery(
 }
 
 Selection ValidateSelection(std::size_t rows, std::size_t nprobe,
-                                     std::size_t num_bins) {
+                            std::size_t num_bins) {
   if (nprobe == 0 || num_bins < nprobe || num_bins > rows) {
     throw std::invalid_argument("need 1 <= nprobe <= num_bins <= rows");
   }

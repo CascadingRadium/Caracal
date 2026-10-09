@@ -1,7 +1,7 @@
 #include "src/algo/kmeans.hpp"
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <random>
 #include <span>
@@ -16,8 +16,8 @@ namespace caracal::algo {
 namespace {
 
 using index::Cluster;
-using utils::L2Squared;
 using index::Corpus;
+using utils::L2Squared;
 
 using Span = std::span<const std::float32_t>;
 

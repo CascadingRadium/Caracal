@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "src/api/query_service.hpp"
 #include "demo/random/vector_generator.hpp"
+#include "src/api/query_service.hpp"
 #include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
 #include "src/mpc/session.hpp"
@@ -91,8 +91,7 @@ void ClientMain(rpc::Channel& channel,
         info.num_vectors, info.dims, info.num_lists, info.nprobe);
 
     const auto query_values =
-        demo::VectorGenerator(info.dims, kNumQueries, /*seed=*/2026)
-            .release();
+        demo::VectorGenerator(info.dims, kNumQueries, /*seed=*/2026).release();
     const index::Corpus queries(info.dims, query_values);
     std::vector<std::uint32_t> first;
     for (std::size_t q = 0; q < queries.size(); ++q) {
@@ -202,8 +201,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const rpc::PendingQuery& s = *outcome.server_half;
   const index::Index index(path);
   const auto query_values =
-      demo::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026)
-          .release();
+      demo::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026).release();
   const index::Corpus queries(index.dims(), query_values);
   const auto q8 = utils::Quantize8(queries.vector(0));
   const std::uint64_t t = std::uint64_t{1} << 24;

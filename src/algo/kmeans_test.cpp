@@ -1,9 +1,9 @@
 #include "src/algo/kmeans.hpp"
 
-#include <cstdint>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "src/index/cluster.hpp"
-#include "src/utils/random.hpp"
 #include "src/index/corpus.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -28,8 +28,8 @@ namespace {
 using caracal::algo::KMeans;
 using caracal::algo::KMeansOptions;
 using caracal::index::Cluster;
-using caracal::utils::UniformTable;
 using caracal::index::Corpus;
+using caracal::utils::UniformTable;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -43,8 +43,8 @@ bool Throws(Fn&& fn) {
 
 // Checks the partition contract: M non-empty clusters, every ID 0..N-1 in
 // exactly one of them, IDs ascending within a cluster, centroid = mean.
-void CheckPartition(const std::vector<Cluster>& clusters,
-                    const Corpus& table, std::size_t m) {
+void CheckPartition(const std::vector<Cluster>& clusters, const Corpus& table,
+                    std::size_t m) {
   CHECK(clusters.size() == m);
   std::vector<int> seen(table.size(), 0);
   for (const Cluster& cluster : clusters) {
@@ -130,8 +130,10 @@ void TestDeterministicPerSeed() {
   const auto b = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   CHECK(a.size() == b.size());
   for (std::size_t j = 0; j < a.size(); ++j) {
-    CHECK(std::vector<std::uint32_t>(a[j].members().begin(), a[j].members().end()) ==
-          std::vector<std::uint32_t>(b[j].members().begin(), b[j].members().end()));
+    CHECK(std::vector<std::uint32_t>(a[j].members().begin(),
+                                     a[j].members().end()) ==
+          std::vector<std::uint32_t>(b[j].members().begin(),
+                                     b[j].members().end()));
   }
 }
 

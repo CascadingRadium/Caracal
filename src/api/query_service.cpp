@@ -1,7 +1,7 @@
 #include "src/api/query_service.hpp"
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <stdexcept>
 #include <utility>
 
@@ -48,8 +48,8 @@ snapshot::EncryptedCentroidDistances QueryService::CentroidDistanceShares(
     const snapshot::Snapshot& snapshot, const utils::HeServer& he,
     std::span<const seal::Ciphertext> enc_query) const {
   return snapshot.encrypted_centroid_distances(
-      he, query::ValidateEncryptedQuery(shape_, enc_query,
-                                        he.params().plain_bits));
+      he,
+      query::ValidateEncryptedQuery(shape_, enc_query, he.params().plain_bits));
 }
 
 pir::Answer QueryService::SelectSingle(
