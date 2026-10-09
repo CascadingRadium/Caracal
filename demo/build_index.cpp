@@ -15,7 +15,7 @@
 #include "src/algo/kmeans.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/io/io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/ivf/ivf_index.hpp"
 
 namespace {
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
 
     std::filesystem::create_directories(path.parent_path());
     const auto bytes = index.serialize();
-    io::IO::Write(path, bytes);
+    io::WriteIO::Write(path, bytes);
 
     std::printf("Wrote %s (%.1f MB) in %.2f s total\n", path.c_str(),
                 static_cast<double>(bytes.size()) / 1e6, total.Seconds());

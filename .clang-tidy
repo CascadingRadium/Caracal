@@ -1,0 +1,6 @@
+# Google style: the google-* checks, and fixes formatted with the Google
+# clang-format style.
+Checks: '-*,google-*'
+FormatStyle: google
+# Report diagnostics from our own headers, not from dependencies.
+HeaderFilterRegex: '(^|/)(src|demo)/'

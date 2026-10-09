@@ -18,7 +18,8 @@
 #include "src/data/cluster.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/io/io.hpp"
+#include "src/io/read_io.hpp"
+#include "src/io/write_io.hpp"
 
 namespace {
 
@@ -36,7 +37,8 @@ using caracal::data::Cluster;
 using caracal::data::VectorGenerator;
 using caracal::data::VectorId;
 using caracal::data::VectorTable;
-using caracal::io::IO;
+using caracal::io::ReadIO;
+using caracal::io::WriteIO;
 using caracal::ivf::IvfIndex;
 using caracal::ivf::Neighbor;
 using Bytes = std::vector<std::uint8_t>;
@@ -405,9 +407,10 @@ void TestHundredThousandVectorPipeline() {
 
   // Disk round trip.
   const auto path = TempDir() / "ivf_100k.bin";
-  IO::Write(path, bytes);
+  WriteIO::Write(path, bytes);
   auto t2 = Clock::now();
-  const Bytes read_back = IO::Read(path);
+  const ReadIO read_io(path);
+  const Bytes read_back(read_io.bytes().begin(), read_io.bytes().end());
   auto t3 = Clock::now();
   CHECK(read_back == bytes);
 

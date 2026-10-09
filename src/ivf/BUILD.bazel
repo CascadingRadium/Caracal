@@ -24,6 +24,7 @@ cc_test(
         "//src/data:cluster",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/io",
+        "//src/io:read_io",
+        "//src/io:write_io",
     ],
 )

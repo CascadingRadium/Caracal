@@ -15,7 +15,7 @@
 #include "src/algo/kmeans.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/io/io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/ivf/ivf_index.hpp"
 #include "src/snapshot/snapshot_factory.hpp"
 #include "src/utils/he_client.hpp"
@@ -174,7 +174,7 @@ void TestOpenFromFileMapsVectors() {
                                     : std::filesystem::temp_directory_path()) /
                     "snapshot.bin";
   const ivf::IvfIndex reference = BuildIndex();
-  io::IO::Write(path, reference.serialize());
+  io::WriteIO::Write(path, reference.serialize());
 
   const SnapshotFactory factory = SnapshotFactory::Open(path);
   CHECK(factory.vectors_mapped());

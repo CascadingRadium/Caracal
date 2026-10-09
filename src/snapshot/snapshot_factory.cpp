@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "src/io/mapped_file.hpp"
+#include "src/io/read_io.hpp"
 #include "src/utils/quantize.hpp"
 
 namespace caracal::snapshot {
@@ -17,7 +17,7 @@ SnapshotFactory SnapshotFactory::Open(const std::filesystem::path& path,
                                       SnapshotFactoryOptions options) {
   // The index shares ownership of the mapping, so the file stays mapped as
   // long as any snapshot still uses the index.
-  auto file = std::make_shared<const io::MappedFile>(path);
+  auto file = std::make_shared<const io::ReadIO>(path, io::ReadMode::kMap);
   const auto bytes = file->bytes();
   return SnapshotFactory(ivf::IvfIndex::FromMapped(bytes, std::move(file)),
                          options);

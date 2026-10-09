@@ -42,7 +42,7 @@ cc_library(
     deps = [
         ":pir_layout",
         ":snapshot",
-        "//src/io:mapped_file",
+        "//src/io:read_io",
         "//src/ivf:ivf_index",
         "//src/pir:seal_pir",
         "//src/utils:quantize",
@@ -73,7 +73,7 @@ cc_test(
         "//src/algo:kmeans",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/io",
+        "//src/io:write_io",
         "//src/ivf:ivf_index",
         "//src/utils:he_client",
         "//src/utils:he_server",

@@ -17,7 +17,7 @@ cc_binary(
         "//src/algo:kmeans",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/io",
+        "//src/io:write_io",
         "//src/ivf:ivf_index",
     ],
 )
@@ -49,7 +49,7 @@ cc_binary(
         "//src/rpc:server",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/io",
+        "//src/io:read_io",
         "//src/ivf:ivf_index",
         "//src/mpc:session",
         "//src/pir:seal_pir",

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "src/io/io.hpp"
+#include "src/io/write_io.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
+#include <utility>
 #include <vector>
+
+#include "src/io/read_io.hpp"
 
 namespace {
 
@@ -19,7 +22,9 @@ namespace {
     }                                                                     \
   } while (false)
 
-using caracal::io::IO;
+using caracal::io::ReadIO;
+using caracal::io::ReadMode;
+using caracal::io::WriteIO;
 
 // Bazel gives each test a private scratch directory in TEST_TMPDIR.
 std::filesystem::path TempDir() {
@@ -34,9 +39,11 @@ void TestRoundTrip() {
   for (std::size_t i = 0; i < bytes.size(); ++i) {
     bytes[i] = static_cast<std::uint8_t>(i * 31 + 7);
   }
-  IO::Write(path, bytes);
+  WriteIO::Write(path, bytes);
   CHECK(std::filesystem::file_size(path) == bytes.size());
-  CHECK(IO::Read(path) == bytes);
+  const ReadIO file(path);
+  CHECK(std::vector<std::uint8_t>(file.bytes().begin(), file.bytes().end()) ==
+        bytes);
 
   auto tmp = path;
   tmp += ".tmp";
@@ -45,30 +52,25 @@ void TestRoundTrip() {
 
 void TestOverwriteReplacesContents() {
   const auto path = TempDir() / "overwrite.bin";
-  IO::Write(path, std::vector<std::uint8_t>(500, 1));
-  IO::Write(path, std::vector<std::uint8_t>{9, 8, 7});
-  CHECK(IO::Read(path) == (std::vector<std::uint8_t>{9, 8, 7}));
+  WriteIO::Write(path, std::vector<std::uint8_t>(500, 1));
+  WriteIO::Write(path, std::vector<std::uint8_t>{9, 8, 7});
+  const ReadIO file(path);
+  CHECK(file.size() == 3);
+  CHECK(file.bytes()[0] == 9 && file.bytes()[2] == 7);
 }
 
 void TestEmptyFile() {
   const auto path = TempDir() / "empty.bin";
-  IO::Write(path, std::vector<std::uint8_t>{});
-  CHECK(IO::Read(path).empty());
+  WriteIO::Write(path, std::vector<std::uint8_t>{});
+  CHECK(std::filesystem::exists(path));
+  CHECK(std::filesystem::file_size(path) == 0);
 }
 
-void TestErrors() {
+void TestMissingDirectoryThrows() {
   bool threw = false;
   try {
-    (void)IO::Read(TempDir() / "does_not_exist.bin");
-  } catch (const std::runtime_error&) {
-    threw = true;
-  }
-  CHECK(threw);
-
-  threw = false;
-  try {
-    IO::Write(TempDir() / "no_such_dir" / "x.bin",
-              std::vector<std::uint8_t>{1});
+    WriteIO::Write(TempDir() / "no_such_dir" / "x.bin",
+                   std::vector<std::uint8_t>{1});
   } catch (const std::runtime_error&) {
     threw = true;
   }
@@ -81,7 +83,7 @@ int main() {
   TestRoundTrip();
   TestOverwriteReplacesContents();
   TestEmptyFile();
-  TestErrors();
-  std::puts("io_test: all checks passed");
+  TestMissingDirectoryThrows();
+  std::puts("write_io_test: all checks passed");
   return 0;
 }

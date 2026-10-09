@@ -21,7 +21,8 @@
 #include "src/rpc/server.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/io/io.hpp"
+#include "src/io/read_io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
@@ -55,7 +56,7 @@ void WriteIndex() {
   data::VectorTable table(data::VectorGenerator(16, 2000));
   auto clusters = algo::KMeans({.num_clusters = 20}).fit(table);
   const ivf::IvfIndex index(std::move(clusters), std::move(table));
-  io::IO::Write(IndexPath(), index.serialize());
+  io::WriteIO::Write(IndexPath(), index.serialize());
 }
 
 // Starts a server thread over `channel`. Returns the thread; its answer count
@@ -194,7 +195,7 @@ void TestPrivateCentroidDistances() {
 
   const auto& pending = *server.query();
   // The same index file the server opened, to compute plaintext answers.
-  const ivf::IvfIndex index(io::IO::Read(IndexPath()));
+  const ivf::IvfIndex index(io::ReadIO(IndexPath()).bytes());
 
   const std::uint64_t t = std::uint64_t{1} << 24;
   const auto q8 = utils::Quantize8(queries.row(0));
@@ -391,7 +392,7 @@ void TestFetchSelectedListsByPir() {
   CHECK(!server.query().has_value());  // destroyed at EndQuery
   CHECK(!server.in_session());
 
-  const ivf::IvfIndex index(io::IO::Read(IndexPath()));
+  const ivf::IvfIndex index(io::ReadIO(IndexPath()).bytes());
   CHECK(layout.points_per_list == snapshot::MakePirLayout(index).points_per_list);
   const auto lists = snapshot::PackLists(index, layout);
   const std::size_t len = layout.element_values();

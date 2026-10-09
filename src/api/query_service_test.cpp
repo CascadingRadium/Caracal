@@ -16,7 +16,7 @@
 #include "src/algo/kmeans.hpp"
 #include "src/data/vector_generator.hpp"
 #include "src/data/vector_table.hpp"
-#include "src/io/io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/ivf/ivf_index.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
@@ -40,7 +40,7 @@ using caracal::api::QueryService;
 using caracal::data::VectorGenerator;
 using caracal::data::VectorId;
 using caracal::data::VectorTable;
-using caracal::io::IO;
+using caracal::io::WriteIO;
 using caracal::ivf::IvfIndex;
 using caracal::pir::Answer;
 using caracal::pir::kPirPlainBits;
@@ -76,7 +76,7 @@ IvfIndex WriteIndex(const std::filesystem::path& path) {
   VectorTable table(VectorGenerator(16, 2000));
   auto clusters = KMeans({.num_clusters = 20}).fit(table);
   IvfIndex index(std::move(clusters), std::move(table));
-  IO::Write(path, index.serialize());
+  WriteIO::Write(path, index.serialize());
   return index;
 }
 
@@ -229,7 +229,7 @@ void TestErrors() {
       [] { (void)QueryService::Open(TempDir() / "missing.bin"); }));
 
   const auto junk = TempDir() / "junk.bin";
-  IO::Write(junk, std::vector<std::uint8_t>(64, 0xAB));
+  WriteIO::Write(junk, std::vector<std::uint8_t>(64, 0xAB));
   CHECK(Throws<std::invalid_argument>([&] { (void)QueryService::Open(junk); }));
 }
 

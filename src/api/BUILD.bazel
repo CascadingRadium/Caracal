@@ -27,7 +27,7 @@ cc_test(
         "//src/algo:kmeans",
         "//src/data:vector_generator",
         "//src/data:vector_table",
-        "//src/io",
+        "//src/io:write_io",
         "//src/ivf:ivf_index",
         "//src/pir:seal_pir",
         "//src/snapshot:pir_layout",

@@ -63,7 +63,7 @@ class IvfIndex {
   // Like the bytes constructor, but the vectors block is used in place, not
   // copied: only the metadata (header, centroids, list sizes, vector IDs) is
   // copied into the index. `owner` must keep `bytes` alive and unchanged,
-  // typically an io::MappedFile, and the index holds it for its lifetime.
+  // typically a mapped io::ReadIO, and the index holds it for its lifetime.
   // Throws std::invalid_argument if the bytes are malformed, `owner` is null,
   // or the vectors block is not 4-byte aligned in memory.
   [[nodiscard]] static IvfIndex FromMapped(std::span<const std::uint8_t> bytes,
