@@ -7,9 +7,12 @@ cc_library(
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
     deps = [
-        "//src/data:cluster",
-        "//src/data:distance",
-        "//src/data:vector_table",
+        ":cluster",
+        ":corpus",
+        "//src/index/io:index_read",
+        "//src/query:validate_query",
+        "//src/utils:distance",
+        "//src/io:bytes",
         "//src/io:read_io",
     ],
 )
@@ -21,11 +24,48 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":index",
+        "//src/index/io:index_write",
         "//src/algo:kmeans",
-        "//src/data:cluster",
-        "//src/data:vector_generator",
-        "//src/data:vector_table",
+        ":cluster",
+        "//src/utils:distance",
+        "//src/utils:random",
+        ":corpus",
         "//src/io:read_io",
         "//src/io:write_io",
+    ],
+)
+
+cc_library(
+    name = "corpus",
+    srcs = ["corpus.cpp"],
+    hdrs = ["corpus.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "cluster",
+    srcs = ["cluster.cpp"],
+    hdrs = ["cluster.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "cluster_test",
+    srcs = ["cluster_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+    ],
+)
+
+cc_test(
+    name = "corpus_test",
+    srcs = ["corpus_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":corpus",
+        "//src/utils:random",
     ],
 )

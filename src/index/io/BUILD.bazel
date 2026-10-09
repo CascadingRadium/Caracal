@@ -1,0 +1,37 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "index_format",
+    hdrs = ["index_format.hpp"],
+    copts = CARACAL_COPTS,
+    deps = ["//src/index:cluster"],
+)
+
+cc_library(
+    name = "index_read",
+    srcs = ["index_read.cpp"],
+    hdrs = ["index_read.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":index_format",
+        "//src/index:cluster",
+        "//src/index:corpus",
+        "//src/io:bytes",
+    ],
+)
+
+cc_library(
+    name = "index_write",
+    srcs = ["index_write.cpp"],
+    hdrs = ["index_write.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":index_format",
+        "//src/index:cluster",
+        "//src/index:corpus",
+        "//src/io:bytes",
+        "//src/io:write_io",
+    ],
+)

@@ -6,8 +6,8 @@
 #include <utility>
 #include <variant>
 
+#include "src/query/validate_query.hpp"
 #include "src/utils/bfv.hpp"
-#include "src/utils/quantize.hpp"
 
 namespace caracal::rpc {
 
@@ -145,19 +145,14 @@ Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
     throw std::runtime_error("SelectClusters already ran in this query");
   }
   const std::size_t rows = q.labels.size();
-  if (r.nprobe == 0 || r.num_bins < r.nprobe || r.num_bins > rows) {
-    throw std::invalid_argument("need 1 <= nprobe <= num_bins <= rows");
-  }
+  const query::Selection selection =
+      query::ValidateSelection(rows, r.nprobe, r.num_bins);
   const std::size_t bits = s.he->params().plain_bits;
-  // Secure comparison needs every distance below 2^(bits-1) - 1.
-  if (utils::MaxQuantizedDistance(service_.dims()) >=
-      (std::uint64_t{1} << (bits - 1)) - 1) {
-    throw std::invalid_argument("distances too large for secure comparison");
-  }
 
   // Validated: answer first, then run the server's half once the response
   // is out, so a rejected request never leaves the client inside the MPC.
-  after_response_ = [this, nprobe = r.nprobe, num_bins = r.num_bins, bits] {
+  after_response_ = [this, nprobe = selection.nprobe(),
+                     num_bins = selection.num_bins(), bits] {
     PendingQuery& query = *query_;
     const mpc::SharedPairs mine{query.centroid_distance_shares,
                                 query.labels};  // client's label share: 0

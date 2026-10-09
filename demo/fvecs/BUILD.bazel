@@ -1,0 +1,16 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "fvecs",
+    srcs = ["fvecs.cpp"],
+    hdrs = ["fvecs.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "fvecs_test",
+    srcs = ["fvecs_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":fvecs"],
+)

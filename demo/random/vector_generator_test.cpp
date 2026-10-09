@@ -1,4 +1,4 @@
-#include "src/data/vector_generator.hpp"
+#include "demo/random/vector_generator.hpp"
 
 #include <cstddef>
 #include <cstdio>
@@ -18,7 +18,7 @@ namespace {
     }                                                                       \
   } while (false)
 
-using caracal::data::VectorGenerator;
+using caracal::demo::VectorGenerator;
 
 void TestShapeAndRelease() {
   VectorGenerator data(8, 100);

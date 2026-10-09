@@ -5,7 +5,7 @@ cc_library(
     hdrs = ["messages.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
-    deps = ["//src/data:cluster"],
+    deps = ["//src/index:cluster"],
 )
 
 cc_library(
@@ -29,6 +29,7 @@ cc_library(
         "//src/mpc:secure_topk",
         "//src/mpc:session",
         "//src/pir:seal_pir",
+        "//src/query:validate_query",
         "//src/snapshot",
         "//src/utils:bfv",
         "//src/utils:he_server",
@@ -45,7 +46,7 @@ cc_library(
     deps = [
         ":channel",
         ":messages",
-        "//src/data:cluster",
+        "//src/index:cluster",
         "//src/mpc:secure_topk",
         "//src/mpc:session",
         "//src/pir:seal_pir",
@@ -68,13 +69,14 @@ cc_test(
     srcs = ["client_server_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/index/io:index_write",
         ":channel",
         ":client",
         "//src/api:query_service",
         ":server",
         "//src/algo:kmeans",
-        "//src/data:vector_generator",
-        "//src/data:vector_table",
+        "//src/utils:random",
+        "//src/index:corpus",
         "//src/io:read_io",
         "//src/io:write_io",
         "//src/index:index",

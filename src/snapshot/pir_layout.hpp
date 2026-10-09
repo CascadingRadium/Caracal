@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-#include "src/data/cluster.hpp"
+#include "src/index/cluster.hpp"
 #include "src/index/index.hpp"
 
 // How an inverted list becomes one PIR element (Panther's PirData,

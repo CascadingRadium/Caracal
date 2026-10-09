@@ -1,11 +1,10 @@
-#include "src/data/cluster.hpp"
+#include "src/utils/distance.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <stdfloat>
 #include <vector>
-
-#include "src/data/distance.hpp"
 
 namespace {
 
@@ -18,34 +17,7 @@ namespace {
     }                                                                       \
   } while (false)
 
-using caracal::data::Cluster;
-using caracal::data::L2Squared;
-
-void TestHoldsCentroidAndMembers() {
-  const Cluster cluster({1.0F32, 2.0F32, 3.0F32}, {4, 7, 9});
-  CHECK(cluster.dims() == 3);
-  CHECK(cluster.centroid()[1] == 2.0F32);
-  CHECK(cluster.size() == 3);
-  CHECK(!cluster.empty());
-  CHECK(cluster.members()[0] == 4);
-  CHECK(cluster.members()[2] == 9);
-}
-
-void TestEmptyMembersAllowed() {
-  const Cluster cluster({0.0F32}, {});
-  CHECK(cluster.empty());
-  CHECK(cluster.size() == 0);
-}
-
-void TestRejectsEmptyCentroid() {
-  bool threw = false;
-  try {
-    Cluster bad({}, {1, 2});
-  } catch (const std::invalid_argument&) {
-    threw = true;
-  }
-  CHECK(threw);
-}
+using caracal::utils::L2Squared;
 
 void TestL2Squared() {
   const std::vector<std::float32_t> a = {0.0F32, 0.0F32};
@@ -66,10 +38,7 @@ void TestL2Squared() {
 }  // namespace
 
 int main() {
-  TestHoldsCentroidAndMembers();
-  TestEmptyMembersAllowed();
-  TestRejectsEmptyCentroid();
   TestL2Squared();
-  std::puts("cluster_test: all checks passed");
+  std::puts("distance_test: all checks passed");
   return 0;
 }

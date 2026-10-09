@@ -1,4 +1,5 @@
 #include "src/index/index.hpp"
+#include "src/index/io/index_write.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,16 +10,20 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <span>
+#include <string>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/data/cluster.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/index/cluster.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 #include "src/io/read_io.hpp"
 #include "src/io/write_io.hpp"
+#include "src/query/validate_query.hpp"
+#include "src/utils/distance.hpp"
 
 namespace {
 
@@ -32,15 +37,22 @@ namespace {
   } while (false)
 
 using caracal::algo::KMeans;
-using caracal::data::Cluster;
-using caracal::data::VectorGenerator;
-using caracal::data::VectorId;
-using caracal::data::VectorTable;
+using caracal::index::Cluster;
 using caracal::io::ReadIO;
+using caracal::utils::UniformTable;
+using caracal::index::Corpus;
 using caracal::io::WriteIO;
 using caracal::index::Index;
 using caracal::index::Neighbor;
 using Bytes = std::vector<std::uint8_t>;
+
+// The one validation step every query passes through (src/query).
+template <typename Shaped>
+caracal::query::Query Valid(const Shaped& x,
+                                     std::span<const std::float32_t> query,
+                                     std::size_t nprobe, std::size_t k = 1) {
+  return caracal::query::ValidateQuery(x.shape(), query, nprobe, k);
+}
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -63,23 +75,45 @@ std::filesystem::path TempDir() {
 //   list 0, centroid (0, 0):  IDs 1 (1, 0), 0 (0, 0)
 //   list 1, centroid (10, 0): ID 2 (10, 0)
 //   list 2, centroid (0, 10): IDs 4 (0, 11), 3 (0, 10)
-VectorTable SmallTable() {
-  return VectorTable(2, {0.0F32, 0.0F32, 1.0F32, 0.0F32, 10.0F32, 0.0F32,
-                         0.0F32, 10.0F32, 0.0F32, 11.0F32});
+Corpus SmallTable() {
+  static const std::vector<std::float32_t> values = {
+      0.0F32, 0.0F32, 1.0F32, 0.0F32, 10.0F32, 0.0F32,
+      0.0F32, 10.0F32, 0.0F32, 11.0F32};
+  return Corpus(2, values);
 }
 
 std::vector<Cluster> SmallClusters() {
   std::vector<Cluster> clusters;
   clusters.emplace_back(std::vector<std::float32_t>{0.0F32, 0.0F32},
-                        std::vector<VectorId>{1, 0});
+                        std::vector<std::uint32_t>{1, 0});
   clusters.emplace_back(std::vector<std::float32_t>{10.0F32, 0.0F32},
-                        std::vector<VectorId>{2});
+                        std::vector<std::uint32_t>{2});
   clusters.emplace_back(std::vector<std::float32_t>{0.0F32, 10.0F32},
-                        std::vector<VectorId>{4, 3});
+                        std::vector<std::uint32_t>{4, 3});
   return clusters;
 }
 
-Index SmallIndex() { return Index(SmallClusters(), SmallTable()); }
+// Writes `bytes` to a fresh file under the test temp dir (a live mapping must
+// never see its file rewritten) and returns its path.
+std::filesystem::path WriteBytes(const Bytes& bytes) {
+  static int next = 0;
+  const auto path = TempDir() / ("index_" + std::to_string(next++) + ".bin");
+  WriteIO::Write(path, bytes);
+  return path;
+}
+
+// The bytes WriteIndex puts in a file, read back.
+Bytes SerializeBytes(std::span<const Cluster> clusters, const Corpus& table) {
+  static int next = 0;
+  const auto path = TempDir() / ("written_" + std::to_string(next++) + ".bin");
+  caracal::index::WriteIndex(path, clusters, table);
+  const ReadIO file(path, caracal::io::ReadMode::kCopy);
+  return Bytes(file.bytes().begin(), file.bytes().end());
+}
+
+Bytes SmallBytes() { return SerializeBytes(SmallClusters(), SmallTable()); }
+
+Index SmallIndex() { return Index(WriteBytes(SmallBytes())); }
 
 // 4-byte word `word` of a serialized index, as uint32 or float32.
 std::uint32_t U32At(const Bytes& bytes, std::size_t word) {
@@ -96,13 +130,14 @@ void SetU32(Bytes& bytes, std::size_t word, std::uint32_t v) {
   std::memcpy(bytes.data() + word * 4, &v, 4);
 }
 
-std::vector<Neighbor> BruteForce(const VectorTable& table,
+std::vector<Neighbor> BruteForce(const Index& index,
                                  std::span<const std::float32_t> query,
                                  std::size_t k) {
   std::vector<Neighbor> all;
-  all.reserve(table.size());
-  for (std::size_t i = 0; i < table.size(); ++i) {
-    all.push_back({static_cast<VectorId>(i), table.l2_squared(i, query)});
+  all.reserve(index.num_vectors());
+  for (std::size_t i = 0; i < index.num_vectors(); ++i) {
+    all.push_back({static_cast<std::uint32_t>(i),
+                   caracal::utils::L2Squared(index.corpus().vector(i), query)});
   }
   std::partial_sort(all.begin(), all.begin() + k, all.end(),
                     [](const Neighbor& a, const Neighbor& b) {
@@ -136,7 +171,9 @@ void TestShapeAndLists() {
   CHECK(index.list_size(2) == 2);
   CHECK(index.list(2)[1] == 3);
   CHECK(index.centroid(1)[0] == 10.0F32);
-  CHECK(index.vectors().row(4)[1] == 11.0F32);
+  CHECK(index.corpus().vector(4)[1] == 11.0F32);
+  CHECK(index.corpus().size() == 5);
+  CHECK(Throws<std::out_of_range>([&] { (void)index.corpus().vector(5); }));
   CHECK(Throws<std::out_of_range>([&] { (void)index.list(3); }));
   CHECK(Throws<std::out_of_range>([&] { (void)index.centroid(3); }));
 }
@@ -144,29 +181,21 @@ void TestShapeAndLists() {
 void TestProbeOrder() {
   const Index index = SmallIndex();
   const std::vector<std::float32_t> query = {9.0F32, 0.0F32};
-  const auto lists = index.probe(query, 3);
+  const auto lists = index.probe(Valid(index, query, 3));
   CHECK(lists.size() == 3);
   CHECK(lists[0] == 1);  // (10, 0) is nearest
   CHECK(lists[1] == 0);  // then (0, 0)
   CHECK(lists[2] == 2);
-
-  CHECK(Throws<std::invalid_argument>([&] { (void)index.probe(query, 0); }));
-  CHECK(Throws<std::invalid_argument>([&] { (void)index.probe(query, 4); }));
-  const std::vector<std::float32_t> wrong = {1.0F32};
-  CHECK(Throws<std::invalid_argument>([&] { (void)index.probe(wrong, 1); }));
 }
 
 void TestCentroidDistances() {
   const Index index = SmallIndex();
   const std::vector<std::float32_t> query = {9.0F32, 0.0F32};
-  const auto dists = index.centroid_distances(query);
+  const auto dists = index.centroid_distances(Valid(index, query, 1));
   CHECK(dists.size() == 3);
-  CHECK(dists[0].list_id == 0 && dists[0].distance == 81.0F32);   // (0, 0)
-  CHECK(dists[1].list_id == 1 && dists[1].distance == 1.0F32);    // (10, 0)
-  CHECK(dists[2].list_id == 2 && dists[2].distance == 181.0F32);  // (0, 10)
-  const std::vector<std::float32_t> wrong = {1.0F32};
-  CHECK(Throws<std::invalid_argument>(
-      [&] { (void)index.centroid_distances(wrong); }));
+  CHECK(dists[0] == 81.0F32);   // (0, 0)
+  CHECK(dists[1] == 1.0F32);    // (10, 0)
+  CHECK(dists[2] == 181.0F32);   // (0, 10)
 }
 
 void TestSearchScansOnlyProbedLists() {
@@ -174,76 +203,79 @@ void TestSearchScansOnlyProbedLists() {
   const std::vector<std::float32_t> query = {1.0F32, 9.0F32};
 
   // nprobe = 1 scans only list 2 (centroid (0, 10)).
-  const auto one = index.search(query, 1, 5);
+  const auto one = index.search(Valid(index, query, 1, 5));
   CHECK(one.size() == 2);  // the list holds only 2 vectors
   CHECK(one[0].id == 3);   // (0, 10): distance 1 + 1 = 2
   CHECK(one[0].distance == 2.0F32);
   CHECK(one[1].id == 4);  // (0, 11): distance 1 + 4 = 5
 
   // nprobe = 3 scans everything; k = 3 keeps the three nearest.
-  const auto all = index.search(query, 3, 3);
+  const auto all = index.search(Valid(index, query, 3, 3));
   CHECK(all.size() == 3);
   CHECK(all[0].id == 3);
   CHECK(all[1].id == 4);
   CHECK(all[2].id == 1);  // (1, 0): distance 0 + 81 = 81, beats (0, 0) = 82
-
-  CHECK(
-      Throws<std::invalid_argument>([&] { (void)index.search(query, 1, 0); }));
 }
 
 void TestRejectsBadClusters() {
-  CHECK(Throws<std::invalid_argument>(
-      [] { Index(std::vector<Cluster>{}, SmallTable()); }));
+  const auto rejects = [](std::vector<Cluster> clusters) {
+    return Throws<std::invalid_argument>(
+        [&] { (void)SerializeBytes(clusters, SmallTable()); });
+  };
+  CHECK(rejects({}));
 
   // Centroid dimension differs from the vectors'.
-  CHECK(Throws<std::invalid_argument>([] {
+  {
     std::vector<Cluster> clusters;
     clusters.emplace_back(std::vector<std::float32_t>{0.0F32},
-                          std::vector<VectorId>{0, 1, 2, 3, 4});
-    Index index(std::move(clusters), SmallTable());
-  }));
+                          std::vector<std::uint32_t>{0, 1, 2, 3, 4});
+    CHECK(rejects(std::move(clusters)));
+  }
 
   // An ID in two lists.
-  CHECK(Throws<std::invalid_argument>([] {
+  {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {2, 0});
-    Index index(std::move(clusters), SmallTable());
-  }));
+    CHECK(rejects(std::move(clusters)));
+  }
 
   // A vector in no list.
-  CHECK(Throws<std::invalid_argument>([] {
+  {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {});
-    Index index(std::move(clusters), SmallTable());
-  }));
+    CHECK(rejects(std::move(clusters)));
+  }
 
   // An ID past the last row.
-  CHECK(Throws<std::invalid_argument>([] {
+  {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {2, 5});
-    Index index(std::move(clusters), SmallTable());
-  }));
+    CHECK(rejects(std::move(clusters)));
+  }
 }
 
 // With every list probed, IVF search must equal brute-force exact search.
 void TestFullProbeMatchesBruteForce() {
-  VectorTable table(VectorGenerator(16, 2000));
-  auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  const Index index(std::move(clusters), std::move(table));
+  const auto table_values = UniformTable(16, 2000);
+  const Corpus table(16, table_values);
+  const Index index(WriteBytes(
+      SerializeBytes(KMeans({.num_clusters = 20}).fit(table), table)));
   CHECK(index.num_vectors() == 2000);
 
-  const VectorTable queries(VectorGenerator(16, 25, 99));
+  const auto queries_values = UniformTable(16, 25, 99);
+
+  const Corpus queries(16, queries_values);
   for (std::size_t q = 0; q < queries.size(); ++q) {
-    const auto query = queries.row(q);
-    CHECK(SameResults(index.search(query, index.num_lists(), 10),
-                      BruteForce(index.vectors(), query, 10)));
+    const auto query = queries.vector(q);
+    CHECK(SameResults(index.search(Valid(index, query, index.num_lists(), 10)),
+                      BruteForce(index, query, 10)));
   }
 }
 
 // ------------------------------------------------------------ serialization
 
 void TestSerializedLayoutIsExact() {
-  const Bytes bytes = SmallIndex().serialize();
+  const Bytes bytes = SmallBytes();
   // 3 header + 3*2 centroids + 3 sizes + 5 IDs + 5*2 vectors = 27 words.
   CHECK(bytes.size() == 27 * 4);
 
@@ -272,53 +304,53 @@ void TestSerializedLayoutIsExact() {
   }
 }
 
+// What WriteIndex wrote is what Index reads back: lists, centroids and
+// every vector at row = its ID.
 void TestRoundTrip() {
-  const Index original = SmallIndex();
-  const Bytes bytes = original.serialize();
-  const Index loaded(bytes);
+  const auto clusters = SmallClusters();
+  const Corpus table = SmallTable();
+  const Index loaded(WriteBytes(SerializeBytes(clusters, table)));
 
-  CHECK(loaded.num_lists() == original.num_lists());
-  CHECK(loaded.num_vectors() == original.num_vectors());
-  CHECK(loaded.dims() == original.dims());
+  CHECK(loaded.num_lists() == clusters.size());
+  CHECK(loaded.num_vectors() == table.size());
+  CHECK(loaded.dims() == table.dims());
   for (std::size_t j = 0; j < loaded.num_lists(); ++j) {
-    CHECK(std::ranges::equal(loaded.list(j), original.list(j)));
-    CHECK(std::ranges::equal(loaded.centroid(j), original.centroid(j)));
+    CHECK(std::ranges::equal(loaded.list(j), clusters[j].members()));
+    CHECK(std::ranges::equal(loaded.centroid(j), clusters[j].centroid()));
   }
-  // Each vector is back at row = its ID.
   for (std::size_t i = 0; i < loaded.num_vectors(); ++i) {
-    CHECK(
-        std::ranges::equal(loaded.vectors().row(i), original.vectors().row(i)));
+    CHECK(std::ranges::equal(loaded.corpus().vector(i), table.vector(i)));
   }
-  CHECK(loaded.serialize() == bytes);
 }
 
-// The path constructor opens the file itself and reads the vectors in place,
-// in both read modes.
-void TestPathConstructorBorrowsVectors() {
-  const Index original = SmallIndex();
+// The index maps its file, and its corpus views the mapping in place.
+void TestVectorsViewTheMapping() {
   const auto path = TempDir() / "index_small.bin";
-  WriteIO::Write(path, original.serialize());
+  caracal::index::WriteIndex(path, SmallClusters(), SmallTable());
+  const Index index(path);
 
-  const std::vector<std::float32_t> query = {1.0F32, 9.0F32};
-  for (const auto mode : {caracal::io::ReadMode::kMap,
-                          caracal::io::ReadMode::kCopy}) {
-    const Index index(path, mode);
-    CHECK(index.vectors().borrowed());
-    CHECK(SameResults(index.search(query, 3, 5), original.search(query, 3, 5)));
-    CHECK(index.serialize() == original.serialize());
+  // All vectors are one contiguous block: no per-vector copies.
+  for (std::size_t i = 1; i < index.num_vectors(); ++i) {
+    CHECK(index.corpus().vector(i).data() ==
+          index.corpus().vector(0).data() + i * index.dims());
   }
+  // And it is the file's tail (the vectors block is written last).
+  const ReadIO file(path, caracal::io::ReadMode::kMap);
+  const std::size_t block = index.num_vectors() * index.dims() * sizeof(float);
+  CHECK(std::memcmp(file.bytes().data() + file.size() - block,
+                    index.corpus().vector(0).data(), block) == 0);
 
   CHECK(Throws<std::runtime_error>(
-      [&] { Index index(TempDir() / "index_missing.bin"); }));
-  const auto bad = TempDir() / "index_bad.bin";
-  WriteIO::Write(bad, Bytes{1, 2, 3});
-  CHECK(Throws<std::invalid_argument>([&] { Index index(bad); }));
+      [&] { Index missing(TempDir() / "index_missing.bin"); }));
+  const auto bad = WriteBytes(Bytes{1, 2, 3});
+  CHECK(Throws<std::invalid_argument>([&] { Index broken(bad); }));
 }
 
 void TestRejectsMalformedBytes() {
-  const Bytes good = SmallIndex().serialize();
+  const Bytes good = SmallBytes();
   const auto rejects = [](Bytes bytes) {
-    return Throws<std::invalid_argument>([&] { Index index(bytes); });
+    return Throws<std::invalid_argument>(
+        [&] { Index index(WriteBytes(bytes)); });
   };
 
   CHECK(rejects(Bytes{}));
@@ -351,30 +383,49 @@ void TestRejectsMalformedBytes() {
 
 // ---------------------------------------------------------- end to end, 100k
 
-// 100,000 x 128 -> k-means (M = 316) -> IVF -> serialize -> disk -> read ->
-// rebuild. The rebuilt index must answer every query exactly as the original.
+// 100,000 x 128 -> k-means (M = 316) -> IVF -> serialize -> disk -> map. With
+// every list probed the mapped index must equal brute force; smaller nprobe
+// reports recall.
 void TestHundredThousandVectorPipeline() {
   using Clock = std::chrono::steady_clock;
   const auto secs = [](Clock::time_point a, Clock::time_point b) {
     return std::chrono::duration<double>(b - a).count();
   };
 
-  VectorTable table(VectorGenerator(128, 100'000));
+  const auto table_values = UniformTable(128, 100'000);
+
+  const Corpus table(128, table_values);
   auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
-  const Index index(std::move(clusters), std::move(table));
+
+  auto t0 = Clock::now();
+  const Bytes bytes = SerializeBytes(clusters, table);
+  auto t1 = Clock::now();
+  const std::size_t words = 3 + 316 * 128 + 316 + 100'000 + 100'000 * 128;
+  CHECK(bytes.size() == words * 4);
+
+  const auto path = TempDir() / "index_100k.bin";
+  WriteIO::Write(path, bytes);
+  auto t2 = Clock::now();
+  const Index index(path);
+  auto t3 = Clock::now();
+  std::printf(
+      "file %.1f MB | serialize %.3f s, write %.3f s, map+build %.3f s\n",
+      static_cast<double>(bytes.size()) / 1e6, secs(t0, t1), secs(t1, t2),
+      secs(t2, t3));
   CHECK(index.num_lists() == 316);
   CHECK(index.num_vectors() == 100'000);
 
   // Recall@10 against brute force, on unstructured random data.
-  const VectorTable queries(VectorGenerator(128, 20, 7));
+  const auto queries_values = UniformTable(128, 20, 7);
+  const Corpus queries(128, queries_values);
   const std::size_t k = 10;
   for (const std::size_t nprobe : {1UL, 8UL, 32UL, 316UL}) {
     std::size_t hits = 0;
     for (std::size_t q = 0; q < queries.size(); ++q) {
-      const auto query = queries.row(q);
-      const auto truth = BruteForce(index.vectors(), query, k);
-      const auto got = index.search(query, nprobe, k);
+      const auto query = queries.vector(q);
+      const auto truth = BruteForce(index, query, k);
+      const auto got = index.search(Valid(index, query, nprobe, k));
       for (const Neighbor& t : truth) {
         hits += std::ranges::any_of(
             got, [&](const Neighbor& g) { return g.id == t.id; });
@@ -386,36 +437,6 @@ void TestHundredThousandVectorPipeline() {
       CHECK(hits == 20 * k);  // full probe is exact
     }
   }
-
-  // Serialize and check the size against the layout.
-  auto t0 = Clock::now();
-  const Bytes bytes = index.serialize();
-  auto t1 = Clock::now();
-  const std::size_t words = 3 + 316 * 128 + 316 + 100'000 + 100'000 * 128;
-  CHECK(bytes.size() == words * 4);
-
-  // Disk round trip.
-  const auto path = TempDir() / "index_100k.bin";
-  WriteIO::Write(path, bytes);
-  auto t2 = Clock::now();
-  const ReadIO read_io(path);
-  const Bytes read_back(read_io.bytes().begin(), read_io.bytes().end());
-  auto t3 = Clock::now();
-  CHECK(read_back == bytes);
-
-  const Index loaded(read_back);
-  auto t4 = Clock::now();
-  std::printf(
-      "file %.1f MB | serialize %.3f s, write %.3f s, read %.3f s, "
-      "rebuild %.3f s\n",
-      static_cast<double>(bytes.size()) / 1e6, secs(t0, t1), secs(t1, t2),
-      secs(t2, t3), secs(t3, t4));
-
-  for (std::size_t q = 0; q < queries.size(); ++q) {
-    CHECK(SameResults(loaded.search(queries.row(q), 8, k),
-                      index.search(queries.row(q), 8, k)));
-  }
-  CHECK(loaded.serialize() == bytes);
 }
 
 }  // namespace
@@ -429,7 +450,7 @@ int main() {
   TestFullProbeMatchesBruteForce();
   TestSerializedLayoutIsExact();
   TestRoundTrip();
-  TestPathConstructorBorrowsVectors();
+  TestVectorsViewTheMapping();
   TestRejectsMalformedBytes();
   TestHundredThousandVectorPipeline();
   std::puts("index_test: all checks passed");

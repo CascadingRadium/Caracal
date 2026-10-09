@@ -15,14 +15,18 @@ inline constexpr const char* kDefaultIndexPath = "/tmp/caracal_demo/index.bin";
 
 // `bazel run` starts binaries inside the runfiles tree, so a relative path is
 // resolved against the directory `bazel run` was invoked from instead.
-inline std::filesystem::path ResolvePath(int argc, char** argv) {
-  std::filesystem::path path = argc > 1 ? argv[1] : kDefaultIndexPath;
+inline std::filesystem::path ResolveRelative(std::filesystem::path path) {
   if (path.is_relative()) {
     if (const char* dir = std::getenv("BUILD_WORKING_DIRECTORY")) {
       path = std::filesystem::path(dir) / path;
     }
   }
   return path;
+}
+
+// The index path: argv[1], or kDefaultIndexPath.
+inline std::filesystem::path ResolvePath(int argc, char** argv) {
+  return ResolveRelative(argc > 1 ? argv[1] : kDefaultIndexPath);
 }
 
 // Resident memory of this process in MB, from /proc (Linux), or -1.

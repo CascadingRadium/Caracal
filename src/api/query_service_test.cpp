@@ -12,10 +12,11 @@
 
 #include "seal/seal.h"
 #include "src/algo/kmeans.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 #include "src/io/write_io.hpp"
 #include "src/index/index.hpp"
+#include "src/index/io/index_write.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
@@ -35,9 +36,8 @@ namespace {
 
 using caracal::algo::KMeans;
 using caracal::api::QueryService;
-using caracal::data::VectorGenerator;
-using caracal::data::VectorId;
-using caracal::data::VectorTable;
+using caracal::utils::UniformTable;
+using caracal::index::Corpus;
 using caracal::io::WriteIO;
 using caracal::index::Index;
 using caracal::pir::Answer;
@@ -68,21 +68,19 @@ std::filesystem::path TempDir() {
                         : std::filesystem::temp_directory_path();
 }
 
-// Builds a 2,000 x 16 index, writes it to disk, and returns the in-memory
-// copy for comparison.
-Index WriteIndex(const std::filesystem::path& path) {
-  VectorTable table(VectorGenerator(16, 2000));
-  auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  Index index(std::move(clusters), std::move(table));
-  WriteIO::Write(path, index.serialize());
-  return index;
+// Builds a 2,000 x 16 index, writes it to disk, and returns the path.
+std::filesystem::path WriteIndex(const std::filesystem::path& path) {
+  const auto table_values = UniformTable(16, 2000);
+  const Corpus table(16, table_values);
+  caracal::index::WriteIndex(path, KMeans({.num_clusters = 20}).fit(table),
+                             table);
+  return path;
 }
 
-void TestOpenMapsVectors() {
+void TestOpen() {
   const auto path = TempDir() / "service.bin";
   (void)WriteIndex(path);
   const QueryService service = QueryService::Open(path, {.nprobe = 4});
-  CHECK(service.vectors_mapped());
   CHECK(service.dims() == 16);
   CHECK(service.num_vectors() == 2000);
   CHECK(service.num_lists() == 20);
@@ -91,13 +89,16 @@ void TestOpenMapsVectors() {
 
 void TestSearchReturnsIdsMatchingTheIndex() {
   const auto path = TempDir() / "service_search.bin";
-  const Index reference = WriteIndex(path);
+  const Index reference(WriteIndex(path));
   const QueryService service = QueryService::Open(path, {.nprobe = 4});
 
-  const VectorTable queries(VectorGenerator(16, 10, 5));
+  const auto queries_values = UniformTable(16, 10, 5);
+
+  const Corpus queries(16, queries_values);
   for (std::size_t q = 0; q < queries.size(); ++q) {
-    const auto ids = service.Search(queries.row(q), 10);
-    const auto expected = reference.search(queries.row(q), 4, 10);
+    const auto ids = service.Search(queries.vector(q), 10);
+    const auto expected = reference.search(caracal::query::ValidateQuery(
+        reference.shape(), queries.vector(q), 4, 10));
     CHECK(ids.size() == expected.size());
     for (std::size_t r = 0; r < ids.size(); ++r) {
       CHECK(ids[r] == expected[r].id);
@@ -107,17 +108,17 @@ void TestSearchReturnsIdsMatchingTheIndex() {
 
 void TestGetVectorsReturnsRowsInOrder() {
   const auto path = TempDir() / "service_vectors.bin";
-  const Index reference = WriteIndex(path);
+  const Index reference(WriteIndex(path));
   const QueryService service = QueryService::Open(path);
 
-  const std::vector<VectorId> ids = {1999, 0, 7, 7};
+  const std::vector<std::uint32_t> ids = {1999, 0, 7, 7};
   const auto vectors = service.GetVectors(ids);
   CHECK(vectors.size() == ids.size());
   for (std::size_t i = 0; i < ids.size(); ++i) {
-    const auto row = reference.vectors().row(ids[i]);
+    const auto row = reference.corpus().vector(ids[i]);
     CHECK(vectors[i] == std::vector<std::float32_t>(row.begin(), row.end()));
   }
-  CHECK(service.GetVectors(std::vector<VectorId>{}).empty());
+  CHECK(service.GetVectors(std::vector<std::uint32_t>{}).empty());
 }
 
 // Each request gets a fresh shuffle, yet the answers never change.
@@ -146,7 +147,7 @@ void TestNprobeClampedToListCount() {
 // label.
 void TestSelectSingleSharesTheShuffledList() {
   const auto path = TempDir() / "service_pir.bin";
-  const Index reference = WriteIndex(path);
+  const Index reference(WriteIndex(path));
   const QueryService service =
       QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 9});
 
@@ -223,7 +224,7 @@ void TestErrors() {
   const std::vector<std::float32_t> query(16, 0.5F32);
   CHECK(Throws<std::invalid_argument>([&] { (void)service.Search(query, 0); }));
   CHECK(Throws<std::out_of_range>(
-      [&] { (void)service.GetVectors(std::vector<VectorId>{2000}); }));
+      [&] { (void)service.GetVectors(std::vector<std::uint32_t>{2000}); }));
 
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)QueryService::Open(path, {.nprobe = 0}); }));
@@ -238,7 +239,7 @@ void TestErrors() {
 }  // namespace
 
 int main() {
-  TestOpenMapsVectors();
+  TestOpen();
   TestSearchReturnsIdsMatchingTheIndex();
   TestGetVectorsReturnsRowsInOrder();
   TestSearchIsStableAcrossShuffles();

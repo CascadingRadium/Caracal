@@ -1,4 +1,4 @@
-#include "src/data/fvecs.hpp"
+#include "demo/fvecs/fvecs.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -19,7 +19,7 @@ namespace {
     }                                                                       \
   } while (false)
 
-using caracal::data::ReadFvecs;
+using caracal::demo::ReadFvecs;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -55,12 +55,12 @@ void TestReadsAllAndPrefix() {
   const auto path = TempPath("small.fvecs");
   WriteFvecs(path, 3, 4);
   const auto all = ReadFvecs(path);
-  CHECK(all.size() == 4 && all.dims() == 3);
-  CHECK(all.row(2)[1] == 21.0F32);
+  CHECK(all.dims == 3 && all.values.size() == 4 * 3);
+  CHECK(all.values[2 * 3 + 1] == 21.0F32);
 
   const auto two = ReadFvecs(path, 2, 0.5F);
-  CHECK(two.size() == 2);
-  CHECK(two.row(1)[2] == 6.0F32);  // (10 + 2) * 0.5
+  CHECK(two.values.size() == 2 * 3);
+  CHECK(two.values[1 * 3 + 2] == 6.0F32);  // (10 + 2) * 0.5
 }
 
 void TestRejectsBadFiles() {

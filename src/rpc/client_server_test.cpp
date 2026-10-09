@@ -15,11 +15,12 @@
 
 #include "src/algo/kmeans.hpp"
 #include "src/api/query_service.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 #include "src/io/read_io.hpp"
 #include "src/io/write_io.hpp"
 #include "src/index/index.hpp"
+#include "src/index/io/index_write.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/rpc/channel.hpp"
@@ -52,10 +53,10 @@ std::filesystem::path IndexPath() {
 }
 
 void WriteIndex() {
-  data::VectorTable table(data::VectorGenerator(16, 2000));
-  auto clusters = algo::KMeans({.num_clusters = 20}).fit(table);
-  const index::Index index(std::move(clusters), std::move(table));
-  io::WriteIO::Write(IndexPath(), index.serialize());
+  const auto table_values = utils::UniformTable(16, 2000);
+  const index::Corpus table(16, table_values);
+  index::WriteIndex(IndexPath(), algo::KMeans({.num_clusters = 20}).fit(table),
+                    table);
 }
 
 // Starts a server thread over `channel`. Returns the thread; its answer count
@@ -89,13 +90,15 @@ void TestFullExchange() {
     CHECK(info.num_lists == 20);
     CHECK(info.nprobe == 4);
 
-    const data::VectorTable queries(data::VectorGenerator(16, 5, 11));
+    const auto queries_values = utils::UniformTable(16, 5, 11);
+
+    const index::Corpus queries(16, queries_values);
     for (std::size_t q = 0; q < queries.size(); ++q) {
-      CHECK(client.Search(queries.row(q), 10) ==
-            reference.Search(queries.row(q), 10));
+      CHECK(client.Search(queries.vector(q), 10) ==
+            reference.Search(queries.vector(q), 10));
     }
 
-    const std::vector<data::VectorId> ids = {3, 1999, 42};
+    const std::vector<std::uint32_t> ids = {3, 1999, 42};
     CHECK(client.GetVectors(ids) == reference.GetVectors(ids));
 
     // A bad request comes back as ServerError; the server keeps serving.
@@ -168,19 +171,21 @@ void TestPrivateCentroidDistances() {
   std::size_t answered = 0;
   std::thread server_thread([&] { answered = server.Run(); });
 
-  const data::VectorTable queries(data::VectorGenerator(16, 1, 31));
+  const auto queries_values = utils::UniformTable(16, 1, 31);
+
+  const index::Corpus queries(16, queries_values);
   CentroidShareTable table;
   bool rejected_without_key = false;
   std::thread client_thread([&] {
     Client client(channel);
     try {
-      (void)client.CentroidDistanceShares(queries.row(0));
+      (void)client.CentroidDistanceShares(queries.vector(0));
     } catch (const ServerError&) {
       rejected_without_key = true;
     }
     (void)client.Hello();
     client.BeginQuery();
-    table = client.CentroidDistanceShares(queries.row(0));
+    table = client.CentroidDistanceShares(queries.vector(0));
     client.Shutdown();  // the query stays open, for the checks below
   });
   client_thread.join();
@@ -195,10 +200,10 @@ void TestPrivateCentroidDistances() {
 
   const auto& pending = *server.query();
   // The same index file the server opened, to compute plaintext answers.
-  const index::Index index(io::ReadIO(IndexPath()).bytes());
+  const index::Index index(IndexPath());
 
   const std::uint64_t t = std::uint64_t{1} << 24;
-  const auto q8 = utils::Quantize8(queries.row(0));
+  const auto q8 = utils::Quantize8(queries.vector(0));
   std::size_t client_matches_truth = 0;
   for (std::size_t s = 0; s < 20; ++s) {
     CHECK(table.labels[s] == s);
@@ -241,7 +246,9 @@ void TestPrivateClusterSelection() {
   std::size_t answered = 0;
   std::thread server_thread([&] { answered = server.Run(); });
 
-  const data::VectorTable queries(data::VectorGenerator(16, 1, 41));
+  const auto queries_values = utils::UniformTable(16, 1, 41);
+
+  const index::Corpus queries(16, queries_values);
   CentroidShareTable table;
   std::vector<std::uint32_t> selected;
   bool rejected_without_query = false;
@@ -255,7 +262,7 @@ void TestPrivateClusterSelection() {
     } catch (const ServerError&) {
       rejected_without_query = true;
     }
-    table = client.CentroidDistanceShares(queries.row(0));
+    table = client.CentroidDistanceShares(queries.vector(0));
     try {
       (void)client.SelectClusters(table, 8, 4);  // num_bins < nprobe
     } catch (const ServerError&) {
@@ -298,7 +305,9 @@ void TestLifecycleOrder() {
   std::size_t answered = 0;
   std::thread server_thread([&] { answered = server.Run(); });
 
-  const data::VectorTable queries(data::VectorGenerator(16, 1, 51));
+  const auto queries_values = utils::UniformTable(16, 1, 51);
+
+  const index::Corpus queries(16, queries_values);
   std::vector<std::string> not_refused;
   std::thread client_thread([&] {
     Client client(channel);
@@ -310,7 +319,7 @@ void TestLifecycleOrder() {
       }
     };
     const auto distances = [&] {
-      (void)client.CentroidDistanceShares(queries.row(0));
+      (void)client.CentroidDistanceShares(queries.vector(0));
     };
 
     expect_refused("BeginQuery before Hello", [&] { client.BeginQuery(); });
@@ -363,7 +372,9 @@ void TestFetchSelectedListsByPir() {
   std::size_t answered = 0;
   std::thread server_thread([&] { answered = server.Run(); });
 
-  const data::VectorTable queries(data::VectorGenerator(16, 1, 61));
+  const auto queries_values = utils::UniformTable(16, 1, 61);
+
+  const index::Corpus queries(16, queries_values);
   std::array<std::vector<std::uint32_t>, 2> selected;
   std::array<std::vector<ListShare>, 2> fetched;
   snapshot::PirLayout layout;
@@ -375,7 +386,7 @@ void TestFetchSelectedListsByPir() {
     for (std::size_t q = 0; q < 2; ++q) {
       client.BeginQuery();
       const CentroidShareTable table =
-          client.CentroidDistanceShares(queries.row(0));
+          client.CentroidDistanceShares(queries.vector(0));
       selected[q] = client.SelectClusters(table, /*nprobe=*/4, /*num_bins=*/8);
       for (const std::uint32_t label : selected[q]) {
         fetched[q].push_back(client.SelectSingle(label));
@@ -398,7 +409,7 @@ void TestFetchSelectedListsByPir() {
   CHECK(!server.query().has_value());  // destroyed at EndQuery
   CHECK(!server.in_session());
 
-  const index::Index index(io::ReadIO(IndexPath()).bytes());
+  const index::Index index(IndexPath());
   CHECK(layout.points_per_list ==
         snapshot::MakePirLayout(index).points_per_list);
   const auto lists = snapshot::PackLists(index, layout);

@@ -1,5 +1,6 @@
 #include "src/algo/kmeans.hpp"
 
+#include <cstdint>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -9,9 +10,9 @@
 #include <utility>
 #include <vector>
 
-#include "src/data/cluster.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/index/cluster.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 
 namespace {
 
@@ -26,10 +27,9 @@ namespace {
 
 using caracal::algo::KMeans;
 using caracal::algo::KMeansOptions;
-using caracal::data::Cluster;
-using caracal::data::VectorGenerator;
-using caracal::data::VectorId;
-using caracal::data::VectorTable;
+using caracal::index::Cluster;
+using caracal::utils::UniformTable;
+using caracal::index::Corpus;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -44,7 +44,7 @@ bool Throws(Fn&& fn) {
 // Checks the partition contract: M non-empty clusters, every ID 0..N-1 in
 // exactly one of them, IDs ascending within a cluster, centroid = mean.
 void CheckPartition(const std::vector<Cluster>& clusters,
-                    const VectorTable& table, std::size_t m) {
+                    const Corpus& table, std::size_t m) {
   CHECK(clusters.size() == m);
   std::vector<int> seen(table.size(), 0);
   for (const Cluster& cluster : clusters) {
@@ -52,15 +52,15 @@ void CheckPartition(const std::vector<Cluster>& clusters,
     CHECK(cluster.dims() == table.dims());
 
     std::vector<double> mean(table.dims(), 0.0);
-    VectorId previous = 0;
+    std::uint32_t previous = 0;
     bool first = true;
-    for (const VectorId id : cluster.members()) {
+    for (const std::uint32_t id : cluster.members()) {
       CHECK(id < table.size());
       ++seen[id];
       CHECK(first || id > previous);
       previous = id;
       first = false;
-      const auto row = table.row(id);
+      const auto row = table.vector(id);
       for (std::size_t k = 0; k < table.dims(); ++k) {
         mean[k] += row[k];
       }
@@ -77,7 +77,7 @@ void CheckPartition(const std::vector<Cluster>& clusters,
 
 // Three tight blobs far apart in 2-D, 50 vectors each, stored blob by blob:
 // IDs 0-49 around (0, 0), 50-99 around (100, 0), 100-149 around (0, 100).
-VectorTable ThreeBlobs() {
+std::vector<std::float32_t> ThreeBlobs() {
   const float centers[3][2] = {{0.0F, 0.0F}, {100.0F, 0.0F}, {0.0F, 100.0F}};
   std::vector<std::float32_t> values;
   for (const auto& center : centers) {
@@ -88,31 +88,34 @@ VectorTable ThreeBlobs() {
       values.push_back(static_cast<std::float32_t>(center[1] + jitter_y));
     }
   }
-  return VectorTable(2, std::move(values));
+  return values;
 }
 
 void TestRecoversSeparatedBlobs() {
-  const VectorTable table = ThreeBlobs();
+  const auto table_values = ThreeBlobs();
+  const Corpus table(2, table_values);
   const auto clusters = KMeans({.num_clusters = 3}).fit(table);
   CheckPartition(clusters, table, 3);
 
   // Each cluster is exactly one blob: 50 members, contiguous ID range.
   for (const Cluster& cluster : clusters) {
     CHECK(cluster.size() == 50);
-    const VectorId first = cluster.members().front();
+    const std::uint32_t first = cluster.members().front();
     CHECK(first % 50 == 0);
     CHECK(cluster.members().back() == first + 49);
   }
 }
 
 void TestPartitionOnRandomData() {
-  const VectorTable table(VectorGenerator(16, 2000));
+  const auto table_values = UniformTable(16, 2000);
+  const Corpus table(16, table_values);
   const auto clusters = KMeans({.num_clusters = 20}).fit(table);
   CheckPartition(clusters, table, 20);
 }
 
 void TestOneClusterPerVector() {
-  const VectorTable table(VectorGenerator(4, 30));
+  const auto table_values = UniformTable(4, 30);
+  const Corpus table(4, table_values);
   const auto clusters = KMeans({.num_clusters = 30}).fit(table);
   CheckPartition(clusters, table, 30);
   for (const Cluster& cluster : clusters) {
@@ -121,13 +124,14 @@ void TestOneClusterPerVector() {
 }
 
 void TestDeterministicPerSeed() {
-  const VectorTable table(VectorGenerator(8, 500));
+  const auto table_values = UniformTable(8, 500);
+  const Corpus table(8, table_values);
   const auto a = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   const auto b = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   CHECK(a.size() == b.size());
   for (std::size_t j = 0; j < a.size(); ++j) {
-    CHECK(std::vector<VectorId>(a[j].members().begin(), a[j].members().end()) ==
-          std::vector<VectorId>(b[j].members().begin(), b[j].members().end()));
+    CHECK(std::vector<std::uint32_t>(a[j].members().begin(), a[j].members().end()) ==
+          std::vector<std::uint32_t>(b[j].members().begin(), b[j].members().end()));
   }
 }
 
@@ -136,14 +140,17 @@ void TestRejectsBadOptions() {
   CHECK(Throws<std::invalid_argument>(
       [] { KMeans({.num_clusters = 2, .max_iterations = 0}); }));
 
-  const VectorTable table(VectorGenerator(4, 10));
+  const auto table_values = UniformTable(4, 10);
+
+  const Corpus table(4, table_values);
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
 
 // The proof-of-concept size: 100,000 x 128, M = 316 (about sqrt(N)).
 void TestHundredThousandVectors() {
-  const VectorTable table(VectorGenerator(128, 100'000));
+  const auto table_values = UniformTable(128, 100'000);
+  const Corpus table(128, table_values);
   const auto start = std::chrono::steady_clock::now();
   const auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);

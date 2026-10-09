@@ -1,4 +1,4 @@
-#include "src/data/fvecs.hpp"
+#include "demo/fvecs/fvecs.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-namespace caracal::data {
+namespace caracal::demo {
 
-VectorTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
+FvecsTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
                       float scale) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
@@ -46,7 +46,7 @@ VectorTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
   if (values.empty()) {
     throw std::invalid_argument("ReadFvecs: no vectors in " + path.string());
   }
-  return VectorTable(dims, std::move(values));
+  return {dims, std::move(values)};
 }
 
-}  // namespace caracal::data
+}  // namespace caracal::demo

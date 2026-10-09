@@ -9,8 +9,9 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/data/cluster.hpp"
+#include "src/index/cluster.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/query/validate_query.hpp"
 #include "src/snapshot/index_handle.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
@@ -57,15 +58,15 @@ class QueryService {
   // API 1: IDs of the k nearest vectors to `query` by squared Euclidean
   // distance, nearest first. Searches the nprobe() nearest lists only, so the
   // result is approximate, and holds fewer than k IDs if those lists hold
-  // fewer vectors. Throws std::invalid_argument if query.size() != dims() or
-  // k is 0.
-  [[nodiscard]] std::vector<data::VectorId> Search(
+  // fewer vectors. Validates the request once (query::ValidateQuery); throws
+  // std::invalid_argument if query.size() != dims() or k is 0.
+  [[nodiscard]] std::vector<std::uint32_t> Search(
       std::span<const std::float32_t> query, std::size_t k) const;
 
   // API 2: the vectors with the given IDs, in the same order, copied out of
   // the mapped file. Throws std::out_of_range if an ID is >= num_vectors().
   [[nodiscard]] std::vector<std::vector<std::float32_t>> GetVectors(
-      std::span<const data::VectorId> ids) const;
+      std::span<const std::uint32_t> ids) const;
 
   // Starts a private query: a snapshot with a fresh random shuffle of the
   // list IDs. Every private step of that query must use this same snapshot,
@@ -79,8 +80,10 @@ class QueryService {
   // centroid distances in `snapshot`'s shuffled order and secret-shares them
   // (see Snapshot::encrypted_centroid_distances). `enc_query` encrypts the
   // client's 8-bit quantized query, one ciphertext per dimension, under the
-  // key `he` holds. Throws std::invalid_argument if
-  // enc_query.size() != dims().
+  // key `he` holds. Validates the request once
+  // (query::ValidateEncryptedQuery); throws std::invalid_argument if
+  // enc_query.size() != dims() or the distances are too large for the
+  // plaintext modulus of `he`.
   [[nodiscard]] snapshot::EncryptedCentroidDistances CentroidDistanceShares(
       const snapshot::Snapshot& snapshot, const utils::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
@@ -119,25 +122,14 @@ class QueryService {
   }
   [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
 
-  // True if the vectors are served from the memory-mapped file.
-  [[nodiscard]] bool vectors_mapped() const noexcept {
-    return shape_.vectors_mapped;
-  }
-
  private:
   QueryService(snapshot::IndexHandle handle, std::size_t nprobe);
 
   snapshot::IndexHandle handle_;
   // The index's shape, read once from a snapshot at construction.
-  struct Shape {
-    std::size_t dims;
-    std::size_t num_vectors;
-    std::size_t num_lists;
-    bool vectors_mapped;
-  };
-  static Shape ShapeOf(const snapshot::IndexHandle& handle);
+  static query::IndexShape ShapeOf(const snapshot::IndexHandle& handle);
 
-  Shape shape_;
+  query::IndexShape shape_;
   std::size_t nprobe_;
 };
 

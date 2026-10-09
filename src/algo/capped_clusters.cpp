@@ -1,5 +1,6 @@
 #include "src/algo/capped_clusters.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <limits>
 #include <numeric>
@@ -7,26 +8,26 @@
 #include <stdfloat>
 #include <utility>
 
-#include "src/data/distance.hpp"
+#include "src/utils/distance.hpp"
 
 namespace caracal::algo {
 
 namespace {
 
 // Splits one coarse cluster's members into `chunks` groups of at most `cap`.
-std::vector<std::vector<data::VectorId>> SplitOne(
-    std::span<const data::VectorId> members, std::size_t chunks,
-    std::size_t cap, std::size_t iterations, const data::VectorTable& table) {
+std::vector<std::vector<std::uint32_t>> SplitOne(
+    std::span<const std::uint32_t> members, std::size_t chunks,
+    std::size_t cap, std::size_t iterations, const index::Corpus& table) {
   const std::size_t s = members.size();
   const std::size_t d = table.dims();
   if (chunks <= 1) {
-    return {std::vector<data::VectorId>(members.begin(), members.end())};
+    return {std::vector<std::uint32_t>(members.begin(), members.end())};
   }
 
   // Centers start at evenly spaced members.
   std::vector<std::float32_t> centers(chunks * d);
   for (std::size_t c = 0; c < chunks; ++c) {
-    const auto row = table.row(members[c * s / chunks]);
+    const auto row = table.vector(members[c * s / chunks]);
     std::copy(row.begin(), row.end(), centers.begin() + c * d);
   }
 
@@ -37,9 +38,9 @@ std::vector<std::vector<data::VectorId>> SplitOne(
   std::vector<std::size_t> load(chunks);
   for (std::size_t iter = 0; iter < iterations; ++iter) {
     for (std::size_t i = 0; i < s; ++i) {
-      const auto p = table.row(members[i]);
+      const auto p = table.vector(members[i]);
       for (std::size_t c = 0; c < chunks; ++c) {
-        dist[i * chunks + c] = static_cast<float>(data::L2Squared(
+        dist[i * chunks + c] = static_cast<float>(utils::L2Squared(
             p, std::span<const std::float32_t>(centers.data() + c * d, d)));
       }
     }
@@ -71,7 +72,7 @@ std::vector<std::vector<data::VectorId>> SplitOne(
     // Centers move to their members' mean (an empty chunk keeps its center).
     std::vector<double> sum(chunks * d, 0.0);
     for (std::size_t i = 0; i < s; ++i) {
-      const auto p = table.row(members[i]);
+      const auto p = table.vector(members[i]);
       for (std::size_t k = 0; k < d; ++k) {
         sum[assign[i] * d + k] += p[k];
       }
@@ -85,7 +86,7 @@ std::vector<std::vector<data::VectorId>> SplitOne(
     }
   }
 
-  std::vector<std::vector<data::VectorId>> out(chunks);
+  std::vector<std::vector<std::uint32_t>> out(chunks);
   for (std::size_t i = 0; i < s; ++i) {
     out[assign[i]].push_back(members[i]);
   }
@@ -96,12 +97,12 @@ std::vector<std::vector<data::VectorId>> SplitOne(
   return out;
 }
 
-data::Cluster MakeCluster(std::vector<data::VectorId> members,
-                          const data::VectorTable& table) {
+index::Cluster MakeCluster(std::vector<std::uint32_t> members,
+                          const index::Corpus& table) {
   const std::size_t d = table.dims();
   std::vector<double> sum(d, 0.0);
-  for (const data::VectorId id : members) {
-    const auto p = table.row(id);
+  for (const std::uint32_t id : members) {
+    const auto p = table.vector(id);
     for (std::size_t k = 0; k < d; ++k) sum[k] += p[k];
   }
   std::vector<std::float32_t> centroid(d);
@@ -109,21 +110,21 @@ data::Cluster MakeCluster(std::vector<data::VectorId> members,
     centroid[k] = static_cast<std::float32_t>(
         sum[k] / static_cast<double>(members.size()));
   }
-  return data::Cluster(std::move(centroid), std::move(members));
+  return index::Cluster(std::move(centroid), std::move(members));
 }
 
 }  // namespace
 
-std::vector<data::Cluster> SplitCapped(const std::vector<data::Cluster>& coarse,
-                                       const data::VectorTable& table,
+std::vector<index::Cluster> SplitCapped(const std::vector<index::Cluster>& coarse,
+                                       const index::Corpus& table,
                                        const CappedClustersOptions& options) {
   if (options.max_points == 0 || options.iterations == 0) {
     throw std::invalid_argument(
         "SplitCapped: max_points and iterations must be > 0");
   }
   std::size_t n = 0;
-  for (const data::Cluster& c : coarse) {
-    for (const data::VectorId id : c.members()) {
+  for (const index::Cluster& c : coarse) {
+    for (const std::uint32_t id : c.members()) {
       if (id >= table.size()) {
         throw std::invalid_argument("SplitCapped: member ID out of range");
       }
@@ -145,7 +146,7 @@ std::vector<data::Cluster> SplitCapped(const std::vector<data::Cluster>& coarse,
                          std::max<std::size_t>(s, 1));
   }
 
-  std::vector<std::vector<std::vector<data::VectorId>>> parts(coarse.size());
+  std::vector<std::vector<std::vector<std::uint32_t>>> parts(coarse.size());
 #pragma omp parallel for schedule(dynamic)
   for (std::size_t j = 0; j < coarse.size(); ++j) {
     if (!coarse[j].empty()) {
@@ -154,7 +155,7 @@ std::vector<data::Cluster> SplitCapped(const std::vector<data::Cluster>& coarse,
     }
   }
 
-  std::vector<data::Cluster> out;
+  std::vector<index::Cluster> out;
   for (auto& groups : parts) {
     for (auto& members : groups) {
       out.push_back(MakeCluster(std::move(members), table));

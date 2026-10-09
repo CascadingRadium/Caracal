@@ -11,9 +11,8 @@
 
 #include "demo/demo_util.hpp"
 #include "src/api/query_service.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
-#include "src/io/read_io.hpp"
+#include "demo/random/vector_generator.hpp"
+#include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
@@ -55,9 +54,8 @@ void ServerMain(rpc::Channel& channel,
     demo::Stopwatch open_time;
     rpc::Server server(api::QueryService::Open(path, {.nprobe = 32}), channel,
                        std::move(mpc_link));
-    Log("server", "opened %s in %.3f s (vectors mmapped: %s), serving\n",
-        path.c_str(), open_time.Seconds(),
-        server.service().vectors_mapped() ? "yes" : "no");
+    Log("server", "opened %s in %.3f s serving\n", path.c_str(),
+        open_time.Seconds());
 
     server.set_query_observer([&outcome](const rpc::PendingQuery& query) {
       outcome.server_half = query;
@@ -70,7 +68,7 @@ void ServerMain(rpc::Channel& channel,
   }
 }
 
-std::string Ids(const std::vector<data::VectorId>& ids) {
+std::string Ids(const std::vector<std::uint32_t>& ids) {
   std::string out;
   for (const auto id : ids) {
     out += ' ' + std::to_string(id);
@@ -92,18 +90,20 @@ void ClientMain(rpc::Channel& channel,
     Log("client", "Info -> %zu vectors x %zu dims, %zu lists, nprobe %zu\n",
         info.num_vectors, info.dims, info.num_lists, info.nprobe);
 
-    const data::VectorTable queries(
-        data::VectorGenerator(info.dims, kNumQueries, /*seed=*/2026));
-    std::vector<data::VectorId> first;
+    const auto query_values =
+        demo::VectorGenerator(info.dims, kNumQueries, /*seed=*/2026)
+            .release();
+    const index::Corpus queries(info.dims, query_values);
+    std::vector<std::uint32_t> first;
     for (std::size_t q = 0; q < queries.size(); ++q) {
-      const auto ids = client.Search(queries.row(q), kK);
+      const auto ids = client.Search(queries.vector(q), kK);
       Log("client", "Search(query %zu, k=%zu) ->%s\n", q, kK, Ids(ids).c_str());
       if (q == 0) {
         first = ids;
       }
     }
 
-    const std::vector<data::VectorId> top3(first.begin(), first.begin() + 3);
+    const std::vector<std::uint32_t> top3(first.begin(), first.begin() + 3);
     const auto vectors = client.GetVectors(top3);
     for (std::size_t i = 0; i < vectors.size(); ++i) {
       Log("client", "GetVectors -> id %u: [%.3f, %.3f, %.3f, ...]\n", top3[i],
@@ -129,7 +129,7 @@ void ClientMain(rpc::Channel& channel,
     // ---- Private step 1 (Panther step 2): secret-shared centroid distances.
     demo::Stopwatch step_time;
     rpc::CentroidShareTable table =
-        client.CentroidDistanceShares(queries.row(0));
+        client.CentroidDistanceShares(queries.vector(0));
     Log("client",
         "CentroidDistanceShares(query 0) -> %zu rows in %.3f s, sent "
         "%.2f MB (%zu ciphertexts), received %.2f MB\n",
@@ -200,10 +200,12 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   }
   const rpc::CentroidShareTable& c = *outcome.client_half;
   const rpc::PendingQuery& s = *outcome.server_half;
-  const index::Index index(io::ReadIO(path).bytes());
-  const data::VectorTable queries(
-      data::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026));
-  const auto q8 = utils::Quantize8(queries.row(0));
+  const index::Index index(path);
+  const auto query_values =
+      demo::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026)
+          .release();
+  const index::Corpus queries(index.dims(), query_values);
+  const auto q8 = utils::Quantize8(queries.vector(0));
   const std::uint64_t t = std::uint64_t{1} << 24;
 
   const std::size_t m = c.labels.size();

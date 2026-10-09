@@ -1,11 +1,12 @@
 #include "src/snapshot/snapshot.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
 
-#include "src/data/distance.hpp"
+#include "src/utils/distance.hpp"
 #include "src/utils/quantize.hpp"
 
 namespace caracal::snapshot {
@@ -39,30 +40,22 @@ std::size_t Snapshot::shuffled_list_id(std::size_t real_id) const {
   return real_to_shuffled_[real_id];
 }
 
-std::vector<index::CentroidDistance> Snapshot::centroid_distances(
-    std::span<const std::float32_t> query) const {
-  std::vector<index::CentroidDistance> rows(num_lists());
-  for (const index::CentroidDistance& cd : index_->centroid_distances(query)) {
-    const std::size_t s = real_to_shuffled_[cd.list_id];
-    rows[s] = {s, cd.distance};
+std::vector<std::float32_t> Snapshot::centroid_distances(
+    const query::Query& query) const {
+  const std::vector<std::float32_t> real = index_->centroid_distances(query);
+  std::vector<std::float32_t> rows(real.size());
+  for (std::size_t r = 0; r < real.size(); ++r) {
+    rows[real_to_shuffled_[r]] = real[r];
   }
   return rows;
 }
 
 EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
     const utils::HeServer& he,
-    std::span<const seal::Ciphertext> enc_query) const {
+    const query::EncryptedQuery& enc_query) const {
   const std::size_t m = num_lists();
   const std::size_t d = quantized_->dims;
-  if (enc_query.size() != d) {
-    throw std::invalid_argument(
-        "Snapshot: need one query ciphertext per dimension");
-  }
   const std::uint64_t t = he.plain_modulus();
-  if (utils::MaxQuantizedDistance(d) >= t) {
-    throw std::invalid_argument(
-        "Snapshot: quantized distances could wrap mod t; raise plain_bits");
-  }
 
   // Pack the centroids in shuffled order: row s is real list
   // shuffled_to_real_[s]. Plaintext rearrangement, so it costs nothing.
@@ -73,7 +66,7 @@ EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
   }
 
   EncryptedCentroidDistances out;
-  out.for_client = he.InnerProducts(enc_query, rows, d);
+  out.for_client = he.InnerProducts(enc_query.ciphertexts(), rows, d);
   const std::vector<std::uint32_t> ip_shares = he.H2A(out.for_client, m);
 
   out.labels.resize(m);
@@ -115,7 +108,7 @@ std::span<const std::float32_t> Snapshot::centroid(
   return index_->centroid(real_list_id(shuffled_id));
 }
 
-std::span<const data::VectorId> Snapshot::list(std::size_t shuffled_id) const {
+std::span<const std::uint32_t> Snapshot::list(std::size_t shuffled_id) const {
   return index_->list(real_list_id(shuffled_id));
 }
 
@@ -123,21 +116,13 @@ std::size_t Snapshot::list_size(std::size_t shuffled_id) const {
   return index_->list_size(real_list_id(shuffled_id));
 }
 
-std::vector<std::size_t> Snapshot::probe(std::span<const std::float32_t> query,
-                                         std::size_t nprobe) const {
-  if (query.size() != dims()) {
-    throw std::invalid_argument("Snapshot::probe: query size must equal dims");
-  }
+std::vector<std::size_t> Snapshot::probe(
+    const query::Query& query) const {
   const std::size_t m = num_lists();
-  if (nprobe == 0 || nprobe > m) {
-    throw std::invalid_argument("Snapshot::probe: nprobe out of range");
-  }
+  const std::size_t nprobe = query.nprobe();
 
   // Distances indexed by shuffled ID; the ordering never sees a real ID.
-  std::vector<std::float32_t> dist(m);
-  for (const index::CentroidDistance& cd : centroid_distances(query)) {
-    dist[cd.list_id] = cd.distance;
-  }
+  const std::vector<std::float32_t> dist = centroid_distances(query);
 
   std::vector<std::size_t> order(m);
   std::iota(order.begin(), order.end(), std::size_t{0});
@@ -150,20 +135,16 @@ std::vector<std::size_t> Snapshot::probe(std::span<const std::float32_t> query,
 }
 
 std::vector<index::Neighbor> Snapshot::search(
-    std::span<const std::float32_t> query, std::size_t nprobe,
-    std::size_t k) const {
-  if (k == 0) {
-    throw std::invalid_argument("Snapshot::search: k must be > 0");
-  }
-  std::vector<std::size_t> lists = probe(query, nprobe);
+    const query::Query& query) const {
+  std::vector<std::size_t> lists = probe(query);
   for (std::size_t& id : lists) {
     id = shuffled_to_real_[id];  // shuffled -> real, at the index boundary
   }
-  return index_->search_lists(query, lists, k);
+  return index_->search_lists(query, lists);
 }
 
-std::span<const std::float32_t> Snapshot::vector(data::VectorId id) const {
-  return index_->vectors().row(id);
+std::span<const std::float32_t> Snapshot::vector(std::uint32_t id) const {
+  return index_->corpus().vector(id);
 }
 
 }  // namespace caracal::snapshot

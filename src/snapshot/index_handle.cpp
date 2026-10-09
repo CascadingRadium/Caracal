@@ -13,7 +13,7 @@ namespace caracal::snapshot {
 
 IndexHandle::IndexHandle(const std::filesystem::path& path,
                          IndexHandleOptions options)
-    : index_(std::make_shared<const index::Index>(path, options.read_mode)) {
+    : index_(std::make_shared<const index::Index>(path)) {
   if (index_->num_lists() > std::numeric_limits<std::uint32_t>::max()) {
     throw std::length_error("IndexHandle: too many lists for uint32 IDs");
   }

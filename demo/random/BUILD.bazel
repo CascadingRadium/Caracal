@@ -1,0 +1,17 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+cc_library(
+    name = "vector_generator",
+    srcs = ["vector_generator.cpp"],
+    hdrs = ["vector_generator.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+    deps = ["//src/utils:random"],
+)
+
+cc_test(
+    name = "vector_generator_test",
+    srcs = ["vector_generator_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":vector_generator"],
+)

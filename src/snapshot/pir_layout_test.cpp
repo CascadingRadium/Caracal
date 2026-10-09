@@ -5,15 +5,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
+#include "src/index/io/index_write.hpp"
 #include "src/utils/quantize.hpp"
 
 namespace {
@@ -29,8 +31,8 @@ namespace {
 
 using namespace caracal::snapshot;
 using caracal::algo::KMeans;
-using caracal::data::VectorGenerator;
-using caracal::data::VectorTable;
+using caracal::utils::UniformTable;
+using caracal::index::Corpus;
 using caracal::index::Index;
 
 template <typename ExceptionT, typename Fn>
@@ -43,10 +45,26 @@ bool Throws(Fn&& fn) {
   return false;
 }
 
+std::filesystem::path TempDir() {
+  const char* dir = std::getenv("TEST_TMPDIR");
+  return dir != nullptr ? std::filesystem::path(dir)
+                        : std::filesystem::temp_directory_path();
+}
+
+// Writes `num_vecs` random `dims`-d vectors clustered into `num_clusters`
+// lists to `name`, and maps it.
+Index MakeIndex(const char* name, std::size_t dims, std::size_t num_vecs,
+                std::size_t num_clusters) {
+  const auto values = UniformTable(dims, num_vecs);
+  const Corpus table(dims, values);
+  const auto path = TempDir() / name;
+  caracal::index::WriteIndex(
+      path, KMeans({.num_clusters = num_clusters}).fit(table), table);
+  return Index(path);
+}
+
 Index MakeIndex() {
-  VectorTable table(VectorGenerator(16, 2000));
-  auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  return Index(std::move(clusters), std::move(table));
+  return MakeIndex("pir_layout.bin", 16, 2000, 20);
 }
 
 // Every point of every list unpacks to its ID, quantized coordinates and
@@ -76,7 +94,7 @@ void TestPackUnpackRoundTrip() {
       const PirPoint p = UnpackPoint(layout, element, i);
       if (i < members.size()) {
         const auto q =
-            caracal::utils::Quantize8(index.vectors().row(members[i]));
+            caracal::utils::Quantize8(index.corpus().vector(members[i]));
         CHECK(p.id == members[i]);
         CHECK(p.coords == q);
         CHECK(p.norm == caracal::utils::SquaredNorm(q));
@@ -116,9 +134,8 @@ void TestRejectsBadInput() {
       [&] { (void)UnpackPoint(layout, bad, 0); }));
 
   // 259 dims: 259 * 255^2 >= 2^24, so norms no longer fit in 3 bytes.
-  VectorTable wide(VectorGenerator(259, 10));
-  auto clusters = KMeans({.num_clusters = 2}).fit(wide);
-  const Index wide_index(std::move(clusters), std::move(wide));
+  const Index wide_index =
+      MakeIndex("pir_layout_wide.bin", 259, 10, 2);
   CHECK(
       Throws<std::invalid_argument>([&] { (void)MakePirLayout(wide_index); }));
 }

@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "src/algo/kmeans.hpp"
-#include "src/data/distance.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/utils/distance.hpp"
+#include "src/utils/random.hpp"
+#include "src/index/corpus.hpp"
 
 namespace {
 
@@ -38,21 +38,22 @@ bool Throws(Fn&& fn) {
 // Every point in exactly one chunk, no chunk above the cap or empty,
 // centroids are member means, and the count lands near the target.
 void TestCapPartitionAndCount() {
-  const data::VectorTable table(data::VectorGenerator(16, 5000));
+  const auto table_values = utils::UniformTable(16, 5000);
+  const index::Corpus table(16, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 10}).fit(table);
   const auto chunks = algo::SplitCapped(
       coarse, table, {.max_points = 20, .target_clusters = 440});
 
   std::vector<int> seen(table.size(), 0);
   std::size_t largest = 0;
-  for (const data::Cluster& c : chunks) {
+  for (const index::Cluster& c : chunks) {
     CHECK(!c.empty() && c.size() <= 20);
     largest = std::max(largest, c.size());
     CHECK(std::ranges::is_sorted(c.members()));
     std::vector<double> mean(16, 0.0);
     for (const auto id : c.members()) {
       ++seen[id];
-      for (std::size_t k = 0; k < 16; ++k) mean[k] += table.row(id)[k];
+      for (std::size_t k = 0; k < 16; ++k) mean[k] += table.vector(id)[k];
     }
     for (std::size_t k = 0; k < 16; ++k) {
       const double m = mean[k] / static_cast<double>(c.size());
@@ -68,7 +69,8 @@ void TestCapPartitionAndCount() {
 // Chunks are local: each point sits in a chunk whose centroid is near it,
 // much nearer on average than a random chunk.
 void TestChunksAreCompact() {
-  const data::VectorTable table(data::VectorGenerator(8, 3000, 7));
+  const auto table_values = utils::UniformTable(8, 3000, 7);
+  const index::Corpus table(8, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 5}).fit(table);
   const auto chunks = algo::SplitCapped(coarse, table, {.max_points = 20});
   CHECK(chunks.size() >= 150);  // at least 3000 / 20
@@ -77,22 +79,23 @@ void TestChunksAreCompact() {
   for (std::size_t c = 0; c < chunks.size(); ++c) {
     const auto& far = chunks[(c + chunks.size() / 2) % chunks.size()];
     for (const auto id : chunks[c].members()) {
-      own += data::L2Squared(table.row(id), chunks[c].centroid());
-      other += data::L2Squared(table.row(id), far.centroid());
+      own += utils::L2Squared(table.vector(id), chunks[c].centroid());
+      other += utils::L2Squared(table.vector(id), far.centroid());
     }
   }
   CHECK(own < 0.5 * other);
 }
 
 void TestRejectsBadInput() {
-  const data::VectorTable table(data::VectorGenerator(4, 100));
+  const auto table_values = utils::UniformTable(4, 100);
+  const index::Corpus table(4, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 2}).fit(table);
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)algo::SplitCapped(coarse, table, {.max_points = 0}); }));
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)algo::SplitCapped(coarse, table, {.iterations = 0}); }));
-  const std::vector<data::Cluster> bad = {
-      data::Cluster(std::vector<std::float32_t>(4, 0.0F32), {100})};
+  const std::vector<index::Cluster> bad = {
+      index::Cluster(std::vector<std::float32_t>(4, 0.0F32), {100})};
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)algo::SplitCapped(bad, table, {}); }));
 }

@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/data/cluster.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/index/cluster.hpp"
+#include "src/index/corpus.hpp"
 
 // Splits coarse clusters into many small ones with a hard size cap, giving
 // the shape Panther / SANNS use (many clusters of at most m points, so every
@@ -35,8 +35,8 @@ struct CappedClustersOptions {
 // one chunk, members ascending, centroid = mean of members, no empty chunk.
 // Deterministic. Throws std::invalid_argument if max_points or iterations is
 // 0, or a member ID is out of range for `table`.
-[[nodiscard]] std::vector<data::Cluster> SplitCapped(
-    const std::vector<data::Cluster>& coarse, const data::VectorTable& table,
+[[nodiscard]] std::vector<index::Cluster> SplitCapped(
+    const std::vector<index::Cluster>& coarse, const index::Corpus& table,
     const CappedClustersOptions& options);
 
 }  // namespace caracal::algo

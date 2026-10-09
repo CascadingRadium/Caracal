@@ -7,7 +7,7 @@
 #include <variant>
 #include <vector>
 
-#include "src/data/cluster.hpp"
+#include "src/index/cluster.hpp"
 
 // The messages a Client and a Server exchange over a Channel. Every request
 // gets exactly one response.
@@ -46,7 +46,7 @@ struct SearchRequest {
 // API 2: the vectors with these IDs.
 // INSECURE-POC: the server sees which IDs the client wants.
 struct GetVectorsRequest {
-  std::vector<data::VectorId> ids;
+  std::vector<std::uint32_t> ids;
 };
 
 // Asks the server to stop after acknowledging.
@@ -128,7 +128,7 @@ struct DatabaseInfo {
 
 // Answer to SearchRequest: IDs only, nearest first.
 struct SearchResponse {
-  std::vector<data::VectorId> ids;
+  std::vector<std::uint32_t> ids;
 };
 
 // Answer to GetVectorsRequest: vectors in the order the IDs were given.

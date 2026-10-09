@@ -10,7 +10,7 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/data/cluster.hpp"
+#include "src/index/cluster.hpp"
 #include "src/mpc/session.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/rpc/channel.hpp"
@@ -80,12 +80,12 @@ class Client {
   [[nodiscard]] DatabaseInfo Info();
 
   // API 1: IDs of the k nearest vectors to `query`, nearest first.
-  [[nodiscard]] std::vector<data::VectorId> Search(
+  [[nodiscard]] std::vector<std::uint32_t> Search(
       std::span<const std::float32_t> query, std::size_t k);
 
   // API 2: the vectors with the given IDs, in the same order.
   [[nodiscard]] std::vector<std::vector<std::float32_t>> GetVectors(
-      std::span<const data::VectorId> ids);
+      std::span<const std::uint32_t> ids);
 
   // Asks the server to stop; returns once the server acknowledges.
   void Shutdown();

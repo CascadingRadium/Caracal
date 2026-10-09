@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <stdfloat>
 
-namespace caracal::data {
+namespace caracal::utils {
 
 // Squared Euclidean distance between two vectors of equal length. Throws
 // std::invalid_argument if the lengths differ.
@@ -22,4 +22,4 @@ namespace caracal::data {
   return sum;
 }
 
-}  // namespace caracal::data
+}  // namespace caracal::utils

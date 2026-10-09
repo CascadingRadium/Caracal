@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace caracal::data {
+namespace caracal::demo {
 
 // Generates a dense table of random float32 vectors for testing and for the
 // proof of concept: `num_vecs` rows of `dims` values each, uniform in [0, 1).
@@ -15,8 +15,9 @@ namespace caracal::data {
 // (about 51 MB for 100,000 x 128), so it never lives on the stack. The output
 // is deterministic for a given (dims, num_vecs, seed).
 //
-// This class only generates. The table is not readable from here; hand it to
-// a VectorTable with release() to use it.
+// This class only generates (a thin wrapper over utils::UniformTable). The
+// table is not readable from here; take it with release() and pass it to
+// index::Corpus(dims, ...) to use it.
 class VectorGenerator {
  public:
   static constexpr std::uint64_t kDefaultSeed = 42;
@@ -56,4 +57,4 @@ class VectorGenerator {
   std::vector<std::float32_t> table_;
 };
 
-}  // namespace caracal::data
+}  // namespace caracal::demo

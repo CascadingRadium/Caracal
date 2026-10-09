@@ -64,3 +64,32 @@ cc_test(
         "@seal//:seal",
     ],
 )
+
+cc_library(
+    name = "random",
+    srcs = ["random.cpp"],
+    hdrs = ["random.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "random_test",
+    srcs = ["random_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":random"],
+)
+
+cc_library(
+    name = "distance",
+    hdrs = ["distance.hpp"],
+    copts = CARACAL_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "distance_test",
+    srcs = ["distance_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":distance"],
+)

@@ -1,5 +1,6 @@
 #include "src/rpc/client.hpp"
 
+#include <cstdint>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -38,14 +39,14 @@ T Client::Call(Request request) {
 
 DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
 
-std::vector<data::VectorId> Client::Search(
+std::vector<std::uint32_t> Client::Search(
     std::span<const std::float32_t> query, std::size_t k) {
   return Call<SearchResponse>(SearchRequest{{query.begin(), query.end()}, k})
       .ids;
 }
 
 std::vector<std::vector<std::float32_t>> Client::GetVectors(
-    std::span<const data::VectorId> ids) {
+    std::span<const std::uint32_t> ids) {
   return Call<GetVectorsResponse>(GetVectorsRequest{{ids.begin(), ids.end()}})
       .vectors;
 }

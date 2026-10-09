@@ -8,7 +8,6 @@
 #include <optional>
 #include <random>
 
-#include "src/io/read_io.hpp"
 #include "src/index/index.hpp"
 #include "src/pir/seal_pir.hpp"
 #include "src/snapshot/pir_layout.hpp"
@@ -17,7 +16,6 @@
 namespace caracal::snapshot {
 
 struct IndexHandleOptions {
-  io::ReadMode read_mode = io::ReadMode::kMap;
   std::optional<std::uint64_t> seed = std::nullopt;
 };
 

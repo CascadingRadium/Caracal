@@ -12,11 +12,15 @@ cc_binary(
     name = "build_index",
     srcs = ["build_index.cpp"],
     copts = CARACAL_COPTS,
+    # sqrt/lround; .bazelrc's static libstdc++ link line does not pull libm in.
+    linkopts = ["-lm"],
     deps = [
+        "//src/index/io:index_write",
         ":demo_util",
+        "//demo/fvecs:fvecs",
         "//src/algo:kmeans",
-        "//src/data:vector_generator",
-        "//src/data:vector_table",
+        "//demo/random:vector_generator",
+        "//src/index:corpus",
         "//src/io:write_io",
         "//src/index:index",
     ],
@@ -30,9 +34,9 @@ cc_binary(
     deps = [
         ":demo_util",
         "//src/api:query_service",
-        "//src/data:distance",
-        "//src/data:vector_generator",
-        "//src/data:vector_table",
+        "//src/utils:distance",
+        "//demo/random:vector_generator",
+        "//src/index:corpus",
     ],
 )
 
@@ -47,8 +51,8 @@ cc_binary(
         "//src/rpc:client",
         "//src/api:query_service",
         "//src/rpc:server",
-        "//src/data:vector_generator",
-        "//src/data:vector_table",
+        "//demo/random:vector_generator",
+        "//src/index:corpus",
         "//src/io:read_io",
         "//src/index:index",
         "//src/mpc:session",

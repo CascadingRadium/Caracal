@@ -8,9 +8,10 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/data/cluster.hpp"
+#include "src/index/cluster.hpp"
 #include "src/index/index.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/query/validate_query.hpp"
 #include "src/utils/he_server.hpp"
 
 namespace caracal::snapshot {
@@ -64,13 +65,11 @@ class Snapshot {
     return shuffled_to_real_.size();
   }
   [[nodiscard]] std::size_t dims() const noexcept { return index_->dims(); }
+  [[nodiscard]] query::IndexShape shape() const noexcept {
+    return index_->shape();
+  }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
     return index_->num_vectors();
-  }
-
-  // True if the index's vectors are read in place from a memory-mapped file.
-  [[nodiscard]] bool vectors_mapped() const noexcept {
-    return index_->vectors().borrowed();
   }
 
   // The real list ID behind shuffled ID `shuffled_id`. Throws
@@ -81,12 +80,11 @@ class Snapshot {
   // std::out_of_range if real_id >= num_lists().
   [[nodiscard]] std::size_t shuffled_list_id(std::size_t real_id) const;
 
-  // Panther's step 2 in plaintext: takes the index's (real list ID, distance)
-  // payload and relabels it through the reverse mapping. Row s holds shuffled
-  // ID s and its distance. Throws std::invalid_argument if
-  // query.size() != dims().
-  [[nodiscard]] std::vector<index::CentroidDistance> centroid_distances(
-      std::span<const std::float32_t> query) const;
+  // Panther's step 2 in plaintext: takes the index's distances (indexed by
+  // real list ID) and relabels them through the reverse mapping. Entry s is
+  // the distance to the list with shuffled ID s.
+  [[nodiscard]] std::vector<std::float32_t> centroid_distances(
+      const query::Query& query) const;
 
   // Panther's step 2 under HE, server side. `enc_query[j]` encrypts the
   // client's 8-bit quantized q_j as a constant polynomial, under the key
@@ -94,12 +92,11 @@ class Snapshot {
   // result is the list with shuffled ID s and the row order tells the client
   // nothing about real IDs. Computes Enc(<q, c>) for every list, splits it
   // into shares with H2A, and turns the server's share into a distance share
-  // (||c||^2 - 2 * share mod t, as in OpenPanther). Throws
-  // std::invalid_argument if enc_query.size() != dims() or the quantized
-  // distances could reach t.
+  // (||c||^2 - 2 * share mod t, as in OpenPanther). `enc_query` is already
+  // validated: one ciphertext per dimension, distances below t.
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
       const utils::HeServer& he,
-      std::span<const seal::Ciphertext> enc_query) const;
+      const query::EncryptedQuery& enc_query) const;
 
   // Panther's step 5 for one list, server side (PIR -> secret shares). The
   // client asked, through `selector`, for the list with some shuffled ID s,
@@ -118,29 +115,26 @@ class Snapshot {
   // Throw std::out_of_range if shuffled_id >= num_lists().
   [[nodiscard]] std::span<const std::float32_t> centroid(
       std::size_t shuffled_id) const;
-  [[nodiscard]] std::span<const data::VectorId> list(
+  [[nodiscard]] std::span<const std::uint32_t> list(
       std::size_t shuffled_id) const;
   [[nodiscard]] std::size_t list_size(std::size_t shuffled_id) const;
 
   // Shuffled IDs of the `nprobe` lists whose centroids are nearest to
-  // `query`, nearest first (ties broken by lower shuffled ID). Throws
-  // std::invalid_argument if query.size() != dims() or nprobe is 0 or greater
-  // than num_lists().
+  // `query`, nearest first (ties broken by lower shuffled ID); query.nprobe()
+  // says how many.
   [[nodiscard]] std::vector<std::size_t> probe(
-      std::span<const std::float32_t> query, std::size_t nprobe) const;
+      const query::Query& query) const;
 
   // IVF-Flat search through the shuffle: probe() picks shuffled list IDs,
   // they are translated to real IDs, and the index scans those lists.
-  // Returns the `k` nearest vectors, nearest first. The result does not
-  // depend on the permutation. Throws std::invalid_argument if
-  // query.size() != dims(), k is 0, or nprobe is out of range.
+  // Returns the query.k() nearest vectors, nearest first. The result does not
+  // depend on the permutation.
   [[nodiscard]] std::vector<index::Neighbor> search(
-      std::span<const std::float32_t> query, std::size_t nprobe,
-      std::size_t k) const;
+      const query::Query& query) const;
 
   // Vector `id` (row `id` of the index's vectors). Throws std::out_of_range
   // if id >= num_vectors().
-  [[nodiscard]] std::span<const std::float32_t> vector(data::VectorId id) const;
+  [[nodiscard]] std::span<const std::float32_t> vector(std::uint32_t id) const;
 
  private:
   std::shared_ptr<const index::Index> index_;

@@ -2,6 +2,7 @@
 // protocol/common.cc); written independently, not adapted.
 #include "src/snapshot/pir_layout.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <stdexcept>
 
@@ -58,9 +59,9 @@ void PackInto(const index::Index& index, const PirLayout& layout,
   for (std::size_t i = 0; i < layout.points_per_list; ++i) {
     std::uint32_t* point = out + i * pv;
     if (i < members.size()) {
-      const data::VectorId id = members[i];
+      const std::uint32_t id = members[i];
       const std::vector<std::uint32_t> q =
-          utils::Quantize8(index.vectors().row(id));
+          utils::Quantize8(index.corpus().vector(id));
       std::copy(q.begin(), q.end(), point);
       PutBytes(id, kPirIdBytes, point + d);
       PutBytes(utils::SquaredNorm(q), kPirNormBytes, point + d + kPirIdBytes);

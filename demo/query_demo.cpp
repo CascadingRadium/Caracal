@@ -6,6 +6,7 @@
 // Shows that opening the index copies only the metadata (resident memory
 // barely moves) while the vectors are served from the memory-mapped file.
 
+#include <cstdint>
 #include <algorithm>
 #include <cstdio>
 #include <exception>
@@ -14,9 +15,9 @@
 
 #include "demo/demo_util.hpp"
 #include "src/api/query_service.hpp"
-#include "src/data/distance.hpp"
-#include "src/data/vector_generator.hpp"
-#include "src/data/vector_table.hpp"
+#include "src/utils/distance.hpp"
+#include "demo/random/vector_generator.hpp"
+#include "src/index/corpus.hpp"
 
 namespace {
 
@@ -51,8 +52,6 @@ int main(int argc, char** argv) {
     std::printf("  %zu vectors x %zu dims, %zu lists, nprobe %zu\n",
                 service.num_vectors(), service.dims(), service.num_lists(),
                 service.nprobe());
-    std::printf("  vectors served from mmap: %s\n",
-                service.vectors_mapped() ? "yes" : "no");
     std::printf(
         "  resident memory: %.1f MB before open, %.1f MB after "
         "(file holds %.1f MB of vectors)\n\n",
@@ -60,11 +59,13 @@ int main(int argc, char** argv) {
         static_cast<double>(service.num_vectors() * service.dims() * 4) / 1e6);
 
     // Queries: random vectors from a different seed than the database.
-    const data::VectorTable queries(
-        data::VectorGenerator(service.dims(), kNumQueries, /*seed=*/2026));
+    const auto query_values =
+        demo::VectorGenerator(service.dims(), kNumQueries, /*seed=*/2026)
+            .release();
+    const index::Corpus queries(service.dims(), query_values);
 
     // ---- API 1: search returns IDs only.
-    const auto first = service.Search(queries.row(0), kK);
+    const auto first = service.Search(queries.vector(0), kK);
     std::printf("API 1  Search(query 0, k=%zu) -> IDs:", kK);
     for (const auto id : first) {
       std::printf(" %u", id);
@@ -72,23 +73,23 @@ int main(int argc, char** argv) {
     std::printf("\n");
 
     // ---- API 2: fetch the actual vectors for the top 3 IDs.
-    const std::vector<data::VectorId> top3(
+    const std::vector<std::uint32_t> top3(
         first.begin(), first.begin() + std::min<std::size_t>(3, first.size()));
     const auto vectors = service.GetVectors(top3);
     std::printf("API 2  GetVectors(top 3):\n");
     for (std::size_t i = 0; i < vectors.size(); ++i) {
       std::printf("  id %6u  ", top3[i]);
       PrintVector(vectors[i]);
-      std::printf("  dist^2 = %.3f\n", static_cast<double>(data::L2Squared(
-                                           vectors[i], queries.row(0))));
+      std::printf("  dist^2 = %.3f\n", static_cast<double>(utils::L2Squared(
+                                           vectors[i], queries.vector(0))));
     }
 
     // ---- Throughput.
     demo::Stopwatch search_time;
-    std::vector<std::vector<data::VectorId>> results;
+    std::vector<std::vector<std::uint32_t>> results;
     results.reserve(kNumQueries);
     for (std::size_t q = 0; q < kNumQueries; ++q) {
-      results.push_back(service.Search(queries.row(q), kK));
+      results.push_back(service.Search(queries.vector(q), kK));
     }
     const double per_query_ms = search_time.Seconds() * 1e3 / kNumQueries;
     std::printf(
@@ -96,18 +97,18 @@ int main(int argc, char** argv) {
         kNumQueries, per_query_ms, demo::ResidentMb());
 
     // ---- Recall@k against an exact scan (reads every vector through API 2).
-    std::vector<data::VectorId> all_ids(service.num_vectors());
+    std::vector<std::uint32_t> all_ids(service.num_vectors());
     for (std::size_t i = 0; i < all_ids.size(); ++i) {
-      all_ids[i] = static_cast<data::VectorId>(i);
+      all_ids[i] = static_cast<std::uint32_t>(i);
     }
     const auto all = service.GetVectors(all_ids);
     std::size_t hits = 0;
     for (std::size_t q = 0; q < kNumQueries; ++q) {
-      std::vector<std::pair<std::float32_t, data::VectorId>> exact;
+      std::vector<std::pair<std::float32_t, std::uint32_t>> exact;
       exact.reserve(all.size());
       for (std::size_t i = 0; i < all.size(); ++i) {
-        exact.emplace_back(data::L2Squared(all[i], queries.row(q)),
-                           static_cast<data::VectorId>(i));
+        exact.emplace_back(utils::L2Squared(all[i], queries.vector(q)),
+                           static_cast<std::uint32_t>(i));
       }
       std::partial_sort(exact.begin(), exact.begin() + kK, exact.end());
       for (std::size_t r = 0; r < kK; ++r) {
