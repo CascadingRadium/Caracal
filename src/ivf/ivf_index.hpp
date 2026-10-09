@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <stdfloat>
@@ -9,8 +10,9 @@
 
 #include "src/data/cluster.hpp"
 #include "src/data/vector_table.hpp"
+#include "src/io/read_io.hpp"
 
-namespace caracal::ivf {
+namespace caracal::index {
 
 // One search result: a vector ID and its squared Euclidean distance.
 struct Neighbor {
@@ -42,33 +44,35 @@ struct CentroidDistance {
 //                          ..., vector N-1 (independent of the lists)
 //
 // The index is move-only (it holds every vector).
-class IvfIndex {
+class Index {
  public:
   // Takes ownership of the clusters and of the vectors they index. The
   // clusters' members must partition the table's rows: every ID
   // 0 .. vectors.size()-1 in exactly one list. Throws std::invalid_argument if
   // `clusters` is empty, any centroid's dimension differs from the table's, or
   // the members do not partition the rows.
-  IvfIndex(std::vector<data::Cluster> clusters, data::VectorTable&& vectors);
+  Index(std::vector<data::Cluster> clusters, data::VectorTable&& vectors);
 
   // Rebuilds an index from bytes produced by serialize(). Throws
   // std::invalid_argument if the bytes are malformed or truncated.
-  explicit IvfIndex(std::span<const std::uint8_t> bytes);
+  explicit Index(std::span<const std::uint8_t> bytes);
 
-  // Like the bytes constructor, but the vectors block is used in place, not
-  // copied: only the metadata (header, centroids, list sizes, vector IDs) is
-  // copied into the index. `owner` must keep `bytes` alive and unchanged,
-  // typically a mapped io::ReadIO, and the index holds it for its lifetime.
-  // Throws std::invalid_argument if the bytes are malformed, `owner` is null,
-  // or the vectors block is not 4-byte aligned in memory.
-  [[nodiscard]] static IvfIndex FromMapped(std::span<const std::uint8_t> bytes,
-                                           std::shared_ptr<const void> owner);
+  // Reads the index file at `path` (written by serialize()). The index opens
+  // the file itself and keeps it for its lifetime. With kMap (default) the
+  // vectors block is used in place from the mapping and only the metadata
+  // (header, centroids, list sizes, vector IDs) is copied; with kCopy the
+  // file is read into memory and the vectors are used in place from that
+  // copy. Throws std::runtime_error if the file cannot be read,
+  // std::invalid_argument if the bytes are malformed or the vectors block is
+  // not 4-byte aligned in memory.
+  explicit Index(const std::filesystem::path& path,
+                 io::ReadMode mode = io::ReadMode::kMap);
 
-  IvfIndex(const IvfIndex&) = delete;
-  IvfIndex& operator=(const IvfIndex&) = delete;
-  IvfIndex(IvfIndex&&) noexcept = default;
-  IvfIndex& operator=(IvfIndex&&) noexcept = default;
-  ~IvfIndex() = default;
+  Index(const Index&) = delete;
+  Index& operator=(const Index&) = delete;
+  Index(Index&&) noexcept = default;
+  Index& operator=(Index&&) noexcept = default;
+  ~Index() = default;
 
   // Number of lists (M, the number of centroids).
   [[nodiscard]] std::size_t num_lists() const noexcept {
@@ -138,7 +142,8 @@ class IvfIndex {
     data::VectorTable vectors;
   };
 
-  explicit IvfIndex(Parts&& parts);
+  explicit Index(Parts&& parts);
+  static Parts Load(const std::filesystem::path& path, io::ReadMode mode);
   // Copies the vectors if `owner` is null, otherwise borrows them in place.
   static Parts Parse(std::span<const std::uint8_t> bytes,
                      std::shared_ptr<const void> owner);
@@ -149,4 +154,4 @@ class IvfIndex {
   data::VectorTable vectors_;
 };
 
-}  // namespace caracal::ivf
+}  // namespace caracal::index

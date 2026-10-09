@@ -15,10 +15,8 @@
 
 namespace caracal::snapshot {
 
-class SnapshotFactory;
-
 // The centroids in 8-bit quantized form, for homomorphic arithmetic. Built
-// once by the factory and shared by every snapshot.
+// once by the index handle and shared by every snapshot.
 struct QuantizedCentroids {
   std::size_t dims = 0;
   std::vector<std::uint32_t> values;  // row-major, real list ID order
@@ -39,7 +37,7 @@ struct EncryptedCentroidDistances {
   std::vector<std::uint32_t> server_shares;
 };
 
-// A per-query view of a shared IvfIndex in which the list (cluster) IDs are
+// A per-query view of a shared Index in which the list (cluster) IDs are
 // randomly permuted, following Panther's per-query cluster shuffle.
 //
 // Every list ID a Snapshot takes or returns is a *shuffled* ID in
@@ -48,18 +46,31 @@ struct EncryptedCentroidDistances {
 // real_list_id(), which is for server-side use and tests). Vector IDs are not
 // shuffled.
 //
-// Snapshots are made by SnapshotFactory::NewSnapshot(), each with a fresh
+// Snapshots are made by IndexHandle::NewSnapshot(), each with a fresh
 // uniformly random permutation. A snapshot shares ownership of the index, so
-// it stays usable even after its factory is gone. It is immutable, so it can
+// it stays usable even after its index handle is gone. It is immutable, so it can
 // be read from several threads; copying it copies only the permutation.
 class Snapshot {
  public:
+  // Normally made by IndexHandle::NewSnapshot(). `shuffled_to_real[s]` is the
+  // real list ID behind shuffled ID s. Throws std::invalid_argument if
+  // `index` or `quantized` is null, or `shuffled_to_real` is not a
+  // permutation of 0 .. index->num_lists()-1.
+  Snapshot(std::shared_ptr<const index::Index> index,
+           std::shared_ptr<const QuantizedCentroids> quantized,
+           std::vector<std::uint32_t> shuffled_to_real);
+
   [[nodiscard]] std::size_t num_lists() const noexcept {
     return shuffled_to_real_.size();
   }
   [[nodiscard]] std::size_t dims() const noexcept { return index_->dims(); }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
     return index_->num_vectors();
+  }
+
+  // True if the index's vectors are read in place from a memory-mapped file.
+  [[nodiscard]] bool vectors_mapped() const noexcept {
+    return index_->vectors().borrowed();
   }
 
   // The real list ID behind shuffled ID `shuffled_id`. Throws
@@ -74,7 +85,7 @@ class Snapshot {
   // payload and relabels it through the reverse mapping. Row s holds shuffled
   // ID s and its distance. Throws std::invalid_argument if
   // query.size() != dims().
-  [[nodiscard]] std::vector<ivf::CentroidDistance> centroid_distances(
+  [[nodiscard]] std::vector<index::CentroidDistance> centroid_distances(
       std::span<const std::float32_t> query) const;
 
   // Panther's step 2 under HE, server side. `enc_query[j]` encrypts the
@@ -123,7 +134,7 @@ class Snapshot {
   // Returns the `k` nearest vectors, nearest first. The result does not
   // depend on the permutation. Throws std::invalid_argument if
   // query.size() != dims(), k is 0, or nprobe is out of range.
-  [[nodiscard]] std::vector<ivf::Neighbor> search(
+  [[nodiscard]] std::vector<index::Neighbor> search(
       std::span<const std::float32_t> query, std::size_t nprobe,
       std::size_t k) const;
 
@@ -132,12 +143,7 @@ class Snapshot {
   [[nodiscard]] std::span<const std::float32_t> vector(data::VectorId id) const;
 
  private:
-  friend class SnapshotFactory;
-  Snapshot(std::shared_ptr<const ivf::IvfIndex> index,
-           std::shared_ptr<const QuantizedCentroids> quantized,
-           std::vector<std::uint32_t> shuffled_to_real);
-
-  std::shared_ptr<const ivf::IvfIndex> index_;
+  std::shared_ptr<const index::Index> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
   std::vector<std::uint32_t> shuffled_to_real_;  // [shuffled ID] -> real ID
   std::vector<std::uint32_t> real_to_shuffled_;  // [real ID] -> shuffled ID

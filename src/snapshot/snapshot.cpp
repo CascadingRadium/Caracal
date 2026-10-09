@@ -10,15 +10,25 @@
 
 namespace caracal::snapshot {
 
-Snapshot::Snapshot(std::shared_ptr<const ivf::IvfIndex> index,
+Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
                    std::shared_ptr<const QuantizedCentroids> quantized,
                    std::vector<std::uint32_t> shuffled_to_real)
     : index_(std::move(index)),
       quantized_(std::move(quantized)),
       shuffled_to_real_(std::move(shuffled_to_real)),
       real_to_shuffled_(shuffled_to_real_.size()) {
+  if (index_ == nullptr || quantized_ == nullptr ||
+      shuffled_to_real_.size() != index_->num_lists()) {
+    throw std::invalid_argument("Snapshot: bad index or permutation size");
+  }
+  std::vector<bool> seen(shuffled_to_real_.size(), false);
   for (std::size_t s = 0; s < shuffled_to_real_.size(); ++s) {
-    real_to_shuffled_[shuffled_to_real_[s]] = static_cast<std::uint32_t>(s);
+    const std::uint32_t real = shuffled_to_real_[s];
+    if (real >= seen.size() || seen[real]) {
+      throw std::invalid_argument("Snapshot: not a permutation");
+    }
+    seen[real] = true;
+    real_to_shuffled_[real] = static_cast<std::uint32_t>(s);
   }
 }
 
@@ -29,10 +39,10 @@ std::size_t Snapshot::shuffled_list_id(std::size_t real_id) const {
   return real_to_shuffled_[real_id];
 }
 
-std::vector<ivf::CentroidDistance> Snapshot::centroid_distances(
+std::vector<index::CentroidDistance> Snapshot::centroid_distances(
     std::span<const std::float32_t> query) const {
-  std::vector<ivf::CentroidDistance> rows(num_lists());
-  for (const ivf::CentroidDistance& cd : index_->centroid_distances(query)) {
+  std::vector<index::CentroidDistance> rows(num_lists());
+  for (const index::CentroidDistance& cd : index_->centroid_distances(query)) {
     const std::size_t s = real_to_shuffled_[cd.list_id];
     rows[s] = {s, cd.distance};
   }
@@ -125,7 +135,7 @@ std::vector<std::size_t> Snapshot::probe(std::span<const std::float32_t> query,
 
   // Distances indexed by shuffled ID; the ordering never sees a real ID.
   std::vector<std::float32_t> dist(m);
-  for (const ivf::CentroidDistance& cd : centroid_distances(query)) {
+  for (const index::CentroidDistance& cd : centroid_distances(query)) {
     dist[cd.list_id] = cd.distance;
   }
 
@@ -139,7 +149,7 @@ std::vector<std::size_t> Snapshot::probe(std::span<const std::float32_t> query,
   return order;
 }
 
-std::vector<ivf::Neighbor> Snapshot::search(
+std::vector<index::Neighbor> Snapshot::search(
     std::span<const std::float32_t> query, std::size_t nprobe,
     std::size_t k) const {
   if (k == 0) {

@@ -31,7 +31,7 @@ using namespace caracal::snapshot;
 using caracal::algo::KMeans;
 using caracal::data::VectorGenerator;
 using caracal::data::VectorTable;
-using caracal::ivf::IvfIndex;
+using caracal::index::Index;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -43,16 +43,16 @@ bool Throws(Fn&& fn) {
   return false;
 }
 
-IvfIndex MakeIndex() {
+Index MakeIndex() {
   VectorTable table(VectorGenerator(16, 2000));
   auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  return IvfIndex(std::move(clusters), std::move(table));
+  return Index(std::move(clusters), std::move(table));
 }
 
 // Every point of every list unpacks to its ID, quantized coordinates and
 // norm; the tail of shorter lists is padding.
 void TestPackUnpackRoundTrip() {
-  const IvfIndex index = MakeIndex();
+  const Index index = MakeIndex();
   const PirLayout layout = MakePirLayout(index);
   CHECK(layout.dims == 16);
   CHECK(layout.point_values() == 16 + 6);
@@ -101,7 +101,7 @@ void TestPackUnpackRoundTrip() {
 }
 
 void TestRejectsBadInput() {
-  const IvfIndex index = MakeIndex();
+  const Index index = MakeIndex();
   const PirLayout layout = MakePirLayout(index);
   const auto elements = PackLists(index, layout);
   const auto first = std::span(elements).first(layout.element_values());
@@ -118,7 +118,7 @@ void TestRejectsBadInput() {
   // 259 dims: 259 * 255^2 >= 2^24, so norms no longer fit in 3 bytes.
   VectorTable wide(VectorGenerator(259, 10));
   auto clusters = KMeans({.num_clusters = 2}).fit(wide);
-  const IvfIndex wide_index(std::move(clusters), std::move(wide));
+  const Index wide_index(std::move(clusters), std::move(wide));
   CHECK(
       Throws<std::invalid_argument>([&] { (void)MakePirLayout(wide_index); }));
 }

@@ -39,7 +39,7 @@ using caracal::data::VectorGenerator;
 using caracal::data::VectorId;
 using caracal::data::VectorTable;
 using caracal::io::WriteIO;
-using caracal::ivf::IvfIndex;
+using caracal::index::Index;
 using caracal::pir::Answer;
 using caracal::pir::kPirPlainBits;
 using caracal::pir::PirClient;
@@ -70,10 +70,10 @@ std::filesystem::path TempDir() {
 
 // Builds a 2,000 x 16 index, writes it to disk, and returns the in-memory
 // copy for comparison.
-IvfIndex WriteIndex(const std::filesystem::path& path) {
+Index WriteIndex(const std::filesystem::path& path) {
   VectorTable table(VectorGenerator(16, 2000));
   auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  IvfIndex index(std::move(clusters), std::move(table));
+  Index index(std::move(clusters), std::move(table));
   WriteIO::Write(path, index.serialize());
   return index;
 }
@@ -91,7 +91,7 @@ void TestOpenMapsVectors() {
 
 void TestSearchReturnsIdsMatchingTheIndex() {
   const auto path = TempDir() / "service_search.bin";
-  const IvfIndex reference = WriteIndex(path);
+  const Index reference = WriteIndex(path);
   const QueryService service = QueryService::Open(path, {.nprobe = 4});
 
   const VectorTable queries(VectorGenerator(16, 10, 5));
@@ -107,7 +107,7 @@ void TestSearchReturnsIdsMatchingTheIndex() {
 
 void TestGetVectorsReturnsRowsInOrder() {
   const auto path = TempDir() / "service_vectors.bin";
-  const IvfIndex reference = WriteIndex(path);
+  const Index reference = WriteIndex(path);
   const QueryService service = QueryService::Open(path);
 
   const std::vector<VectorId> ids = {1999, 0, 7, 7};
@@ -146,7 +146,7 @@ void TestNprobeClampedToListCount() {
 // label.
 void TestSelectSingleSharesTheShuffledList() {
   const auto path = TempDir() / "service_pir.bin";
-  const IvfIndex reference = WriteIndex(path);
+  const Index reference = WriteIndex(path);
   const QueryService service =
       QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 9});
 

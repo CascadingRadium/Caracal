@@ -38,8 +38,8 @@ using caracal::data::VectorId;
 using caracal::data::VectorTable;
 using caracal::io::ReadIO;
 using caracal::io::WriteIO;
-using caracal::ivf::IvfIndex;
-using caracal::ivf::Neighbor;
+using caracal::index::Index;
+using caracal::index::Neighbor;
 using Bytes = std::vector<std::uint8_t>;
 
 template <typename ExceptionT, typename Fn>
@@ -79,7 +79,7 @@ std::vector<Cluster> SmallClusters() {
   return clusters;
 }
 
-IvfIndex SmallIndex() { return IvfIndex(SmallClusters(), SmallTable()); }
+Index SmallIndex() { return Index(SmallClusters(), SmallTable()); }
 
 // 4-byte word `word` of a serialized index, as uint32 or float32.
 std::uint32_t U32At(const Bytes& bytes, std::size_t word) {
@@ -129,7 +129,7 @@ bool SameResults(const std::vector<Neighbor>& a,
 // ---------------------------------------------------------------- index API
 
 void TestShapeAndLists() {
-  const IvfIndex index = SmallIndex();
+  const Index index = SmallIndex();
   CHECK(index.num_lists() == 3);
   CHECK(index.dims() == 2);
   CHECK(index.num_vectors() == 5);
@@ -142,7 +142,7 @@ void TestShapeAndLists() {
 }
 
 void TestProbeOrder() {
-  const IvfIndex index = SmallIndex();
+  const Index index = SmallIndex();
   const std::vector<std::float32_t> query = {9.0F32, 0.0F32};
   const auto lists = index.probe(query, 3);
   CHECK(lists.size() == 3);
@@ -157,7 +157,7 @@ void TestProbeOrder() {
 }
 
 void TestCentroidDistances() {
-  const IvfIndex index = SmallIndex();
+  const Index index = SmallIndex();
   const std::vector<std::float32_t> query = {9.0F32, 0.0F32};
   const auto dists = index.centroid_distances(query);
   CHECK(dists.size() == 3);
@@ -170,7 +170,7 @@ void TestCentroidDistances() {
 }
 
 void TestSearchScansOnlyProbedLists() {
-  const IvfIndex index = SmallIndex();
+  const Index index = SmallIndex();
   const std::vector<std::float32_t> query = {1.0F32, 9.0F32};
 
   // nprobe = 1 scans only list 2 (centroid (0, 10)).
@@ -193,35 +193,35 @@ void TestSearchScansOnlyProbedLists() {
 
 void TestRejectsBadClusters() {
   CHECK(Throws<std::invalid_argument>(
-      [] { IvfIndex(std::vector<Cluster>{}, SmallTable()); }));
+      [] { Index(std::vector<Cluster>{}, SmallTable()); }));
 
   // Centroid dimension differs from the vectors'.
   CHECK(Throws<std::invalid_argument>([] {
     std::vector<Cluster> clusters;
     clusters.emplace_back(std::vector<std::float32_t>{0.0F32},
                           std::vector<VectorId>{0, 1, 2, 3, 4});
-    IvfIndex index(std::move(clusters), SmallTable());
+    Index index(std::move(clusters), SmallTable());
   }));
 
   // An ID in two lists.
   CHECK(Throws<std::invalid_argument>([] {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {2, 0});
-    IvfIndex index(std::move(clusters), SmallTable());
+    Index index(std::move(clusters), SmallTable());
   }));
 
   // A vector in no list.
   CHECK(Throws<std::invalid_argument>([] {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {});
-    IvfIndex index(std::move(clusters), SmallTable());
+    Index index(std::move(clusters), SmallTable());
   }));
 
   // An ID past the last row.
   CHECK(Throws<std::invalid_argument>([] {
     auto clusters = SmallClusters();
     clusters[1] = Cluster({10.0F32, 0.0F32}, {2, 5});
-    IvfIndex index(std::move(clusters), SmallTable());
+    Index index(std::move(clusters), SmallTable());
   }));
 }
 
@@ -229,7 +229,7 @@ void TestRejectsBadClusters() {
 void TestFullProbeMatchesBruteForce() {
   VectorTable table(VectorGenerator(16, 2000));
   auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  const IvfIndex index(std::move(clusters), std::move(table));
+  const Index index(std::move(clusters), std::move(table));
   CHECK(index.num_vectors() == 2000);
 
   const VectorTable queries(VectorGenerator(16, 25, 99));
@@ -273,9 +273,9 @@ void TestSerializedLayoutIsExact() {
 }
 
 void TestRoundTrip() {
-  const IvfIndex original = SmallIndex();
+  const Index original = SmallIndex();
   const Bytes bytes = original.serialize();
-  const IvfIndex loaded(bytes);
+  const Index loaded(bytes);
 
   CHECK(loaded.num_lists() == original.num_lists());
   CHECK(loaded.num_vectors() == original.num_vectors());
@@ -292,45 +292,33 @@ void TestRoundTrip() {
   CHECK(loaded.serialize() == bytes);
 }
 
-// FromMapped copies the metadata but reads the vectors in place.
-void TestFromMappedBorrowsVectors() {
-  auto image = std::make_shared<const Bytes>(SmallIndex().serialize());
-  const std::uint8_t* begin = image->data();
-  const std::uint8_t* end = begin + image->size();
+// The path constructor opens the file itself and reads the vectors in place,
+// in both read modes.
+void TestPathConstructorBorrowsVectors() {
+  const Index original = SmallIndex();
+  const auto path = TempDir() / "ivf_small.bin";
+  WriteIO::Write(path, original.serialize());
 
-  const IvfIndex index = IvfIndex::FromMapped(*image, image);
-  CHECK(index.vectors().borrowed());
-  for (std::size_t i = 0; i < index.num_vectors(); ++i) {
-    const auto* row =
-        reinterpret_cast<const std::uint8_t*>(index.vectors().row(i).data());
-    CHECK(row >= begin && row < end);  // points into the image
-  }
-  // The vectors block is the image's last N*D floats: row 0 starts there.
-  CHECK(reinterpret_cast<const std::uint8_t*>(index.vectors().row(0).data()) ==
-        end - 5 * 2 * 4);
-  // Metadata is a copy, not a view.
-  const auto* centroid =
-      reinterpret_cast<const std::uint8_t*>(index.centroid(0).data());
-  CHECK(centroid < begin || centroid >= end);
-
-  // Same answers as the fully copied index, and the index keeps the image
-  // alive after the caller drops it.
-  const IvfIndex copied(*image);
   const std::vector<std::float32_t> query = {1.0F32, 9.0F32};
-  image.reset();
-  CHECK(SameResults(index.search(query, 3, 5), copied.search(query, 3, 5)));
-  CHECK(index.serialize() == copied.serialize());
+  for (const auto mode : {caracal::io::ReadMode::kMap,
+                          caracal::io::ReadMode::kCopy}) {
+    const Index index(path, mode);
+    CHECK(index.vectors().borrowed());
+    CHECK(SameResults(index.search(query, 3, 5), original.search(query, 3, 5)));
+    CHECK(index.serialize() == original.serialize());
+  }
 
-  CHECK(Throws<std::invalid_argument>([&] {
-    const Bytes bytes = copied.serialize();
-    (void)IvfIndex::FromMapped(bytes, nullptr);
-  }));
+  CHECK(Throws<std::runtime_error>(
+      [&] { Index index(TempDir() / "ivf_missing.bin"); }));
+  const auto bad = TempDir() / "ivf_bad.bin";
+  WriteIO::Write(bad, Bytes{1, 2, 3});
+  CHECK(Throws<std::invalid_argument>([&] { Index index(bad); }));
 }
 
 void TestRejectsMalformedBytes() {
   const Bytes good = SmallIndex().serialize();
   const auto rejects = [](Bytes bytes) {
-    return Throws<std::invalid_argument>([&] { IvfIndex index(bytes); });
+    return Throws<std::invalid_argument>([&] { Index index(bytes); });
   };
 
   CHECK(rejects(Bytes{}));
@@ -374,7 +362,7 @@ void TestHundredThousandVectorPipeline() {
   VectorTable table(VectorGenerator(128, 100'000));
   auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
-  const IvfIndex index(std::move(clusters), std::move(table));
+  const Index index(std::move(clusters), std::move(table));
   CHECK(index.num_lists() == 316);
   CHECK(index.num_vectors() == 100'000);
 
@@ -415,7 +403,7 @@ void TestHundredThousandVectorPipeline() {
   auto t3 = Clock::now();
   CHECK(read_back == bytes);
 
-  const IvfIndex loaded(read_back);
+  const Index loaded(read_back);
   auto t4 = Clock::now();
   std::printf(
       "file %.1f MB | serialize %.3f s, write %.3f s, read %.3f s, "
@@ -441,7 +429,7 @@ int main() {
   TestFullProbeMatchesBruteForce();
   TestSerializedLayoutIsExact();
   TestRoundTrip();
-  TestFromMappedBorrowsVectors();
+  TestPathConstructorBorrowsVectors();
   TestRejectsMalformedBytes();
   TestHundredThousandVectorPipeline();
   std::puts("ivf_index_test: all checks passed");

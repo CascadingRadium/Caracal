@@ -12,7 +12,7 @@ cc_library(
         "//src/pir:seal_pir",
         "//src/snapshot",
         "//src/snapshot:pir_layout",
-        "//src/snapshot:snapshot_factory",
+        "//src/snapshot:index_handle",
         "//src/utils:he_server",
         "@seal//:seal",
     ],

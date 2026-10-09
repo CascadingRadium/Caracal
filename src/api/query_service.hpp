@@ -11,9 +11,9 @@
 #include "seal/seal.h"
 #include "src/data/cluster.hpp"
 #include "src/pir/seal_pir.hpp"
+#include "src/snapshot/index_handle.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
-#include "src/snapshot/snapshot_factory.hpp"
 #include "src/utils/he_server.hpp"
 
 namespace caracal::api {
@@ -29,7 +29,7 @@ struct QueryServiceOptions {
 
 // The query layer over a serialized IVF index on disk.
 //
-// The service owns a SnapshotFactory, which owns the index; it never touches
+// The service owns an IndexHandle, which owns the index; it never touches
 // the index directly. Every request runs against its own Snapshot, so every
 // query sees a fresh random permutation of the cluster IDs (Panther's
 // per-query shuffle).
@@ -42,7 +42,7 @@ struct QueryServiceOptions {
 // safe to call from several threads at once. Move-only.
 class QueryService {
  public:
-  // Maps and loads the index file written by IvfIndex::serialize(). Throws
+  // Maps and loads the index file written by Index::serialize(). Throws
   // std::runtime_error if the file cannot be mapped, std::invalid_argument if
   // it is not a valid index or options.nprobe is 0.
   [[nodiscard]] static QueryService Open(const std::filesystem::path& path,
@@ -72,7 +72,7 @@ class QueryService {
   // so a shuffled label means the same list throughout; the next query gets
   // a new one.
   [[nodiscard]] snapshot::Snapshot NewSnapshot() const {
-    return factory_.NewSnapshot();
+    return handle_.NewSnapshot();
   }
 
   // Private step 1 (Panther step 2), server side: computes the encrypted
@@ -89,10 +89,10 @@ class QueryService {
   // from pir_params() and reads the shares with pir_layout(). Throw
   // std::invalid_argument if the index does not fit the PIR layout.
   [[nodiscard]] snapshot::PirLayout pir_layout() const {
-    return factory_.pir_layout();
+    return handle_.pir_layout();
   }
   [[nodiscard]] pir::PirParams pir_params() const {
-    return factory_.pir_params();
+    return handle_.pir_params();
   }
 
   // Private step 3 (Panther step 5, one list at a time), server side. The
@@ -110,24 +110,34 @@ class QueryService {
       const pir::PirServer& pir, const snapshot::Snapshot& snapshot,
       const pir::EncodedSelector& selector) const;
 
-  [[nodiscard]] std::size_t dims() const noexcept { return factory_.dims(); }
+  [[nodiscard]] std::size_t dims() const noexcept { return shape_.dims; }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
-    return factory_.num_vectors();
+    return shape_.num_vectors;
   }
   [[nodiscard]] std::size_t num_lists() const noexcept {
-    return factory_.num_lists();
+    return shape_.num_lists;
   }
   [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
 
   // True if the vectors are served from the memory-mapped file.
   [[nodiscard]] bool vectors_mapped() const noexcept {
-    return factory_.vectors_mapped();
+    return shape_.vectors_mapped;
   }
 
  private:
-  QueryService(snapshot::SnapshotFactory factory, std::size_t nprobe);
+  QueryService(snapshot::IndexHandle handle, std::size_t nprobe);
 
-  snapshot::SnapshotFactory factory_;
+  snapshot::IndexHandle handle_;
+  // The index's shape, read once from a snapshot at construction.
+  struct Shape {
+    std::size_t dims;
+    std::size_t num_vectors;
+    std::size_t num_lists;
+    bool vectors_mapped;
+  };
+  static Shape ShapeOf(const snapshot::IndexHandle& handle);
+
+  Shape shape_;
   std::size_t nprobe_;
 };
 

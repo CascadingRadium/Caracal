@@ -16,7 +16,7 @@
 #include "src/data/vector_table.hpp"
 #include "src/io/write_io.hpp"
 #include "src/ivf/ivf_index.hpp"
-#include "src/snapshot/snapshot_factory.hpp"
+#include "src/snapshot/index_handle.hpp"
 #include "src/utils/he_client.hpp"
 #include "src/utils/he_server.hpp"
 #include "src/utils/quantize.hpp"
@@ -34,7 +34,7 @@ namespace {
 
 using namespace caracal;
 using snapshot::Snapshot;
-using snapshot::SnapshotFactory;
+using snapshot::IndexHandle;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -47,10 +47,22 @@ bool Throws(Fn&& fn) {
 }
 
 // 2,000 x 16 random vectors in 20 lists.
-ivf::IvfIndex BuildIndex() {
+index::Index BuildIndex() {
   data::VectorTable table(data::VectorGenerator(16, 2000));
   auto clusters = algo::KMeans({.num_clusters = 20}).fit(table);
-  return ivf::IvfIndex(std::move(clusters), std::move(table));
+  return index::Index(std::move(clusters), std::move(table));
+}
+
+// A handle over BuildIndex(), written to a fresh file (a live mapping must
+// never see its file rewritten).
+IndexHandle MakeHandle(snapshot::IndexHandleOptions options = {}) {
+  static int next = 0;
+  const char* dir = std::getenv("TEST_TMPDIR");
+  const auto path = (dir != nullptr ? std::filesystem::path(dir)
+                                    : std::filesystem::temp_directory_path()) /
+                    ("handle_" + std::to_string(next++) + ".bin");
+  io::WriteIO::Write(path, BuildIndex().serialize());
+  return IndexHandle(path, options);
 }
 
 std::vector<std::size_t> Permutation(const Snapshot& s) {
@@ -61,17 +73,17 @@ std::vector<std::size_t> Permutation(const Snapshot& s) {
   return perm;
 }
 
-bool SameNeighbors(const std::vector<ivf::Neighbor>& a,
-                   const std::vector<ivf::Neighbor>& b) {
+bool SameNeighbors(const std::vector<index::Neighbor>& a,
+                   const std::vector<index::Neighbor>& b) {
   return std::ranges::equal(a, b, [](const auto& x, const auto& y) {
     return x.id == y.id && x.distance == y.distance;
   });
 }
 
 void TestPermutationIsABijection() {
-  const SnapshotFactory factory(BuildIndex());
+  const IndexHandle handle = MakeHandle();
   for (int trial = 0; trial < 50; ++trial) {
-    auto perm = Permutation(factory.NewSnapshot());
+    auto perm = Permutation(handle.NewSnapshot());
     std::ranges::sort(perm);
     for (std::size_t i = 0; i < perm.size(); ++i) {
       CHECK(perm[i] == i);
@@ -80,9 +92,9 @@ void TestPermutationIsABijection() {
 }
 
 void TestShuffledIdsTranslateToRealLists() {
-  const ivf::IvfIndex reference = BuildIndex();
-  const SnapshotFactory factory(BuildIndex());  // same seed, same index
-  const Snapshot snap = factory.NewSnapshot();
+  const index::Index reference = BuildIndex();
+  const IndexHandle handle = MakeHandle();  // same seed, same index
+  const Snapshot snap = handle.NewSnapshot();
   for (std::size_t s = 0; s < snap.num_lists(); ++s) {
     const std::size_t real = snap.real_list_id(s);
     CHECK(std::ranges::equal(snap.centroid(s), reference.centroid(real)));
@@ -93,11 +105,11 @@ void TestShuffledIdsTranslateToRealLists() {
 }
 
 void TestProbeReturnsShuffledIdsOfNearestLists() {
-  const ivf::IvfIndex reference = BuildIndex();
-  const SnapshotFactory factory(BuildIndex());
+  const index::Index reference = BuildIndex();
+  const IndexHandle handle = MakeHandle();
   const data::VectorTable queries(data::VectorGenerator(16, 10, 5));
   for (std::size_t q = 0; q < queries.size(); ++q) {
-    const Snapshot snap = factory.NewSnapshot();
+    const Snapshot snap = handle.NewSnapshot();
     const auto shuffled = snap.probe(queries.row(q), 5);
     const auto real = reference.probe(queries.row(q), 5);
     CHECK(shuffled.size() == 5);
@@ -108,33 +120,33 @@ void TestProbeReturnsShuffledIdsOfNearestLists() {
 }
 
 void TestSearchMatchesIndexWhateverTheShuffle() {
-  const ivf::IvfIndex reference = BuildIndex();
-  const SnapshotFactory factory(BuildIndex());
+  const index::Index reference = BuildIndex();
+  const IndexHandle handle = MakeHandle();
   const data::VectorTable queries(data::VectorGenerator(16, 20, 9));
   for (const std::size_t nprobe : {1UL, 4UL, 20UL}) {
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto expected = reference.search(queries.row(q), nprobe, 10);
       // Two snapshots, two permutations, the same answer.
       CHECK(SameNeighbors(
-          factory.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
+          handle.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
       CHECK(SameNeighbors(
-          factory.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
+          handle.NewSnapshot().search(queries.row(q), nprobe, 10), expected));
     }
   }
 }
 
 void TestEachSnapshotGetsItsOwnPermutation() {
-  const SnapshotFactory factory(BuildIndex());
-  const auto a = Permutation(factory.NewSnapshot());
-  const auto b = Permutation(factory.NewSnapshot());
+  const IndexHandle handle = MakeHandle();
+  const auto a = Permutation(handle.NewSnapshot());
+  const auto b = Permutation(handle.NewSnapshot());
   // 20! permutations: two random ones coincide with probability ~4e-19.
   CHECK(a != b);
 }
 
 void TestSeededFactoriesAreReproducible() {
-  const SnapshotFactory f1(BuildIndex(), {.seed = 7});
-  const SnapshotFactory f2(BuildIndex(), {.seed = 7});
-  const SnapshotFactory f3(BuildIndex(), {.seed = 8});
+  const IndexHandle f1 = MakeHandle({.seed = 7});
+  const IndexHandle f2 = MakeHandle({.seed = 7});
+  const IndexHandle f3 = MakeHandle({.seed = 8});
   for (int i = 0; i < 5; ++i) {
     const auto p1 = Permutation(f1.NewSnapshot());
     CHECK(p1 == Permutation(f2.NewSnapshot()));
@@ -144,11 +156,11 @@ void TestSeededFactoriesAreReproducible() {
 
 // Each real list should land in each shuffled slot about equally often.
 void TestPermutationsLookUniform() {
-  const SnapshotFactory factory(BuildIndex(), {.seed = 123});
+  const IndexHandle handle = MakeHandle({.seed = 123});
   constexpr int kTrials = 20'000;
   std::vector<int> slot0(20, 0);
   for (int t = 0; t < kTrials; ++t) {
-    ++slot0[factory.NewSnapshot().real_list_id(0)];
+    ++slot0[handle.NewSnapshot().real_list_id(0)];
   }
   // Expected 1,000 each; the bound is about 6 standard deviations.
   for (const int count : slot0) {
@@ -156,11 +168,11 @@ void TestPermutationsLookUniform() {
   }
 }
 
-void TestSnapshotOutlivesFactory() {
+void TestSnapshotOutlivesHandle() {
   std::optional<Snapshot> snap;
   {
-    const SnapshotFactory factory(BuildIndex());
-    snap.emplace(factory.NewSnapshot());
+    const IndexHandle handle = MakeHandle();
+    snap.emplace(handle.NewSnapshot());
   }
   const std::vector<std::float32_t> query(16, 0.5F32);
   CHECK(snap->search(query, 3, 5).size() == 5);
@@ -172,20 +184,21 @@ void TestOpenFromFileMapsVectors() {
   const auto path = (dir != nullptr ? std::filesystem::path(dir)
                                     : std::filesystem::temp_directory_path()) /
                     "snapshot.bin";
-  const ivf::IvfIndex reference = BuildIndex();
+  const index::Index reference = BuildIndex();
   io::WriteIO::Write(path, reference.serialize());
 
-  const SnapshotFactory factory = SnapshotFactory::Open(path);
-  CHECK(factory.vectors_mapped());
-  CHECK(factory.num_lists() == 20);
+  const IndexHandle handle(path);
+  const Snapshot shape = handle.NewSnapshot();
+  CHECK(shape.vectors_mapped());
+  CHECK(shape.num_lists() == 20);
   const std::vector<std::float32_t> query(16, 0.25F32);
-  CHECK(SameNeighbors(factory.NewSnapshot().search(query, 4, 10),
+  CHECK(SameNeighbors(handle.NewSnapshot().search(query, 4, 10),
                       reference.search(query, 4, 10)));
 }
 
 void TestReverseMappingInvertsShuffle() {
-  const SnapshotFactory factory(BuildIndex());
-  const Snapshot snap = factory.NewSnapshot();
+  const IndexHandle handle = MakeHandle();
+  const Snapshot snap = handle.NewSnapshot();
   for (std::size_t s = 0; s < snap.num_lists(); ++s) {
     CHECK(snap.shuffled_list_id(snap.real_list_id(s)) == s);
     CHECK(snap.real_list_id(snap.shuffled_list_id(s)) == s);
@@ -196,9 +209,9 @@ void TestReverseMappingInvertsShuffle() {
 // Plaintext step 2: the index's (real ID, dist) payload relabeled through the
 // reverse map, rows in shuffled-ID order.
 void TestPlaintextCentroidDistancesAreRelabeled() {
-  const ivf::IvfIndex reference = BuildIndex();
-  const SnapshotFactory factory(BuildIndex());
-  const Snapshot snap = factory.NewSnapshot();
+  const index::Index reference = BuildIndex();
+  const IndexHandle handle = MakeHandle();
+  const Snapshot snap = handle.NewSnapshot();
   const std::vector<std::float32_t> query(16, 0.4F32);
 
   const auto real = reference.centroid_distances(query);
@@ -213,8 +226,8 @@ void TestPlaintextCentroidDistancesAreRelabeled() {
 // Step 2 under HE: shares from the client (decrypt) and the server
 // (server_shares) reconstruct each row's quantized squared distance, +-2.
 void TestEncryptedCentroidDistancesReconstruct() {
-  const SnapshotFactory factory(BuildIndex());
-  const ivf::IvfIndex reference = BuildIndex();
+  const IndexHandle handle = MakeHandle();
+  const index::Index reference = BuildIndex();
   utils::HeClient client;
   const utils::HeServer server({}, client.public_key_bytes());
   const std::uint64_t t = client.plain_modulus();
@@ -227,7 +240,7 @@ void TestEncryptedCentroidDistancesReconstruct() {
       enc_query.push_back(client.Encrypt(std::vector<std::uint64_t>{v}));
     }
 
-    const Snapshot snap = factory.NewSnapshot();
+    const Snapshot snap = handle.NewSnapshot();
     auto result = snap.encrypted_centroid_distances(server, enc_query);
     CHECK(result.for_client.size() == 1);
     CHECK(result.labels.size() == 20 && result.server_shares.size() == 20);
@@ -252,7 +265,7 @@ void TestEncryptedCentroidDistancesReconstruct() {
     }
   }
 
-  const Snapshot snap = factory.NewSnapshot();
+  const Snapshot snap = handle.NewSnapshot();
   CHECK(Throws<std::invalid_argument>([&] {
     (void)snap.encrypted_centroid_distances(server,
                                             std::vector<seal::Ciphertext>(3));
@@ -260,16 +273,16 @@ void TestEncryptedCentroidDistancesReconstruct() {
 }
 
 void TestConcurrentSnapshots() {
-  const SnapshotFactory factory(BuildIndex());
+  const IndexHandle handle = MakeHandle();
   const std::vector<std::float32_t> query(16, 0.5F32);
-  const auto expected = factory.NewSnapshot().search(query, 4, 10);
+  const auto expected = handle.NewSnapshot().search(query, 4, 10);
   std::vector<std::thread> threads;
   std::vector<bool> ok(8, false);
   for (std::size_t t = 0; t < 8; ++t) {
     threads.emplace_back([&, t] {
       bool all = true;
       for (int i = 0; i < 50; ++i) {
-        all = all && SameNeighbors(factory.NewSnapshot().search(query, 4, 10),
+        all = all && SameNeighbors(handle.NewSnapshot().search(query, 4, 10),
                                    expected);
       }
       ok[t] = all;
@@ -291,7 +304,7 @@ int main() {
   TestEachSnapshotGetsItsOwnPermutation();
   TestSeededFactoriesAreReproducible();
   TestPermutationsLookUniform();
-  TestSnapshotOutlivesFactory();
+  TestSnapshotOutlivesHandle();
   TestOpenFromFileMapsVectors();
   TestReverseMappingInvertsShuffle();
   TestPlaintextCentroidDistancesAreRelabeled();

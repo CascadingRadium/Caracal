@@ -200,7 +200,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   }
   const rpc::CentroidShareTable& c = *outcome.client_half;
   const rpc::PendingQuery& s = *outcome.server_half;
-  const ivf::IvfIndex index(io::ReadIO(path).bytes());
+  const index::Index index(io::ReadIO(path).bytes());
   const data::VectorTable queries(
       data::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026));
   const auto q8 = utils::Quantize8(queries.row(0));

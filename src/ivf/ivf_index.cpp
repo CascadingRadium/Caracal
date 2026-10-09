@@ -11,7 +11,7 @@
 
 #include "src/data/distance.hpp"
 
-namespace caracal::ivf {
+namespace caracal::index {
 
 using data::Cluster;
 using data::VectorId;
@@ -22,7 +22,7 @@ namespace {
 // The on-disk format is little-endian IEEE-754; these hold on every platform
 // Caracal targets, and memcpy-ing native values is then exactly the format.
 static_assert(std::endian::native == std::endian::little,
-              "IvfIndex serialization assumes a little-endian host");
+              "Index serialization assumes a little-endian host");
 static_assert(sizeof(std::float32_t) == 4);
 static_assert(sizeof(VectorId) == 4);
 
@@ -31,14 +31,14 @@ using U32 = std::uint32_t;
 // a * b, throwing std::invalid_argument on size_t overflow.
 std::size_t CheckedMul(std::size_t a, std::size_t b) {
   if (a != 0 && b > std::numeric_limits<std::size_t>::max() / a) {
-    throw std::invalid_argument("IvfIndex: serialized sizes overflow");
+    throw std::invalid_argument("Index: serialized sizes overflow");
   }
   return a * b;
 }
 
 std::size_t CheckedAdd(std::size_t a, std::size_t b) {
   if (b > std::numeric_limits<std::size_t>::max() - a) {
-    throw std::invalid_argument("IvfIndex: serialized sizes overflow");
+    throw std::invalid_argument("Index: serialized sizes overflow");
   }
   return a + b;
 }
@@ -102,7 +102,7 @@ class ByteReader {
  private:
   void GetRaw(void* dst, std::size_t n) {
     if (bytes_.size() - pos_ < n) {
-      throw std::invalid_argument("IvfIndex: serialized bytes are truncated");
+      throw std::invalid_argument("Index: serialized bytes are truncated");
     }
     std::memcpy(dst, bytes_.data() + pos_, n);
     pos_ += n;
@@ -114,10 +114,10 @@ class ByteReader {
 
 }  // namespace
 
-IvfIndex::IvfIndex(std::vector<Cluster> clusters, VectorTable&& vectors)
+Index::Index(std::vector<Cluster> clusters, VectorTable&& vectors)
     : clusters_(std::move(clusters)), vectors_(std::move(vectors)) {
   if (clusters_.empty()) {
-    throw std::invalid_argument("IvfIndex: needs at least one cluster");
+    throw std::invalid_argument("Index: needs at least one cluster");
   }
   const std::size_t n = vectors_.size();
   std::vector<bool> seen(n);
@@ -125,53 +125,54 @@ IvfIndex::IvfIndex(std::vector<Cluster> clusters, VectorTable&& vectors)
   for (const Cluster& cluster : clusters_) {
     if (cluster.dims() != vectors_.dims()) {
       throw std::invalid_argument(
-          "IvfIndex: centroid dimension differs from the vectors'");
+          "Index: centroid dimension differs from the vectors'");
     }
     for (const VectorId id : cluster.members()) {
       if (id >= n) {
-        throw std::invalid_argument("IvfIndex: listed ID is not a vector row");
+        throw std::invalid_argument("Index: listed ID is not a vector row");
       }
       if (seen[id]) {
-        throw std::invalid_argument(
-            "IvfIndex: vector ID in more than one list");
+        throw std::invalid_argument("Index: vector ID in more than one list");
       }
       seen[id] = true;
       ++listed;
     }
   }
   if (listed != n) {
-    throw std::invalid_argument("IvfIndex: lists must cover every vector");
+    throw std::invalid_argument("Index: lists must cover every vector");
   }
 }
 
-IvfIndex::IvfIndex(std::span<const std::uint8_t> bytes)
-    : IvfIndex(Parse(bytes, nullptr)) {}
+Index::Index(std::span<const std::uint8_t> bytes)
+    : Index(Parse(bytes, nullptr)) {}
 
-IvfIndex IvfIndex::FromMapped(std::span<const std::uint8_t> bytes,
-                              std::shared_ptr<const void> owner) {
-  if (owner == nullptr) {
-    throw std::invalid_argument("IvfIndex::FromMapped: owner must not be null");
-  }
-  return IvfIndex(Parse(bytes, std::move(owner)));
+Index::Index(const std::filesystem::path& path, io::ReadMode mode)
+    : Index(Load(path, mode)) {}
+
+Index::Parts Index::Load(const std::filesystem::path& path, io::ReadMode mode) {
+  auto file = std::make_shared<const io::ReadIO>(path, mode);
+  const auto bytes = file->bytes();
+  // The vectors table keeps `file` alive.
+  return Parse(bytes, std::move(file));
 }
 
-IvfIndex::IvfIndex(Parts&& parts)
-    : IvfIndex(std::move(parts.clusters), std::move(parts.vectors)) {}
+Index::Index(Parts&& parts)
+    : Index(std::move(parts.clusters), std::move(parts.vectors)) {}
 
-IvfIndex::Parts IvfIndex::Parse(std::span<const std::uint8_t> bytes,
-                                std::shared_ptr<const void> owner) {
+Index::Parts Index::Parse(std::span<const std::uint8_t> bytes,
+                          std::shared_ptr<const void> owner) {
   ByteReader reader(bytes);
   const std::size_t nc = reader.Get<U32>();
   const std::size_t n = reader.Get<U32>();
   const std::size_t d = reader.Get<U32>();
   if (nc == 0 || n == 0 || d == 0) {
-    throw std::invalid_argument("IvfIndex: NC, N and D must all be > 0");
+    throw std::invalid_argument("Index: NC, N and D must all be > 0");
   }
   // An exact size match before any allocation also bounds memory use by the
   // input size.
   if (bytes.size() != SerializedSize(nc, n, d)) {
     throw std::invalid_argument(
-        "IvfIndex: byte length does not match the NC, N, D header");
+        "Index: byte length does not match the NC, N, D header");
   }
 
   std::vector<std::float32_t> centroids(nc * d);
@@ -184,7 +185,7 @@ IvfIndex::Parts IvfIndex::Parse(std::span<const std::uint8_t> bytes,
     total += size;  // nc * 2^32 fits in size_t because nc < 2^32
   }
   if (total != n) {
-    throw std::invalid_argument("IvfIndex: list sizes do not sum to N");
+    throw std::invalid_argument("Index: list sizes do not sum to N");
   }
 
   std::vector<VectorId> ids(n);
@@ -205,7 +206,7 @@ IvfIndex::Parts IvfIndex::Parse(std::span<const std::uint8_t> bytes,
     if (reinterpret_cast<std::uintptr_t>(start) % alignof(std::float32_t) !=
         0) {
       throw std::invalid_argument(
-          "IvfIndex: vectors block is not 4-byte aligned in memory");
+          "Index: vectors block is not 4-byte aligned in memory");
     }
     // These bytes are binary32 values written by serialize(); read in place.
     const auto* floats = reinterpret_cast<const std::float32_t*>(start);
@@ -227,13 +228,13 @@ IvfIndex::Parts IvfIndex::Parse(std::span<const std::uint8_t> bytes,
   return Parts{std::move(clusters), std::move(vectors)};
 }
 
-std::vector<std::uint8_t> IvfIndex::serialize() const {
+std::vector<std::uint8_t> Index::serialize() const {
   const std::size_t nc = num_lists();
   const std::size_t n = num_vectors();
   const std::size_t d = dims();
   constexpr std::size_t kMax = std::numeric_limits<U32>::max();
   if (nc > kMax || n > kMax || d > kMax) {
-    throw std::length_error("IvfIndex::serialize: NC, N or D exceeds uint32");
+    throw std::length_error("Index::serialize: NC, N or D exceeds uint32");
   }
 
   ByteWriter writer(SerializedSize(nc, n, d));
@@ -255,30 +256,30 @@ std::vector<std::uint8_t> IvfIndex::serialize() const {
   return std::move(writer).Take();
 }
 
-const Cluster& IvfIndex::at(std::size_t list_id) const {
+const Cluster& Index::at(std::size_t list_id) const {
   if (list_id >= clusters_.size()) {
-    throw std::out_of_range("IvfIndex: list ID out of range");
+    throw std::out_of_range("Index: list ID out of range");
   }
   return clusters_[list_id];
 }
 
-std::span<const std::float32_t> IvfIndex::centroid(std::size_t list_id) const {
+std::span<const std::float32_t> Index::centroid(std::size_t list_id) const {
   return at(list_id).centroid();
 }
 
-std::span<const VectorId> IvfIndex::list(std::size_t list_id) const {
+std::span<const VectorId> Index::list(std::size_t list_id) const {
   return at(list_id).members();
 }
 
-std::size_t IvfIndex::list_size(std::size_t list_id) const {
+std::size_t Index::list_size(std::size_t list_id) const {
   return at(list_id).size();
 }
 
-std::vector<CentroidDistance> IvfIndex::centroid_distances(
+std::vector<CentroidDistance> Index::centroid_distances(
     std::span<const std::float32_t> query) const {
   if (query.size() != dims()) {
     throw std::invalid_argument(
-        "IvfIndex::centroid_distances: query size must equal dims");
+        "Index::centroid_distances: query size must equal dims");
   }
   std::vector<CentroidDistance> out(clusters_.size());
   for (std::size_t j = 0; j < clusters_.size(); ++j) {
@@ -287,13 +288,13 @@ std::vector<CentroidDistance> IvfIndex::centroid_distances(
   return out;
 }
 
-std::vector<std::size_t> IvfIndex::probe(std::span<const std::float32_t> query,
-                                         std::size_t nprobe) const {
+std::vector<std::size_t> Index::probe(std::span<const std::float32_t> query,
+                                      std::size_t nprobe) const {
   if (query.size() != dims()) {
-    throw std::invalid_argument("IvfIndex::probe: query size must equal dims");
+    throw std::invalid_argument("Index::probe: query size must equal dims");
   }
   if (nprobe == 0 || nprobe > clusters_.size()) {
-    throw std::invalid_argument("IvfIndex::probe: nprobe out of range");
+    throw std::invalid_argument("Index::probe: nprobe out of range");
   }
 
   std::vector<std::float32_t> dist(clusters_.size());
@@ -311,24 +312,23 @@ std::vector<std::size_t> IvfIndex::probe(std::span<const std::float32_t> query,
   return order;
 }
 
-std::vector<Neighbor> IvfIndex::search(std::span<const std::float32_t> query,
-                                       std::size_t nprobe,
-                                       std::size_t k) const {
+std::vector<Neighbor> Index::search(std::span<const std::float32_t> query,
+                                    std::size_t nprobe, std::size_t k) const {
   if (k == 0) {
-    throw std::invalid_argument("IvfIndex::search: k must be > 0");
+    throw std::invalid_argument("Index::search: k must be > 0");
   }
   return search_lists(query, probe(query, nprobe), k);
 }
 
-std::vector<Neighbor> IvfIndex::search_lists(
-    std::span<const std::float32_t> query,
-    std::span<const std::size_t> list_ids, std::size_t k) const {
+std::vector<Neighbor> Index::search_lists(std::span<const std::float32_t> query,
+                                          std::span<const std::size_t> list_ids,
+                                          std::size_t k) const {
   if (query.size() != dims()) {
     throw std::invalid_argument(
-        "IvfIndex::search_lists: query size must equal dims");
+        "Index::search_lists: query size must equal dims");
   }
   if (k == 0) {
-    throw std::invalid_argument("IvfIndex::search_lists: k must be > 0");
+    throw std::invalid_argument("Index::search_lists: k must be > 0");
   }
 
   std::vector<Neighbor> candidates;
@@ -348,4 +348,4 @@ std::vector<Neighbor> IvfIndex::search_lists(
   return candidates;
 }
 
-}  // namespace caracal::ivf
+}  // namespace caracal::index

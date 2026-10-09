@@ -51,17 +51,17 @@ struct PirPoint {
 // The layout for `index`. Throws std::invalid_argument if a vector ID or a
 // squared norm would not fit in 3 bytes (num_vectors >= kPirPaddingId, or
 // dims * 255^2 >= 2^24).
-[[nodiscard]] PirLayout MakePirLayout(const ivf::IvfIndex& index);
+[[nodiscard]] PirLayout MakePirLayout(const index::Index& index);
 
 // List `list_id` of `index` as one element (layout.element_values()
 // values). Throws std::out_of_range if list_id >= num_lists().
-[[nodiscard]] std::vector<std::uint32_t> PackList(const ivf::IvfIndex& index,
+[[nodiscard]] std::vector<std::uint32_t> PackList(const index::Index& index,
                                                   const PirLayout& layout,
                                                   std::size_t list_id);
 
 // Every list of `index` as one element each, in real list ID order:
 // num_lists() x layout.element_values() values, row-major.
-[[nodiscard]] std::vector<std::uint32_t> PackLists(const ivf::IvfIndex& index,
+[[nodiscard]] std::vector<std::uint32_t> PackLists(const index::Index& index,
                                                    const PirLayout& layout);
 
 // Point `point` of `element` (element_values() values, each < 256). Throws

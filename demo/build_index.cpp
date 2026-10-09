@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
             .fit(table);
     std::printf("  done in %.2f s\n", kmeans_time.Seconds());
 
-    const ivf::IvfIndex index(std::move(clusters), std::move(table));
+    const index::Index index(std::move(clusters), std::move(table));
 
     std::filesystem::create_directories(path.parent_path());
     const auto bytes = index.serialize();

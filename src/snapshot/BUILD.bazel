@@ -34,9 +34,9 @@ cc_library(
 )
 
 cc_library(
-    name = "snapshot_factory",
-    srcs = ["snapshot_factory.cpp"],
-    hdrs = ["snapshot_factory.hpp"],
+    name = "index_handle",
+    srcs = ["index_handle.cpp"],
+    hdrs = ["index_handle.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
     deps = [
@@ -69,7 +69,7 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":snapshot",
-        ":snapshot_factory",
+        ":index_handle",
         "//src/algo:kmeans",
         "//src/data:vector_generator",
         "//src/data:vector_table",

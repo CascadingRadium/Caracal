@@ -31,7 +31,7 @@ std::uint32_t GetBytes(const std::uint32_t* in, std::size_t bytes) {
 
 }  // namespace
 
-PirLayout MakePirLayout(const ivf::IvfIndex& index) {
+PirLayout MakePirLayout(const index::Index& index) {
   if (index.num_vectors() >= kPirPaddingId) {
     throw std::invalid_argument("PirLayout: vector IDs do not fit in 3 bytes");
   }
@@ -50,7 +50,7 @@ PirLayout MakePirLayout(const ivf::IvfIndex& index) {
 namespace {
 
 // Writes list `l` into `out` (element_values() values, zero-initialized).
-void PackInto(const ivf::IvfIndex& index, const PirLayout& layout,
+void PackInto(const index::Index& index, const PirLayout& layout,
               std::size_t l, std::uint32_t* out) {
   const std::size_t d = layout.dims;
   const std::size_t pv = layout.point_values();
@@ -75,7 +75,7 @@ void PackInto(const ivf::IvfIndex& index, const PirLayout& layout,
 
 }  // namespace
 
-std::vector<std::uint32_t> PackList(const ivf::IvfIndex& index,
+std::vector<std::uint32_t> PackList(const index::Index& index,
                                     const PirLayout& layout,
                                     std::size_t list_id) {
   std::vector<std::uint32_t> out(layout.element_values());
@@ -84,7 +84,7 @@ std::vector<std::uint32_t> PackList(const ivf::IvfIndex& index,
   return out;
 }
 
-std::vector<std::uint32_t> PackLists(const ivf::IvfIndex& index,
+std::vector<std::uint32_t> PackLists(const index::Index& index,
                                      const PirLayout& layout) {
   const std::size_t ev = layout.element_values();
   std::vector<std::uint32_t> out(index.num_lists() * ev);

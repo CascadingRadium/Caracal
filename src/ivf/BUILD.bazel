@@ -10,6 +10,7 @@ cc_library(
         "//src/data:cluster",
         "//src/data:distance",
         "//src/data:vector_table",
+        "//src/io:read_io",
     ],
 )
 
