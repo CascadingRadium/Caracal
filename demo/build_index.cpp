@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Offline step: generates 100,000 random 128-d vectors, clusters them with
 // k-means into an IVF index, and writes the serialized index to disk.
 //

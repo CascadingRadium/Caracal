@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Client and Server on separate threads, talking only through a Channel.
 
 #include <algorithm>

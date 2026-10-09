@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 #include "src/mpc/secure_topk.hpp"
 
 #include <algorithm>

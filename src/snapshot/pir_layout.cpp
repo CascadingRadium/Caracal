@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Element layout follows OpenPanther's PirData (experimental/panther/
 // protocol/common.cc); written independently, not adapted.
 #include "src/snapshot/pir_layout.hpp"

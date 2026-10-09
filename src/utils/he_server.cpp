@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Follows OpenPanther's DisServer (experimental/panther/protocol/dist_cmp.cc)
 // in method; written independently against SEAL's public API, not adapted.
 #include "src/utils/he_server.hpp"

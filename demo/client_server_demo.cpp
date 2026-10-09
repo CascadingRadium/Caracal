@@ -1,11 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-// Client/server over an in-process channel. The main thread creates the
-// channel, starts a server thread (which owns the database) and a client
-// thread (which only sends requests), and waits for both to finish.
-//
-//   bazel run -c opt //demo:build_index          # once, writes the index
-//   bazel run -c opt //demo:client_server_demo -- [index_path]
-
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

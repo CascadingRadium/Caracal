@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 #include "src/api/query_service.hpp"
 
 #include <algorithm>

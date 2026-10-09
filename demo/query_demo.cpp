@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Online step: spins up the query layer on an index built by build_index and
 // exercises both APIs.
 //

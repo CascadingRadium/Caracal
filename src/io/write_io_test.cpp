@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 #include "src/io/write_io.hpp"
 
 #include <cstdint>

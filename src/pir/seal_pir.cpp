@@ -1,26 +1,3 @@
-// Copyright 2021 Ant Group Co., Ltd.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-// Modified by the Caracal authors, 2026: adapted from OpenPanther's
-// customized SealPIR (experimental/panther/protocol/customize_pir/
-// seal_pir.cc): GetDimensions, ComputeIndices, ExpandQuery,
-// multiply_power_of_X, GenerateQuery's 2^-l scaling, GenerateReplyCustomed
-// and H2A. Changes: split into PirDatabase / PirClient / PirServer over
-// Caracal's HE block (keys and encryption live in utils::HeClient /
-// HeServer), one element per plaintext slice with elements spanning several
-// slices, the per-query shuffle passed as an `order` map, single-threaded,
-// and the second reply ciphertext is re-randomized too.
 #include "src/pir/seal_pir.hpp"
 
 #include <algorithm>

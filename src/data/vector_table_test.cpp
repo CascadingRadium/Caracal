@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 #include "src/data/vector_table.hpp"
 
 #include <cstddef>

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Small helpers shared by the demo binaries.
 #pragma once
 

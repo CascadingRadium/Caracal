@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // Parameters follow OpenPanther's DisClient/DisServer (experimental/panther/
 // protocol/dist_cmp.cc); this file is written independently, not adapted.
 #include "src/utils/bfv.hpp"

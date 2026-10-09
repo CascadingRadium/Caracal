@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 #include "src/utils/he_server.hpp"
 
 #include <algorithm>

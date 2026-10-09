@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
 // The bin-min tournament follows OpenPanther's BatchMinProtocol
 // (experimental/panther/protocol/batch_min.cc: ComputeWithIndex, DReLU,
 // Select) in method; written independently against SPU's API, not adapted.
