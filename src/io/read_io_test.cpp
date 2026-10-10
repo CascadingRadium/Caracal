@@ -44,7 +44,11 @@ std::vector<std::uint8_t> Pattern(std::size_t n) {
 void TestContentsInBothModes() {
   const auto path = TempDir() / "read.bin";
   const auto bytes = Pattern(100'000);
-  WriteIO::Write(path, bytes);
+  {
+    WriteIO out(path);
+    out.Write(bytes);
+    out.Close();
+  }
 
   for (const ReadMode mode : kModes) {
     const ReadIO file(path, mode);
@@ -60,7 +64,11 @@ void TestContentsInBothModes() {
 
 void TestEmptyFile() {
   const auto path = TempDir() / "read_empty.bin";
-  WriteIO::Write(path, std::vector<std::uint8_t>{});
+  {
+    WriteIO out(path);
+    out.Write(std::vector<std::uint8_t>{});
+    out.Close();
+  }
   for (const ReadMode mode : kModes) {
     const ReadIO file(path, mode);
     CHECK(file.size() == 0);
@@ -70,7 +78,11 @@ void TestEmptyFile() {
 
 void TestMoveTransfersBytes() {
   const auto path = TempDir() / "read_move.bin";
-  WriteIO::Write(path, std::vector<std::uint8_t>{1, 2, 3});
+  {
+    WriteIO out(path);
+    out.Write(std::vector<std::uint8_t>{1, 2, 3});
+    out.Close();
+  }
   for (const ReadMode mode : kModes) {
     ReadIO a(path, mode);
     ReadIO b = std::move(a);

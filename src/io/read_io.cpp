@@ -41,11 +41,12 @@ void ReadIO::Map(const std::filesystem::path& path) {
   if (fd < 0) {
     Fail("cannot open", path, errno);
   }
+  fd_ = fd;
 
   struct stat st {};
   if (::fstat(fd, &st) != 0) {
     const int err = errno;
-    ::close(fd);
+    Release();
     Fail("cannot stat", path, err);
   }
   const auto size = static_cast<std::size_t>(st.st_size);
@@ -54,13 +55,12 @@ void ReadIO::Map(const std::filesystem::path& path) {
     void* addr = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (addr == MAP_FAILED) {
       const int err = errno;
-      ::close(fd);
+      Release();
       Fail("cannot mmap", path, err);
     }
     map_addr_ = addr;
     map_size_ = size;
   }
-  ::close(fd);
 }
 
 void ReadIO::Copy(const std::filesystem::path& path) {
@@ -82,7 +82,8 @@ void ReadIO::Copy(const std::filesystem::path& path) {
 }
 
 ReadIO::ReadIO(ReadIO&& other) noexcept
-    : map_addr_(std::exchange(other.map_addr_, nullptr)),
+    : fd_(std::exchange(other.fd_, -1)),
+      map_addr_(std::exchange(other.map_addr_, nullptr)),
       map_size_(std::exchange(other.map_size_, 0)),
       copy_(std::move(other.copy_)) {
   other.copy_.clear();
@@ -90,7 +91,8 @@ ReadIO::ReadIO(ReadIO&& other) noexcept
 
 ReadIO& ReadIO::operator=(ReadIO&& other) noexcept {
   if (this != &other) {
-    Unmap();
+    Release();
+    fd_ = std::exchange(other.fd_, -1);
     map_addr_ = std::exchange(other.map_addr_, nullptr);
     map_size_ = std::exchange(other.map_size_, 0);
     copy_ = std::move(other.copy_);
@@ -99,13 +101,17 @@ ReadIO& ReadIO::operator=(ReadIO&& other) noexcept {
   return *this;
 }
 
-ReadIO::~ReadIO() { Unmap(); }
+ReadIO::~ReadIO() { Release(); }
 
-void ReadIO::Unmap() noexcept {
+void ReadIO::Release() noexcept {
   if (map_addr_ != nullptr) {
     ::munmap(map_addr_, map_size_);
     map_addr_ = nullptr;
     map_size_ = 0;
+  }
+  if (fd_ >= 0) {
+    ::close(fd_);
+    fd_ = -1;
   }
 }
 

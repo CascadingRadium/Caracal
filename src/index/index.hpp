@@ -44,24 +44,17 @@ class Index {
       std::size_t list_id) const;
   [[nodiscard]] std::span<const std::uint32_t> list(std::size_t list_id) const;
   [[nodiscard]] std::size_t list_size(std::size_t list_id) const;
-  // Squared L2 distance from `query` to every centroid: out[j] is the
-  // distance to list j.
-  // The query methods take a Query (see src/query/query.hpp)
-  // made against shape(); they do not check it again.
   [[nodiscard]] std::vector<std::float32_t> centroid_distances(
       const query::Query& query) const;
   [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
   [[nodiscard]] std::vector<Neighbor> search(const query::Query& query) const;
-  // Scans only `list_ids` (real IDs) and keeps query.k() neighbors;
-  // query.nprobe() is not used.
   [[nodiscard]] std::vector<Neighbor> search_lists(
       const query::Query& query, std::span<const std::size_t> list_ids) const;
 
  private:
   const Cluster& at(std::size_t list_id) const;
-  io::ReadIO file_;
-  Corpus corpus_;
   std::vector<Cluster> clusters_;
+  Corpus corpus_;
 };
 
 }  // namespace caracal::index

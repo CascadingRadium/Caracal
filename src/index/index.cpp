@@ -15,10 +15,20 @@
 
 namespace caracal::index {
 
+namespace {
+
+Corpus OpenCorpus(const std::filesystem::path& path,
+                  std::vector<Cluster>& clusters) {
+  io::ReadIO file(path, io::ReadMode::kMap);
+  clusters = ReadClusters(file.bytes());
+  const auto [dims, offset] = LocateVectors(file.bytes());
+  return Corpus(std::move(file), dims, offset);
+}
+
+}  // namespace
+
 Index::Index(const std::filesystem::path& path)
-    : file_(path, io::ReadMode::kMap),
-      corpus_(ViewCorpus(file_.bytes())),
-      clusters_(ReadClusters(file_.bytes())) {}
+    : corpus_(OpenCorpus(path, clusters_)) {}
 
 const Cluster& Index::at(std::size_t list_id) const {
   if (list_id >= clusters_.size()) {
