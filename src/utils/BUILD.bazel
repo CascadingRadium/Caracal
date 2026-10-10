@@ -82,6 +82,7 @@ cc_test(
 
 cc_library(
     name = "distance",
+    srcs = ["distance.cpp"],
     hdrs = ["distance.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
