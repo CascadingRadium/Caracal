@@ -13,5 +13,7 @@ namespace caracal::index {
     std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::size_t VectorsDims(std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::size_t VectorsOffset(std::span<const std::uint8_t> bytes);
+[[nodiscard]] std::span<const std::uint32_t> VectorIDs(
+    std::span<const std::uint8_t> bytes);
 
 }  // namespace caracal::index

@@ -86,4 +86,10 @@ std::size_t VectorsOffset(std::span<const std::uint8_t> bytes) {
   return bytes.size() - (n * d * sizeof(std::float32_t));
 }
 
+std::span<const std::uint32_t> VectorIDs(std::span<const std::uint8_t> bytes) {
+  const auto [nc, n, d] = ReadHeader(bytes);
+  const std::size_t offset = VectorsOffset(bytes) - (n * sizeof(U32));
+  return {reinterpret_cast<const std::uint32_t*>(bytes.data() + offset), n};
+}
+
 }  // namespace caracal::index

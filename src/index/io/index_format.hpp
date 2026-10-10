@@ -16,7 +16,7 @@
 //   centroids                 f32 x NC*D, row-major, one row per list
 //   list sizes                u32 x NC
 //   vector IDs                u32 x N   the lists' members, list after list
-//   vectors                   f32 x N*D, row-major, row i is vector ID i
+//   vectors                   f32 x N*D, in the order of the vector IDs above
 namespace caracal::index::format {
 
 static_assert(std::endian::native == std::endian::little,

@@ -23,7 +23,8 @@ Corpus OpenCorpus(const std::filesystem::path& path,
   clusters = ReadClusters(file.bytes());
   const std::size_t dims = VectorsDims(file.bytes());
   const std::size_t offset = VectorsOffset(file.bytes());
-  return Corpus(std::move(file), dims, offset);
+  const std::span<const std::uint32_t> ids = VectorIDs(file.bytes());
+  return Corpus(std::move(file), dims, offset, ids);
 }
 
 }  // namespace
