@@ -71,7 +71,7 @@ std::filesystem::path TempDir() {
 }
 
 // Five 2-D vectors in three hand-built lists. Members are deliberately not in
-// ID order, to check the vectors block stays in plain ID order anyway:
+// ID order, to check the vectors block follows the lists, not the IDs:
 //   list 0, centroid (0, 0):  IDs 1 (1, 0), 0 (0, 0)
 //   list 1, centroid (10, 0): ID 2 (10, 0)
 //   list 2, centroid (0, 10): IDs 4 (0, 11), 3 (0, 10)
@@ -303,8 +303,8 @@ void TestSerializedLayoutIsExact() {
     CHECK(U32At(bytes, 12 + w) == ids[w]);
   }
 
-  // Vectors are in plain ID order 0..4, not list order.
-  const std::float32_t vectors[] = {0, 0, 1, 0, 10, 0, 0, 10, 0, 11};
+  // Vectors follow the IDs above (1, 0, 2, 4, 3), not plain ID order.
+  const std::float32_t vectors[] = {1, 0, 0, 0, 10, 0, 0, 11, 0, 10};
   for (std::size_t w = 0; w < 10; ++w) {
     CHECK(F32At(bytes, 17 + w) == vectors[w]);
   }
@@ -335,16 +335,24 @@ void TestVectorsViewTheMapping() {
   caracal::index::WriteIndex(path, SmallClusters(), SmallTable());
   const Index index(path);
 
-  // All vectors are one contiguous block: no per-vector copies.
-  for (std::size_t i = 1; i < index.num_vectors(); ++i) {
-    CHECK(index.corpus().vector(i).data() ==
-          index.corpus().vector(0).data() + i * index.dims());
-  }
-  // And it is the file's tail (the vectors block is written last).
+  // Each list's vectors are one contiguous run, in list order, and together
+  // they are the file's tail (the vectors block is written last).
+  const std::size_t dims = index.dims();
+  const std::size_t vector_bytes = dims * sizeof(float);
   const ReadIO file(path, caracal::io::ReadMode::kMap);
-  const std::size_t block = index.num_vectors() * index.dims() * sizeof(float);
-  CHECK(std::memcmp(file.bytes().data() + file.size() - block,
-                    index.corpus().vector(0).data(), block) == 0);
+  const std::uint8_t* block =
+      file.bytes().data() + file.size() - index.num_vectors() * vector_bytes;
+  std::size_t position = 0;
+  for (std::size_t j = 0; j < index.num_lists(); ++j) {
+    const auto members = index.list(j);
+    for (std::size_t m = 0; m < members.size(); ++m, ++position) {
+      CHECK(index.corpus().vector(members[m]).data() ==
+            index.corpus().vector(members[0]).data() + m * dims);
+      CHECK(std::memcmp(block + position * vector_bytes,
+                        index.corpus().vector(members[m]).data(),
+                        vector_bytes) == 0);
+    }
+  }
 
   CHECK(Throws<std::runtime_error>(
       [&] { Index missing(TempDir() / "index_missing.bin"); }));

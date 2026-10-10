@@ -111,6 +111,38 @@ void TestFileBackedWithOffset() {
   }));  // not mapped
 }
 
+// Vectors stored out of ID order: `ids[i]` names the vector at position i, and
+// vector(id) finds it through the lookup.
+void TestIdsMapVectors() {
+  const auto path = TempDir() / "corpus_ids.bin";
+  // Six 1-D vectors; the one at position i has value 10 * i.
+  const std::vector<std::float32_t> stored = {0.0F32,  10.0F32, 20.0F32,
+                                              30.0F32, 40.0F32, 50.0F32};
+  {
+    caracal::io::WriteIO out(path);
+    out.Write({reinterpret_cast<const std::uint8_t*>(stored.data()),
+               stored.size() * sizeof(std::float32_t)});
+    out.Close();
+  }
+  const auto open = [&](std::span<const std::uint32_t> ids) {
+    return Corpus(caracal::io::ReadIO(path, caracal::io::ReadMode::kMap), 1, 0,
+                  ids);
+  };
+
+  const std::vector<std::uint32_t> ids = {3, 5, 0, 1, 4, 2};
+  const Corpus corpus = open(ids);
+  CHECK(corpus.size() == 6);
+  for (std::size_t i = 0; i < ids.size(); ++i) {
+    CHECK(corpus.vector(ids[i])[0] == 10.0F32 * static_cast<float>(i));
+  }
+  CHECK(Throws<std::out_of_range>([&] { (void)corpus.vector(6); }));
+
+  const std::vector<std::uint32_t> too_few = {0, 1, 2};
+  const std::vector<std::uint32_t> out_of_range = {0, 1, 2, 3, 4, 6};
+  CHECK(Throws<std::invalid_argument>([&] { (void)open(too_few); }));
+  CHECK(Throws<std::invalid_argument>([&] { (void)open(out_of_range); }));
+}
+
 // The corpus owns its mapping: moving it keeps rows valid.
 void TestMoveKeepsRows() {
   Corpus moved = SmallTable();
@@ -137,6 +169,7 @@ int main() {
   TestRowViews();
   TestRejectsBadShapes();
   TestFileBackedWithOffset();
+  TestIdsMapVectors();
   TestMoveKeepsRows();
   TestHundredThousandVectors();
   std::puts("corpus_test: all checks passed");
