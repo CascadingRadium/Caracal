@@ -48,7 +48,6 @@ std::vector<std::size_t> SeedPlusPlus(const Corpus& corpus, std::size_t m,
 
     std::size_t next = n - 1;
     if (total <= 0.0) {
-      // Every row coincides with a seed already; any row is as good.
       next = pick_row(rng);
     } else {
       const double target = unit(rng) * total;
@@ -98,8 +97,6 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
   }
 
   std::mt19937_64 rng(options_.seed);
-
-  // Centroids, row-major: centroid j is centroids[j*d .. j*d + d).
   std::vector<std::float32_t> centroids(m * d);
   const std::vector<std::size_t> seeds = SeedPlusPlus(corpus, m, rng);
   for (std::size_t j = 0; j < m; ++j) {
@@ -109,14 +106,12 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
   const auto centroid = [&](std::size_t j) {
     return Span(centroids.data() + j * d, d);
   };
-
   std::vector<std::size_t> labels(n, kUnassigned);
   std::vector<std::float32_t> best_dist(n);
   std::vector<std::size_t> counts(m);
   std::vector<double> sums(m * d);
 
   for (std::size_t iter = 0; iter < options_.max_iterations; ++iter) {
-    // Assignment step: each vector moves to its nearest centroid.
     bool changed = false;
 #pragma omp parallel for reduction(|| : changed)
     for (std::size_t i = 0; i < n; ++i) {
@@ -136,15 +131,9 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
       }
       best_dist[i] = best_d;
     }
-
-    // Converged: memberships match the previous iteration, whose centroids
-    // are already their members' means.
     if (!changed) {
       break;
     }
-
-    // Refill empty clusters with the vector farthest from its centroid,
-    // taken only from clusters that keep at least one member.
     std::fill(counts.begin(), counts.end(), 0);
     for (const std::size_t label : labels) {
       ++counts[label];
@@ -165,8 +154,6 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
       counts[j] = 1;
       best_dist[donor] = 0.0F32;
     }
-
-    // Update step: each centroid becomes the mean of its members.
     std::fill(sums.begin(), sums.end(), 0.0);
     for (std::size_t i = 0; i < n; ++i) {
       const Span vec = corpus.vector(i);
@@ -183,13 +170,10 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
       }
     }
   }
-
-  // Group vector IDs by cluster; ascending because i runs in order.
   std::vector<std::vector<std::uint32_t>> members(m);
   for (std::size_t i = 0; i < n; ++i) {
     members[labels[i]].push_back(static_cast<std::uint32_t>(i));
   }
-
   std::vector<Cluster> clusters;
   clusters.reserve(m);
   for (std::size_t j = 0; j < m; ++j) {
