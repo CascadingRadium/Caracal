@@ -1,13 +1,17 @@
 #include "src/index/corpus.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include "src/io/read_io.hpp"
+#include "src/io/write_io.hpp"
 #include "src/utils/random.hpp"
 
 namespace {
@@ -35,11 +39,11 @@ bool Throws(Fn&& fn) {
   return false;
 }
 
-// Rows: {0, 0}, {3, 4}, {1, 1}. Static so the view stays valid.
+// Rows: {0, 0}, {3, 4}, {1, 1}.
 Corpus SmallTable() {
   static const std::vector<std::float32_t> values = {0.0F32, 0.0F32, 3.0F32,
                                                      4.0F32, 1.0F32, 1.0F32};
-  return Corpus(2, values);
+  return Corpus::CreateTemp(2, values);
 }
 
 void TestShape() {
@@ -62,26 +66,62 @@ void TestRejectsBadShapes() {
   const std::vector<std::float32_t> two = {1.0F32, 2.0F32};
   const std::vector<std::float32_t> three = {1.0F32, 2.0F32, 3.0F32};
   const std::vector<std::float32_t> none;
-  CHECK(Throws<std::invalid_argument>([&] { Corpus(0, two); }));
-  CHECK(Throws<std::invalid_argument>([&] { Corpus(2, none); }));
-  CHECK(Throws<std::invalid_argument>([&] { Corpus(2, three); }));  // 3 % 2
+  CHECK(
+      Throws<std::invalid_argument>([&] { (void)Corpus::CreateTemp(0, two); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)Corpus::CreateTemp(2, none); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)Corpus::CreateTemp(2, three); }));  // 3 % 2
 }
 
-// A Corpus never copies: rows point into the caller's memory, and copying
-// the Corpus still points there.
-void TestViewsWithoutCopying() {
-  const std::vector<std::float32_t> backing = {0.0F32, 1.0F32, 2.0F32, 3.0F32};
-  const Corpus view(2, backing);
-  CHECK(view.size() == 2);
-  CHECK(view.vector(1).data() == backing.data() + 2);
-  const Corpus copy = view;
-  CHECK(copy.vector(1).data() == backing.data() + 2);
+std::filesystem::path TempDir() {
+  const char* dir = std::getenv("TEST_TMPDIR");
+  return dir != nullptr ? std::filesystem::path(dir)
+                        : std::filesystem::temp_directory_path();
+}
+
+// A corpus over a file with a prefix: rows start at `offset`, and the corpus
+// exposes the file, offset and length a kernel-side copy needs.
+void TestFileBackedWithOffset() {
+  const auto path = TempDir() / "corpus_offset.bin";
+  const std::vector<std::uint8_t> prefix = {9, 9, 9, 9, 9, 9, 9, 9};
+  const std::vector<std::float32_t> rows = {0.0F32, 1.0F32, 2.0F32, 3.0F32};
+  std::vector<std::uint8_t> bytes = prefix;
+  const auto* raw = reinterpret_cast<const std::uint8_t*>(rows.data());
+  bytes.insert(bytes.end(), raw, raw + rows.size() * sizeof(std::float32_t));
+  {
+    caracal::io::WriteIO out(path);
+    out.Write(bytes);
+    out.Close();
+  }
+
+  const Corpus corpus(caracal::io::ReadIO(path, caracal::io::ReadMode::kMap), 2,
+                      prefix.size());
+  CHECK(corpus.size() == 2);
+  CHECK(corpus.vector(1)[0] == 2.0F32);
+  CHECK(corpus.offset() == prefix.size());
+  CHECK(corpus.byte_size() == rows.size() * sizeof(std::float32_t));
+  CHECK(corpus.fd() >= 0);
+
+  CHECK(Throws<std::invalid_argument>([&] {
+    Corpus(caracal::io::ReadIO(path, caracal::io::ReadMode::kMap), 2, 6);
+  }));  // not 4-byte aligned
+  CHECK(Throws<std::invalid_argument>([&] {
+    Corpus(caracal::io::ReadIO(path, caracal::io::ReadMode::kCopy), 2, 8);
+  }));  // not mapped
+}
+
+// The corpus owns its mapping: moving it keeps rows valid.
+void TestMoveKeepsRows() {
+  Corpus moved = SmallTable();
+  const Corpus other = std::move(moved);
+  CHECK(other.size() == 3);
+  CHECK(other.vector(1)[1] == 4.0F32);
 }
 
 // The proof-of-concept size: 100,000 vectors of 128 dimensions.
 void TestHundredThousandVectors() {
-  const auto table_values = UniformTable(128, 100'000);
-  const Corpus table(128, table_values);
+  const Corpus table = Corpus::CreateTemp(128, UniformTable(128, 100'000));
   CHECK(table.size() == 100'000);
   CHECK(table.dims() == 128);
 
@@ -96,7 +136,8 @@ int main() {
   TestShape();
   TestRowViews();
   TestRejectsBadShapes();
-  TestViewsWithoutCopying();
+  TestFileBackedWithOffset();
+  TestMoveKeepsRows();
   TestHundredThousandVectors();
   std::puts("corpus_test: all checks passed");
   return 0;

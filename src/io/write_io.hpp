@@ -10,7 +10,6 @@ namespace caracal::io {
 class WriteIO {
  public:
   explicit WriteIO(const std::filesystem::path& path);
-
   WriteIO(const WriteIO&) = delete;
   WriteIO& operator=(const WriteIO&) = delete;
   ~WriteIO();

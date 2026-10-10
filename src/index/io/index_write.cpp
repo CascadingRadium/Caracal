@@ -1,9 +1,13 @@
 #include "src/index/io/index_write.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
+#include <stdfloat>
 #include <utility>
+#include <vector>
 
 #include "src/index/io/index_format.hpp"
 #include "src/io/bytes.hpp"
@@ -23,7 +27,8 @@ void WriteIndex(const std::filesystem::path& path,
     throw std::length_error("WriteIndex: NC, N or D exceeds uint32");
   }
 
-  io::ByteWriter writer(format::SerializedSize(nc, n, d));
+  const std::size_t vectors_bytes = n * d * sizeof(std::float32_t);
+  io::ByteWriter writer(format::SerializedSize(nc, n, d) - vectors_bytes);
   writer.Put(static_cast<U32>(nc));
   writer.Put(static_cast<U32>(n));
   writer.Put(static_cast<U32>(d));
@@ -36,10 +41,11 @@ void WriteIndex(const std::filesystem::path& path,
   for (const Cluster& cluster : clusters) {
     writer.PutAll(cluster.members());
   }
-  for (std::size_t i = 0; i < n; ++i) {
-    writer.PutAll(corpus.vector(i));
-  }
-  io::WriteIO::Write(path, std::move(writer).Take());
+  const std::vector<std::uint8_t> head = std::move(writer).Take();
+  io::WriteIO out(path);
+  out.Write(head);
+  out.CopyFrom(corpus.fd(), corpus.offset(), corpus.byte_size());
+  out.Close();
 }
 
 }  // namespace caracal::index

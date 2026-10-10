@@ -77,16 +77,13 @@ std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes) {
   return clusters;
 }
 
-Corpus ViewCorpus(std::span<const std::uint8_t> bytes) {
+std::size_t VectorsDims(std::span<const std::uint8_t> bytes) {
+  return ReadHeader(bytes).d;
+}
+
+std::size_t VectorsOffset(std::span<const std::uint8_t> bytes) {
   const auto [nc, n, d] = ReadHeader(bytes);
-  const std::uint8_t* start =
-      bytes.data() + (bytes.size() - n * d * sizeof(std::float32_t));
-  if (reinterpret_cast<std::uintptr_t>(start) % alignof(std::float32_t) != 0) {
-    throw std::invalid_argument(
-        "Index: vectors block is not 4-byte aligned in memory");
-  }
-  return Corpus(d, std::span<const std::float32_t>(
-                       reinterpret_cast<const std::float32_t*>(start), n * d));
+  return bytes.size() - (n * d * sizeof(std::float32_t));
 }
 
 }  // namespace caracal::index

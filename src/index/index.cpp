@@ -21,7 +21,8 @@ Corpus OpenCorpus(const std::filesystem::path& path,
                   std::vector<Cluster>& clusters) {
   io::ReadIO file(path, io::ReadMode::kMap);
   clusters = ReadClusters(file.bytes());
-  const auto [dims, offset] = LocateVectors(file.bytes());
+  const std::size_t dims = VectorsDims(file.bytes());
+  const std::size_t offset = VectorsOffset(file.bytes());
   return Corpus(std::move(file), dims, offset);
 }
 

@@ -2,26 +2,41 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <span>
 #include <stdfloat>
-#include <vector>
+
+#include "src/io/read_io.hpp"
 
 namespace caracal::index {
 
 class Corpus {
  public:
-  Corpus(std::size_t dims, std::span<const std::float32_t> values);
-  Corpus(std::size_t dims, std::vector<std::float32_t>&& values) = delete;
+  Corpus(io::ReadIO file, std::size_t dims, std::size_t offset = 0);
+  [[nodiscard]] static Corpus CreateTemp(
+      std::size_t dims, std::span<const std::float32_t> values);
+  Corpus(Corpus&&) noexcept = default;
+  Corpus& operator=(Corpus&&) noexcept = default;
+  Corpus(const Corpus&) = delete;
+  Corpus& operator=(const Corpus&) = delete;
+  ~Corpus() = default;
 
   [[nodiscard]] std::size_t dims() const noexcept { return dims_; }
   [[nodiscard]] std::size_t size() const noexcept {
-    return dims_ == 0 ? 0 : values_.size() / dims_;
+    return values_.size() / dims_;
   }
   [[nodiscard]] bool empty() const noexcept { return values_.empty(); }
   [[nodiscard]] std::span<const std::float32_t> vector(std::uint32_t id) const;
+  [[nodiscard]] int fd() const noexcept { return file_.fd(); }
+  [[nodiscard]] std::size_t offset() const noexcept { return offset_; }
+  [[nodiscard]] std::size_t byte_size() const noexcept {
+    return values_.size_bytes();
+  }
 
  private:
+  io::ReadIO file_;
   std::size_t dims_;
+  std::size_t offset_;
   std::span<const std::float32_t> values_;
 };
 
