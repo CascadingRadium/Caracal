@@ -20,8 +20,6 @@ IndexHandle::IndexHandle(const std::filesystem::path& path,
   if (options.seed.has_value()) {
     seeded_ = std::make_unique<SeededRng>(*options.seed);
   }
-
-  // Quantize the centroids once; every snapshot shares the result.
   auto quantized = std::make_shared<QuantizedCentroids>();
   quantized->dims = index_->dims();
   quantized->values.reserve(index_->num_lists() * index_->dims());
