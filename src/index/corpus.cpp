@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -13,7 +14,8 @@
 
 namespace caracal::index {
 
-Corpus::Corpus(io::ReadIO file, std::size_t dims, std::size_t offset)
+Corpus::Corpus(io::ReadIO file, std::size_t dims, std::size_t offset,
+               std::span<const std::uint32_t> ids)
     : file_(std::move(file)), dims_(dims), offset_(offset) {
   if (!file_.mapped()) {
     throw std::invalid_argument("Corpus: file must be memory-mapped");
@@ -25,14 +27,30 @@ Corpus::Corpus(io::ReadIO file, std::size_t dims, std::size_t offset)
   if (offset > bytes.size() || offset % alignof(std::float32_t) != 0) {
     throw std::invalid_argument("Corpus: bad vector offset");
   }
-  const std::size_t row_bytes = dims * sizeof(std::float32_t);
+  const std::size_t vector_bytes = dims * sizeof(std::float32_t);
   const std::size_t payload = bytes.size() - offset;
-  if (payload == 0 || payload % row_bytes != 0) {
+  if (payload == 0 || payload % vector_bytes != 0) {
     throw std::invalid_argument(
         "Corpus: values must be a non-zero multiple of dims");
   }
   values_ = {reinterpret_cast<const std::float32_t*>(bytes.data() + offset),
              payload / sizeof(std::float32_t)};
+
+  const std::size_t n = size();
+  id_to_index_.resize(n);
+  if (ids.empty()) {
+    std::iota(id_to_index_.begin(), id_to_index_.end(), std::uint32_t{0});
+    return;
+  }
+  if (ids.size() != n) {
+    throw std::invalid_argument("Corpus: need one ID per vector");
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    if (ids[i] >= n) {
+      throw std::invalid_argument("Corpus: ID out of range");
+    }
+    id_to_index_[ids[i]] = static_cast<std::uint32_t>(i);
+  }
 }
 
 Corpus Corpus::CreateTemp(std::size_t dims,
@@ -66,7 +84,7 @@ std::span<const std::float32_t> Corpus::vector(std::uint32_t id) const {
   if (id >= size()) {
     throw std::out_of_range("Corpus::vector: ID out of range");
   }
-  return values_.subspan(std::size_t{id} * dims_, dims_);
+  return values_.subspan(std::size_t{id_to_index_[id]} * dims_, dims_);
 }
 
 }  // namespace caracal::index

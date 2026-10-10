@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <span>
 #include <stdfloat>
+#include <vector>
 
 #include "src/io/read_io.hpp"
 
@@ -12,7 +13,8 @@ namespace caracal::index {
 
 class Corpus {
  public:
-  Corpus(io::ReadIO file, std::size_t dims, std::size_t offset = 0);
+  Corpus(io::ReadIO file, std::size_t dims, std::size_t offset = 0,
+         std::span<const std::uint32_t> ids = {});
   [[nodiscard]] static Corpus CreateTemp(
       std::size_t dims, std::span<const std::float32_t> values);
   Corpus(Corpus&&) noexcept = default;
@@ -38,6 +40,7 @@ class Corpus {
   std::size_t dims_;
   std::size_t offset_;
   std::span<const std::float32_t> values_;
+  std::vector<std::uint32_t> id_to_index_;
 };
 
 }  // namespace caracal::index
