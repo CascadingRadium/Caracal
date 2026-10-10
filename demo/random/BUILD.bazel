@@ -1,17 +1,26 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 cc_library(
-    name = "vector_generator",
-    srcs = ["vector_generator.cpp"],
-    hdrs = ["vector_generator.hpp"],
+    name = "synthetic_corpus",
+    srcs = ["synthetic_corpus.cpp"],
+    hdrs = ["synthetic_corpus.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
-    deps = ["//src/utils:random"],
+    deps = [
+        "//src/io:write_io",
+        "//src/utils:random",
+    ],
 )
 
 cc_test(
-    name = "vector_generator_test",
-    srcs = ["vector_generator_test.cpp"],
+    name = "synthetic_corpus_test",
+    size = "medium",
+    srcs = ["synthetic_corpus_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":vector_generator"],
+    deps = [
+        ":synthetic_corpus",
+        "//src/index:corpus",
+        "//src/io:read_io",
+        "//src/utils:random",
+    ],
 )

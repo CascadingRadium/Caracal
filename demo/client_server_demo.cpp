@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "demo/random/vector_generator.hpp"
 #include "src/api/query_service.hpp"
 #include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
@@ -21,6 +20,7 @@
 #include "src/rpc/server.hpp"
 #include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -91,8 +91,9 @@ void ClientMain(rpc::Channel& channel,
         info.num_vectors, info.dims, info.num_lists, info.nprobe);
 
     const auto query_values =
-        demo::VectorGenerator(info.dims, kNumQueries, /*seed=*/2026).release();
-    const index::Corpus queries(info.dims, query_values);
+        utils::UniformTable(info.dims, kNumQueries, /*seed=*/2026);
+    const index::Corpus queries =
+        index::Corpus::CreateTemp(info.dims, query_values);
     std::vector<std::uint32_t> first;
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto ids = client.Search(queries.vector(q), kK);
@@ -201,8 +202,9 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const rpc::PendingQuery& s = *outcome.server_half;
   const index::Index index(path);
   const auto query_values =
-      demo::VectorGenerator(index.dims(), kNumQueries, /*seed=*/2026).release();
-  const index::Corpus queries(index.dims(), query_values);
+      utils::UniformTable(index.dims(), kNumQueries, /*seed=*/2026);
+  const index::Corpus queries =
+      index::Corpus::CreateTemp(index.dims(), query_values);
   const auto q8 = utils::Quantize8(queries.vector(0));
   const std::uint64_t t = std::uint64_t{1} << 24;
 

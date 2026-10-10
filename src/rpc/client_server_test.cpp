@@ -54,7 +54,7 @@ std::filesystem::path IndexPath() {
 
 void WriteIndex() {
   const auto table_values = utils::UniformTable(16, 2000);
-  const index::Corpus table(16, table_values);
+  const index::Corpus table = index::Corpus::CreateTemp(16, table_values);
   index::WriteIndex(IndexPath(), algo::KMeans({.num_clusters = 20}).fit(table),
                     table);
 }
@@ -92,7 +92,7 @@ void TestFullExchange() {
 
     const auto queries_values = utils::UniformTable(16, 5, 11);
 
-    const index::Corpus queries(16, queries_values);
+    const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
     for (std::size_t q = 0; q < queries.size(); ++q) {
       CHECK(client.Search(queries.vector(q), 10) ==
             reference.Search(queries.vector(q), 10));
@@ -173,7 +173,7 @@ void TestPrivateCentroidDistances() {
 
   const auto queries_values = utils::UniformTable(16, 1, 31);
 
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   CentroidShareTable table;
   bool rejected_without_key = false;
   std::thread client_thread([&] {
@@ -248,7 +248,7 @@ void TestPrivateClusterSelection() {
 
   const auto queries_values = utils::UniformTable(16, 1, 41);
 
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   CentroidShareTable table;
   std::vector<std::uint32_t> selected;
   bool rejected_without_query = false;
@@ -307,7 +307,7 @@ void TestLifecycleOrder() {
 
   const auto queries_values = utils::UniformTable(16, 1, 51);
 
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   std::vector<std::string> not_refused;
   std::thread client_thread([&] {
     Client client(channel);
@@ -374,7 +374,7 @@ void TestFetchSelectedListsByPir() {
 
   const auto queries_values = utils::UniformTable(16, 1, 61);
 
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   std::array<std::vector<std::uint32_t>, 2> selected;
   std::array<std::vector<ListShare>, 2> fetched;
   snapshot::PirLayout layout;

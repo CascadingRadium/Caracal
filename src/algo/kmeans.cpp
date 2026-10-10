@@ -23,11 +23,9 @@ using Span = std::span<const std::float32_t>;
 
 constexpr std::size_t kUnassigned = std::numeric_limits<std::size_t>::max();
 
-// k-means++ seeding: picks `m` row indices, each next one with probability
-// proportional to its squared distance from the nearest seed chosen so far.
-std::vector<std::size_t> SeedPlusPlus(const Corpus& table, std::size_t m,
+std::vector<std::size_t> SeedPlusPlus(const Corpus& corpus, std::size_t m,
                                       std::mt19937_64& rng) {
-  const std::size_t n = table.size();
+  const std::size_t n = corpus.size();
   std::uniform_int_distribution<std::size_t> pick_row(0, n - 1);
   std::uniform_real_distribution<double> unit(0.0, 1.0);
 
@@ -36,10 +34,10 @@ std::vector<std::size_t> SeedPlusPlus(const Corpus& table, std::size_t m,
   seeds.push_back(pick_row(rng));
 
   std::vector<double> min_dist(n);
-  const Span first = table.vector(seeds.front());
+  const Span first = corpus.vector(seeds.front());
 #pragma omp parallel for
   for (std::size_t i = 0; i < n; ++i) {
-    min_dist[i] = L2Squared(table.vector(i), first);
+    min_dist[i] = L2Squared(corpus.vector(i), first);
   }
 
   while (seeds.size() < m) {
@@ -65,11 +63,11 @@ std::vector<std::size_t> SeedPlusPlus(const Corpus& table, std::size_t m,
     }
     seeds.push_back(next);
 
-    const Span seed = table.vector(next);
+    const Span seed = corpus.vector(next);
 #pragma omp parallel for
     for (std::size_t i = 0; i < n; ++i) {
       min_dist[i] = std::min(
-          min_dist[i], static_cast<double>(L2Squared(table.vector(i), seed)));
+          min_dist[i], static_cast<double>(L2Squared(corpus.vector(i), seed)));
     }
   }
   return seeds;
@@ -86,25 +84,26 @@ KMeans::KMeans(KMeansOptions options) : options_(options) {
   }
 }
 
-std::vector<Cluster> KMeans::fit(const Corpus& table) const {
-  const std::size_t n = table.size();
-  const std::size_t d = table.dims();
+std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
+  const std::size_t n = corpus.size();
+  const std::size_t d = corpus.dims();
   const std::size_t m = options_.num_clusters;
 
   if (m > n) {
-    throw std::invalid_argument("KMeans::fit: num_clusters exceeds table size");
+    throw std::invalid_argument(
+        "KMeans::fit: num_clusters exceeds corpus size");
   }
   if (n > std::numeric_limits<std::uint32_t>::max()) {
-    throw std::length_error("KMeans::fit: table too large for std::uint32_t");
+    throw std::length_error("KMeans::fit: corpus too large for std::uint32_t");
   }
 
   std::mt19937_64 rng(options_.seed);
 
   // Centroids, row-major: centroid j is centroids[j*d .. j*d + d).
   std::vector<std::float32_t> centroids(m * d);
-  const std::vector<std::size_t> seeds = SeedPlusPlus(table, m, rng);
+  const std::vector<std::size_t> seeds = SeedPlusPlus(corpus, m, rng);
   for (std::size_t j = 0; j < m; ++j) {
-    const Span row = table.vector(seeds[j]);
+    const Span row = corpus.vector(seeds[j]);
     std::copy(row.begin(), row.end(), centroids.begin() + j * d);
   }
   const auto centroid = [&](std::size_t j) {
@@ -121,7 +120,7 @@ std::vector<Cluster> KMeans::fit(const Corpus& table) const {
     bool changed = false;
 #pragma omp parallel for reduction(|| : changed)
     for (std::size_t i = 0; i < n; ++i) {
-      const Span vec = table.vector(i);
+      const Span vec = corpus.vector(i);
       std::size_t best = 0;
       std::float32_t best_d = L2Squared(vec, centroid(0));
       for (std::size_t j = 1; j < m; ++j) {
@@ -170,7 +169,7 @@ std::vector<Cluster> KMeans::fit(const Corpus& table) const {
     // Update step: each centroid becomes the mean of its members.
     std::fill(sums.begin(), sums.end(), 0.0);
     for (std::size_t i = 0; i < n; ++i) {
-      const Span vec = table.vector(i);
+      const Span vec = corpus.vector(i);
       double* sum = sums.data() + labels[i] * d;
       for (std::size_t k = 0; k < d; ++k) {
         sum[k] += static_cast<double>(vec[k]);

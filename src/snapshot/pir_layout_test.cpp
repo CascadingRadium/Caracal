@@ -56,7 +56,7 @@ std::filesystem::path TempDir() {
 Index MakeIndex(const char* name, std::size_t dims, std::size_t num_vecs,
                 std::size_t num_clusters) {
   const auto values = UniformTable(dims, num_vecs);
-  const Corpus table(dims, values);
+  const Corpus table = Corpus::CreateTemp(dims, values);
   const auto path = TempDir() / name;
   caracal::index::WriteIndex(
       path, KMeans({.num_clusters = num_clusters}).fit(table), table);

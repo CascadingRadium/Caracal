@@ -16,7 +16,6 @@ cc_library(
     deps = [
         ":index_format",
         "//src/index:cluster",
-        "//src/index:corpus",
         "//src/io:bytes",
     ],
 )

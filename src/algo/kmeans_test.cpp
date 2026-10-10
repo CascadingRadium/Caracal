@@ -93,7 +93,7 @@ std::vector<std::float32_t> ThreeBlobs() {
 
 void TestRecoversSeparatedBlobs() {
   const auto table_values = ThreeBlobs();
-  const Corpus table(2, table_values);
+  const Corpus table = Corpus::CreateTemp(2, table_values);
   const auto clusters = KMeans({.num_clusters = 3}).fit(table);
   CheckPartition(clusters, table, 3);
 
@@ -108,14 +108,14 @@ void TestRecoversSeparatedBlobs() {
 
 void TestPartitionOnRandomData() {
   const auto table_values = UniformTable(16, 2000);
-  const Corpus table(16, table_values);
+  const Corpus table = Corpus::CreateTemp(16, table_values);
   const auto clusters = KMeans({.num_clusters = 20}).fit(table);
   CheckPartition(clusters, table, 20);
 }
 
 void TestOneClusterPerVector() {
   const auto table_values = UniformTable(4, 30);
-  const Corpus table(4, table_values);
+  const Corpus table = Corpus::CreateTemp(4, table_values);
   const auto clusters = KMeans({.num_clusters = 30}).fit(table);
   CheckPartition(clusters, table, 30);
   for (const Cluster& cluster : clusters) {
@@ -125,7 +125,7 @@ void TestOneClusterPerVector() {
 
 void TestDeterministicPerSeed() {
   const auto table_values = UniformTable(8, 500);
-  const Corpus table(8, table_values);
+  const Corpus table = Corpus::CreateTemp(8, table_values);
   const auto a = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   const auto b = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   CHECK(a.size() == b.size());
@@ -144,7 +144,7 @@ void TestRejectsBadOptions() {
 
   const auto table_values = UniformTable(4, 10);
 
-  const Corpus table(4, table_values);
+  const Corpus table = Corpus::CreateTemp(4, table_values);
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
@@ -152,7 +152,7 @@ void TestRejectsBadOptions() {
 // The proof-of-concept size: 100,000 x 128, M = 316 (about sqrt(N)).
 void TestHundredThousandVectors() {
   const auto table_values = UniformTable(128, 100'000);
-  const Corpus table(128, table_values);
+  const Corpus table = Corpus::CreateTemp(128, table_values);
   const auto start = std::chrono::steady_clock::now();
   const auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);

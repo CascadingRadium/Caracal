@@ -5,8 +5,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <vector>
+
+#include "src/index/corpus.hpp"
+#include "src/io/read_io.hpp"
 
 namespace {
 
@@ -19,7 +23,10 @@ namespace {
     }                                                                       \
   } while (false)
 
-using caracal::demo::ReadFvecs;
+using caracal::demo::ImportFvecs;
+using caracal::index::Corpus;
+using caracal::io::ReadIO;
+using caracal::io::ReadMode;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -51,48 +58,61 @@ void WriteFvecs(const std::filesystem::path& path, std::int32_t dims,
   }
 }
 
-void TestReadsAllAndPrefix() {
+// The converted file, mapped as a corpus.
+Corpus Convert(const std::filesystem::path& fvecs, const char* out,
+               std::size_t max_rows = std::numeric_limits<std::size_t>::max(),
+               float scale = 1.0F) {
+  const auto path = TempPath(out);
+  const std::size_t dims = ImportFvecs(fvecs, path, max_rows, scale);
+  return Corpus(ReadIO(path, ReadMode::kMap), dims);
+}
+
+void TestConvertsAllAndPrefix() {
   const auto path = TempPath("small.fvecs");
   WriteFvecs(path, 3, 4);
-  const auto all = ReadFvecs(path);
-  CHECK(all.dims == 3 && all.values.size() == 4 * 3);
-  CHECK(all.values[2 * 3 + 1] == 21.0F32);
+  const Corpus all = Convert(path, "small_all.bin");
+  CHECK(all.dims() == 3 && all.size() == 4);
+  CHECK(all.vector(2)[1] == 21.0F32);
 
-  const auto two = ReadFvecs(path, 2, 0.5F);
-  CHECK(two.values.size() == 2 * 3);
-  CHECK(two.values[1 * 3 + 2] == 6.0F32);  // (10 + 2) * 0.5
+  const Corpus two = Convert(path, "small_two.bin", 2, 0.5F);
+  CHECK(two.size() == 2);
+  CHECK(two.vector(1)[2] == 6.0F32);  // (10 + 2) * 0.5
 }
 
 void TestRejectsBadFiles() {
+  const auto out = TempPath("bad_out.bin");
   CHECK(Throws<std::runtime_error>(
-      [] { (void)ReadFvecs(TempPath("missing.fvecs")); }));
+      [&] { (void)ImportFvecs(TempPath("missing.fvecs"), out); }));
 
   const auto truncated = TempPath("truncated.fvecs");
   WriteFvecs(truncated, 4, 2);
   std::filesystem::resize_file(truncated,
                                std::filesystem::file_size(truncated) - 3);
-  CHECK(Throws<std::invalid_argument>([&] { (void)ReadFvecs(truncated); }));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)ImportFvecs(truncated, out); }));
+  CHECK(!std::filesystem::exists(out));  // the partial output is removed
 
   const auto mixed = TempPath("mixed.fvecs");
   WriteFvecs(mixed, 2, 1);
   {
-    std::ofstream out(mixed, std::ios::binary | std::ios::app);
+    std::ofstream f(mixed, std::ios::binary | std::ios::app);
     const std::int32_t d = 3;
     const float v[3] = {1, 2, 3};
-    out.write(reinterpret_cast<const char*>(&d), sizeof(d));
-    out.write(reinterpret_cast<const char*>(v), sizeof(v));
+    f.write(reinterpret_cast<const char*>(&d), sizeof(d));
+    f.write(reinterpret_cast<const char*>(v), sizeof(v));
   }
-  CHECK(Throws<std::invalid_argument>([&] { (void)ReadFvecs(mixed); }));
+  CHECK(Throws<std::invalid_argument>([&] { (void)ImportFvecs(mixed, out); }));
 
   const auto empty = TempPath("empty.fvecs");
   std::ofstream(empty, std::ios::binary).close();
-  CHECK(Throws<std::invalid_argument>([&] { (void)ReadFvecs(empty); }));
+  CHECK(Throws<std::invalid_argument>([&] { (void)ImportFvecs(empty, out); }));
+  CHECK(!std::filesystem::exists(out));
 }
 
 }  // namespace
 
 int main() {
-  TestReadsAllAndPrefix();
+  TestConvertsAllAndPrefix();
   TestRejectsBadFiles();
   std::puts("fvecs_test: all checks passed");
   return 0;

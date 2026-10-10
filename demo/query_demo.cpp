@@ -14,10 +14,10 @@
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "demo/random/vector_generator.hpp"
 #include "src/api/query_service.hpp"
 #include "src/index/corpus.hpp"
 #include "src/utils/distance.hpp"
+#include "src/utils/random.hpp"
 
 namespace {
 
@@ -60,9 +60,9 @@ int main(int argc, char** argv) {
 
     // Queries: random vectors from a different seed than the database.
     const auto query_values =
-        demo::VectorGenerator(service.dims(), kNumQueries, /*seed=*/2026)
-            .release();
-    const index::Corpus queries(service.dims(), query_values);
+        utils::UniformTable(service.dims(), kNumQueries, /*seed=*/2026);
+    const index::Corpus queries =
+        index::Corpus::CreateTemp(service.dims(), query_values);
 
     // ---- API 1: search returns IDs only.
     const auto first = service.Search(queries.vector(0), kK);

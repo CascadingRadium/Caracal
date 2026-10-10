@@ -6,11 +6,16 @@ cc_library(
     hdrs = ["fvecs.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
+    deps = ["//src/io:write_io"],
 )
 
 cc_test(
     name = "fvecs_test",
     srcs = ["fvecs_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":fvecs"],
+    deps = [
+        ":fvecs",
+        "//src/index:corpus",
+        "//src/io:read_io",
+    ],
 )

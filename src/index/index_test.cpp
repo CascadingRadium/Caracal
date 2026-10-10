@@ -75,12 +75,14 @@ std::filesystem::path TempDir() {
 //   list 0, centroid (0, 0):  IDs 1 (1, 0), 0 (0, 0)
 //   list 1, centroid (10, 0): ID 2 (10, 0)
 //   list 2, centroid (0, 10): IDs 4 (0, 11), 3 (0, 10)
-Corpus SmallTable() {
+std::span<const std::float32_t> SmallValues() {
   static const std::vector<std::float32_t> values = {
       0.0F32, 0.0F32, 1.0F32,  0.0F32, 10.0F32,
       0.0F32, 0.0F32, 10.0F32, 0.0F32, 11.0F32};
-  return Corpus(2, values);
+  return values;
 }
+
+Corpus SmallTable() { return Corpus::CreateTemp(2, SmallValues()); }
 
 std::vector<Cluster> SmallClusters() {
   std::vector<Cluster> clusters;
@@ -98,7 +100,11 @@ std::vector<Cluster> SmallClusters() {
 std::filesystem::path WriteBytes(const Bytes& bytes) {
   static int next = 0;
   const auto path = TempDir() / ("index_" + std::to_string(next++) + ".bin");
-  WriteIO::Write(path, bytes);
+  {
+    WriteIO out(path);
+    out.Write(bytes);
+    out.Close();
+  }
   return path;
 }
 
@@ -257,14 +263,14 @@ void TestRejectsBadClusters() {
 // With every list probed, IVF search must equal brute-force exact search.
 void TestFullProbeMatchesBruteForce() {
   const auto table_values = UniformTable(16, 2000);
-  const Corpus table(16, table_values);
+  const Corpus table = Corpus::CreateTemp(16, table_values);
   const Index index(WriteBytes(
       SerializeBytes(KMeans({.num_clusters = 20}).fit(table), table)));
   CHECK(index.num_vectors() == 2000);
 
   const auto queries_values = UniformTable(16, 25, 99);
 
-  const Corpus queries(16, queries_values);
+  const Corpus queries = Corpus::CreateTemp(16, queries_values);
   for (std::size_t q = 0; q < queries.size(); ++q) {
     const auto query = queries.vector(q);
     CHECK(SameResults(index.search(Valid(index, query, index.num_lists(), 10)),
@@ -394,7 +400,7 @@ void TestHundredThousandVectorPipeline() {
 
   const auto table_values = UniformTable(128, 100'000);
 
-  const Corpus table(128, table_values);
+  const Corpus table = Corpus::CreateTemp(128, table_values);
   auto clusters =
       KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
 
@@ -405,7 +411,11 @@ void TestHundredThousandVectorPipeline() {
   CHECK(bytes.size() == words * 4);
 
   const auto path = TempDir() / "index_100k.bin";
-  WriteIO::Write(path, bytes);
+  {
+    WriteIO out(path);
+    out.Write(bytes);
+    out.Close();
+  }
   auto t2 = Clock::now();
   const Index index(path);
   auto t3 = Clock::now();
@@ -418,7 +428,7 @@ void TestHundredThousandVectorPipeline() {
 
   // Recall@10 against brute force, on unstructured random data.
   const auto queries_values = UniformTable(128, 20, 7);
-  const Corpus queries(128, queries_values);
+  const Corpus queries = Corpus::CreateTemp(128, queries_values);
   const std::size_t k = 10;
   for (const std::size_t nprobe : {1UL, 8UL, 32UL, 316UL}) {
     std::size_t hits = 0;

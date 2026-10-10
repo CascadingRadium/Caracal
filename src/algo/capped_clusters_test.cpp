@@ -39,7 +39,7 @@ bool Throws(Fn&& fn) {
 // centroids are member means, and the count lands near the target.
 void TestCapPartitionAndCount() {
   const auto table_values = utils::UniformTable(16, 5000);
-  const index::Corpus table(16, table_values);
+  const index::Corpus table = index::Corpus::CreateTemp(16, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 10}).fit(table);
   const auto chunks = algo::SplitCapped(
       coarse, table, {.max_points = 20, .target_clusters = 440});
@@ -70,7 +70,7 @@ void TestCapPartitionAndCount() {
 // much nearer on average than a random chunk.
 void TestChunksAreCompact() {
   const auto table_values = utils::UniformTable(8, 3000, 7);
-  const index::Corpus table(8, table_values);
+  const index::Corpus table = index::Corpus::CreateTemp(8, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 5}).fit(table);
   const auto chunks = algo::SplitCapped(coarse, table, {.max_points = 20});
   CHECK(chunks.size() >= 150);  // at least 3000 / 20
@@ -88,7 +88,7 @@ void TestChunksAreCompact() {
 
 void TestRejectsBadInput() {
   const auto table_values = utils::UniformTable(4, 100);
-  const index::Corpus table(4, table_values);
+  const index::Corpus table = index::Corpus::CreateTemp(4, table_values);
   const auto coarse = algo::KMeans({.num_clusters = 2}).fit(table);
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)algo::SplitCapped(coarse, table, {.max_points = 0}); }));

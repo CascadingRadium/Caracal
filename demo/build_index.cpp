@@ -8,11 +8,12 @@
 
 #include "demo/demo_util.hpp"
 #include "demo/fvecs/fvecs.hpp"
-#include "demo/random/vector_generator.hpp"
+#include "demo/random/synthetic_corpus.hpp"
 #include "src/algo/kmeans.hpp"
 #include "src/index/corpus.hpp"
 #include "src/index/index.hpp"
 #include "src/index/io/index_write.hpp"
+#include "src/io/read_io.hpp"
 
 namespace {
 
@@ -20,17 +21,28 @@ constexpr std::size_t kNumVectors = 100'000;
 constexpr std::size_t kDims = 128;
 constexpr float kFvecsScale = 1.0F / 255.0F;
 
-caracal::demo::FvecsCorpus LoadCorpus(int argc, char** argv) {
+caracal::index::Corpus LoadCorpus(int argc, char** argv,
+                                  const std::filesystem::path& index_path) {
+  using namespace caracal;
+  std::filesystem::path scratch = index_path;
+  scratch += ".corpus";
+  std::filesystem::create_directories(scratch.parent_path());
+
+  std::size_t dims = kDims;
   if (argc > 2) {
-    const auto fvecs = caracal::demo::ResolveRelative(argv[2]);
+    const auto fvecs = demo::ResolveRelative(argv[2]);
     const std::size_t max_rows = argc > 3
                                      ? std::strtoull(argv[3], nullptr, 10)
                                      : std::numeric_limits<std::size_t>::max();
     std::printf("Reading %s...\n", fvecs.c_str());
-    return caracal::demo::ReadFvecs(fvecs, max_rows, kFvecsScale);
+    dims = demo::ImportFvecs(fvecs, scratch, max_rows, kFvecsScale);
+  } else {
+    std::printf("Generating %zu vectors of %zu dims...\n", kNumVectors, kDims);
+    demo::GenerateCorpus(scratch, kDims, kNumVectors);
   }
-  std::printf("Generating %zu vectors of %zu dims...\n", kNumVectors, kDims);
-  return {kDims, caracal::demo::VectorGenerator(kDims, kNumVectors).release()};
+  index::Corpus corpus(io::ReadIO(scratch, io::ReadMode::kMap), dims);
+  std::filesystem::remove(scratch);
+  return corpus;
 }
 
 }  // namespace
@@ -41,21 +53,20 @@ int main(int argc, char** argv) {
     const std::filesystem::path path = demo::ResolvePath(argc, argv);
 
     demo::Stopwatch total;
-    const demo::FvecsCorpus loaded = LoadCorpus(argc, argv);
-    const index::Corpus table(loaded.dims, loaded.values);
+    const index::Corpus corpus = LoadCorpus(argc, argv, path);
     const auto num_clusters = static_cast<std::size_t>(
-        std::lround(std::sqrt(static_cast<double>(table.size()))));
-    std::printf("%zu vectors x %zu dims\n", table.size(), table.dims());
+        std::lround(std::sqrt(static_cast<double>(corpus.size()))));
+    std::printf("%zu vectors x %zu dims\n", corpus.size(), corpus.dims());
 
     std::printf("Clustering into %zu lists (k-means)...\n", num_clusters);
     demo::Stopwatch kmeans_time;
     auto clusters =
         algo::KMeans({.num_clusters = num_clusters, .max_iterations = 10})
-            .fit(table);
+            .fit(corpus);
     std::printf("  done in %.2f s\n", kmeans_time.Seconds());
 
     std::filesystem::create_directories(path.parent_path());
-    index::WriteIndex(path, clusters, table);
+    index::WriteIndex(path, clusters, corpus);
 
     std::printf("Wrote %s (%.1f MB) in %.2f s total\n", path.c_str(),
                 static_cast<double>(std::filesystem::file_size(path)) / 1e6,

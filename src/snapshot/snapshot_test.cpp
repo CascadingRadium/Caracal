@@ -76,7 +76,7 @@ std::filesystem::path BuildIndexFile() {
   static int next = 0;
   const auto path = TempPath("snapshot_" + std::to_string(next++) + ".bin");
   const auto table_values = utils::UniformTable(16, 2000);
-  const index::Corpus table(16, table_values);
+  const index::Corpus table = index::Corpus::CreateTemp(16, table_values);
   index::WriteIndex(path, algo::KMeans({.num_clusters = 20}).fit(table), table);
   return path;
 }
@@ -136,7 +136,7 @@ void TestProbeReturnsShuffledIdsOfNearestLists() {
   const index::Index& reference = *reference_ptr;
   const IndexHandle handle = MakeHandle();
   const auto queries_values = utils::UniformTable(16, 10, 5);
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   for (std::size_t q = 0; q < queries.size(); ++q) {
     const Snapshot snap = handle.NewSnapshot();
     const auto shuffled = snap.probe(Valid(snap, queries.vector(q), 5));
@@ -153,7 +153,7 @@ void TestSearchMatchesIndexWhateverTheShuffle() {
   const index::Index& reference = *reference_ptr;
   const IndexHandle handle = MakeHandle();
   const auto queries_values = utils::UniformTable(16, 20, 9);
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   for (const std::size_t nprobe : {1UL, 4UL, 20UL}) {
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto expected =
@@ -262,7 +262,7 @@ void TestEncryptedCentroidDistancesReconstruct() {
 
   const auto queries_values = utils::UniformTable(16, 3, 21);
 
-  const index::Corpus queries(16, queries_values);
+  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   for (std::size_t qi = 0; qi < queries.size(); ++qi) {
     const auto q8 = utils::Quantize8(queries.vector(qi));
     std::vector<seal::Ciphertext> enc_query;

@@ -1,35 +1,39 @@
 #include "demo/fvecs/fvecs.hpp"
 
 #include <cstdint>
-#include <cstring>
 #include <fstream>
+#include <span>
 #include <stdexcept>
 #include <stdfloat>
 #include <string>
 #include <vector>
 
+#include "src/io/write_io.hpp"
+
 namespace caracal::demo {
 
-FvecsTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
-                     float scale) {
-  std::ifstream in(path, std::ios::binary);
+std::size_t ImportFvecs(const std::filesystem::path& fvecs,
+                        const std::filesystem::path& out, std::size_t max_rows,
+                        float scale) {
+  std::ifstream in(fvecs, std::ios::binary);
   if (!in) {
-    throw std::runtime_error("ReadFvecs: cannot open " + path.string());
+    throw std::runtime_error("ImportFvecs: cannot open " + fvecs.string());
   }
+  io::WriteIO corpus(out);
 
   std::size_t dims = 0;
-  std::vector<std::float32_t> values;
+  std::size_t rows = 0;
   std::vector<float> record;
-  for (std::size_t row = 0; row < max_rows; ++row) {
+  for (; rows < max_rows; ++rows) {
     std::int32_t d = 0;
     if (!in.read(reinterpret_cast<char*>(&d), sizeof(d))) {
       if (in.gcount() == 0 && in.eof()) {
-        break;  // clean end of file
+        break;
       }
-      throw std::invalid_argument("ReadFvecs: truncated dimension field");
+      throw std::invalid_argument("ImportFvecs: truncated dimension field");
     }
     if (d <= 0 || (dims != 0 && static_cast<std::size_t>(d) != dims)) {
-      throw std::invalid_argument("ReadFvecs: bad or inconsistent dimension");
+      throw std::invalid_argument("ImportFvecs: bad or inconsistent dimension");
     }
     if (dims == 0) {
       dims = static_cast<std::size_t>(d);
@@ -37,16 +41,19 @@ FvecsTable ReadFvecs(const std::filesystem::path& path, std::size_t max_rows,
     }
     if (!in.read(reinterpret_cast<char*>(record.data()),
                  static_cast<std::streamsize>(dims * sizeof(float)))) {
-      throw std::invalid_argument("ReadFvecs: truncated record");
+      throw std::invalid_argument("ImportFvecs: truncated record");
     }
-    for (const float v : record) {
-      values.push_back(static_cast<std::float32_t>(v * scale));
+    for (float& v : record) {
+      v *= scale;
     }
+    corpus.Write({reinterpret_cast<const std::uint8_t*>(record.data()),
+                  record.size() * sizeof(float)});
   }
-  if (values.empty()) {
-    throw std::invalid_argument("ReadFvecs: no vectors in " + path.string());
+  if (rows == 0) {
+    throw std::invalid_argument(": no vectors in " + fvecs.string());
   }
-  return {dims, std::move(values)};
+  corpus.Close();
+  return dims;
 }
 
 }  // namespace caracal::demo

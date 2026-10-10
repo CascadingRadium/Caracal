@@ -71,7 +71,7 @@ std::filesystem::path TempDir() {
 // Builds a 2,000 x 16 index, writes it to disk, and returns the path.
 std::filesystem::path WriteIndex(const std::filesystem::path& path) {
   const auto table_values = UniformTable(16, 2000);
-  const Corpus table(16, table_values);
+  const Corpus table = Corpus::CreateTemp(16, table_values);
   caracal::index::WriteIndex(path, KMeans({.num_clusters = 20}).fit(table),
                              table);
   return path;
@@ -94,7 +94,7 @@ void TestSearchReturnsIdsMatchingTheIndex() {
 
   const auto queries_values = UniformTable(16, 10, 5);
 
-  const Corpus queries(16, queries_values);
+  const Corpus queries = Corpus::CreateTemp(16, queries_values);
   for (std::size_t q = 0; q < queries.size(); ++q) {
     const auto ids = service.Search(queries.vector(q), 10);
     const auto expected = reference.search(caracal::query::ValidateQuery(
@@ -232,7 +232,11 @@ void TestErrors() {
       [] { (void)QueryService::Open(TempDir() / "missing.bin"); }));
 
   const auto junk = TempDir() / "junk.bin";
-  WriteIO::Write(junk, std::vector<std::uint8_t>(64, 0xAB));
+  {
+    WriteIO out(junk);
+    out.Write(std::vector<std::uint8_t>(64, 0xAB));
+    out.Close();
+  }
   CHECK(Throws<std::invalid_argument>([&] { (void)QueryService::Open(junk); }));
 }
 
