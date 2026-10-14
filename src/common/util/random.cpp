@@ -31,7 +31,10 @@ std::vector<std::float32_t> UniformTable(std::size_t dims, std::size_t num_vecs,
 
 using yacl::crypto::SymmetricCrypto;
 
-AesCtrRng::AesCtrRng() : AesCtrRng(yacl::crypto::SecureRandU128()) {}
+AesCtrRng::AesCtrRng()
+    : aes_(std::make_unique<SymmetricCrypto>(
+          SymmetricCrypto::CryptoType::AES128_ECB,
+          yacl::crypto::SecureRandU128())) {}
 AesCtrRng::~AesCtrRng() = default;
 AesCtrRng::result_type AesCtrRng::operator()() {
   if (next_ == 2 * kBatchBlocks) {
