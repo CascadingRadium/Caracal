@@ -7,7 +7,7 @@
 
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
-#include "src/server/index/pack_layout.hpp"
+#include "src/common/pir/pack_layout.hpp"
 
 namespace caracal::server::index {
 

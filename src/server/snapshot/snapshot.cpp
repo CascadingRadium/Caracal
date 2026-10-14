@@ -6,23 +6,23 @@
 #include <stdexcept>
 #include <utility>
 
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/util/distance.hpp"
 #include "src/common/util/quantize.hpp"
-#include "src/server/index/pack_layout.hpp"
 
 namespace caracal::server::snapshot {
 
 namespace {
 
-using index::kIdBytes;
-using index::kNormBytes;
-using index::kNormLimit;
-using index::kPaddingId;
+using common::pir::kIdBytes;
+using common::pir::kNormBytes;
+using common::pir::kNormLimit;
+using common::pir::kPaddingId;
 
 void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   for (std::size_t b = 0; b < bytes; ++b) {
-    out[b] =
-        static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF);
+    out[b] = common::pir::PadValue(
+        static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF));
   }
 }
 
@@ -117,7 +117,7 @@ std::vector<std::uint32_t> Snapshot::pack_lists() const {
   for (std::size_t l = 0; l < num_lists(); ++l) {
     points = std::max(points, index_->list_size(l));
   }
-  const std::size_t point_values = index::PackedPointValues(d);
+  const std::size_t point_values = common::pir::PackedPointValues(d);
 
   std::vector<std::uint32_t> out(num_lists() * points * point_values);
   std::uint32_t* point = out.data();
@@ -127,11 +127,12 @@ std::vector<std::uint32_t> Snapshot::pack_lists() const {
       if (i < members.size()) {
         const std::vector<std::uint32_t> q =
             common::util::Quantize8(index_->corpus().vector(members[i]));
-        std::ranges::copy(q, point);
+        std::ranges::transform(q, point, common::pir::PadValue);
         PutBytes(members[i], kIdBytes, point + d);
         PutBytes(common::util::SquaredNorm(q), kNormBytes,
                  point + d + kIdBytes);
       } else {
+        std::fill_n(point, d, common::pir::PadValue(0));
         PutBytes(kPaddingId, kIdBytes, point + d);
         PutBytes(common::util::MaxQuantizedDistance(d), kNormBytes,
                  point + d + kIdBytes);

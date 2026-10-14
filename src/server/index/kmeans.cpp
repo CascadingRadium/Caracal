@@ -10,13 +10,13 @@
 #include <stdfloat>
 #include <utility>
 
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/util/distance.hpp"
-#include "src/server/index/pack_layout.hpp"
 
 namespace caracal::server::index {
 
 std::size_t DefaultNumLists(std::size_t num_vectors, std::size_t dims) {
-  const std::size_t m = PointsPerPlaintext(dims);
+  const std::size_t m = common::pir::PointsPerPlaintext(dims);
   return num_vectors > m ? (num_vectors + m - 1) / m : 1;
 }
 
@@ -201,7 +201,7 @@ KMeans::KMeans(KMeansOptions options) : options_(options) {
 }
 
 std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
-  (void)PointsPerPlaintext(corpus.dims());
+  (void)common::pir::PointsPerPlaintext(corpus.dims());
   const std::size_t n = corpus.size();
   const std::size_t t =
       options_.num_clusters.value_or(DefaultNumLists(n, corpus.dims()));

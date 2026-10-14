@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 
+#include "seal/seal.h"
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/protocol/channel.hpp"
@@ -39,7 +40,9 @@ struct PendingQuery {
   // After CentroidDistances: the server's share of each row's squared
   // centroid distance, mod t, in the snapshot's shuffled order, and the row
   // labels (shuffled list IDs) as sent to the client.
+  // The client's encrypted query is kept for the point distances (step 6).
   bool distances_done = false;
+  std::vector<seal::Ciphertext> encrypted_query = {};
   std::vector<std::uint32_t> centroid_distance_shares = {};
   std::vector<std::uint32_t> labels = {};
   // After SelectClusters: the server's shares of the selected rows'
@@ -52,6 +55,10 @@ struct PendingQuery {
   // fetched (mod 2^12, laid out as Snapshot::pack_lists). The server does
   // not know which label each one is.
   std::vector<std::vector<std::uint32_t>> list_shares = {};
+  // After NearestPoints: the server's shares of the k nearest points'
+  // (offset) distances and IDs, nearest first; the IDs were opened to the
+  // client only.
+  std::optional<common::mpc::SharedPairs> nearest = std::nullopt;
 };
 
 // Owns the database and answers a client's requests over a Channel,
@@ -107,6 +114,8 @@ class Server {
       const common::protocol::SelectClustersRequest& request);
   [[nodiscard]] common::protocol::Response HandleFetchLists(
       const common::protocol::FetchListsRequest& request);
+  [[nodiscard]] common::protocol::Response HandleNearestPoints(
+      const common::protocol::NearestPointsRequest& request);
   // The open session / query; throw std::runtime_error if there is none.
   ClientSession& OpenSession();
   PendingQuery& OpenQuery();

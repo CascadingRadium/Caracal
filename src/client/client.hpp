@@ -151,6 +151,27 @@ class Client {
       std::span<const std::uint32_t> labels,
       std::size_t parallelism = kDefaultFetchParallelism);
 
+  // Private steps 4-5 (Panther steps 6-8) on the lists `lists` came from:
+  // the k nearest of all the fetched points to this query's vector, by
+  // squared distance, nearest first; their IDs are opened to this client
+  // only. The server answers with the H2A shares of its inner products with
+  // the fetched points; then both run point_distances (step 6), ExactTopK
+  // (step 7) and open the IDs (step 8). Padding points are dropped, so fewer
+  // than k IDs come back only if fewer than k real points were fetched.
+  // Distances carry H2A's +-2, so near-ties may be ordered either way.
+  // Throws std::logic_error before Hello, without an MPC link or before
+  // CentroidDistanceShares, ServerError if the server rejects the request
+  // (k outside [1, fetched points], before FetchLists, or a second time in
+  // the query).
+  [[nodiscard]] std::vector<std::uint32_t> NearestPoints(
+      const FetchedLists& lists, std::size_t k);
+
+  // The whole private query: BeginQuery, CentroidDistanceShares,
+  // SelectClusters with the defaults, FetchLists, NearestPoints, EndQuery.
+  // Throws as those do.
+  [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(
+      std::span<const std::float32_t> query, std::size_t k);
+
   // The PIR parameters of this session's database (element_coeffs is the
   // length of one list in FetchedLists). Throws std::logic_error before
   // Hello.
@@ -173,6 +194,9 @@ class Client {
   std::unique_ptr<PirClient> pir_;
   // The session's database info (set by Hello).
   std::optional<common::protocol::DatabaseInfo> info_;
+  // The 8-bit quantized vector of the query in progress (set by
+  // CentroidDistanceShares).
+  std::vector<std::uint32_t> query8_;
   // MPC: the link, and the session over it, created at the first joint step
   // (session setup is itself joint; see common::mpc::Session).
   std::shared_ptr<yacl::link::Context> mpc_link_;

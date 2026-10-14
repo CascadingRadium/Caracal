@@ -458,6 +458,103 @@ void TestFetchSelectedListsByPir() {
   CHECK(shuffles_differ);
 }
 
+// Steps 6-8 over RPC: the k nearest of the fetched points, against the
+// plaintext distances of the same points. Two queries: a fresh vector, and a
+// database vector, whose own ID must come first (distance 0 must not wrap).
+// Then PrivateSearch, the whole query in one call.
+void TestNearestPoints() {
+  const auto table_values = common::util::UniformTable(16, 2000);
+  auto links = common::mpc::MakeInMemoryLinkPair("client_server_nearest");
+  Channel channel;
+  Server server(QueryService::Open(IndexPath(), {.nprobe = 4}), channel,
+                links[common::mpc::kServerRank]);
+  std::vector<PendingQuery> ended;  // written by the server thread
+  server.set_query_observer([&](const PendingQuery& q) { ended.push_back(q); });
+  std::thread server_thread([&] { (void)server.Run(); });
+
+  const auto fresh = common::util::UniformTable(16, 1, 77);
+  const std::array<std::vector<std::float32_t>, 2> queries = {
+      fresh, std::vector<std::float32_t>(table_values.begin() + 5 * 16,
+                                         table_values.begin() + 6 * 16)};
+  constexpr std::size_t kK = 10;
+  std::array<std::vector<std::uint32_t>, 2> selected, nearest;
+  std::vector<std::uint32_t> searched;
+  std::size_t refused = 0;
+  std::thread client_thread([&] {
+    Client client(channel, links[common::mpc::kClientRank]);
+    (void)client.Hello();
+    for (std::size_t q = 0; q < 2; ++q) {
+      client.BeginQuery();
+      const CentroidShareTable table =
+          client.CentroidDistanceShares(queries[q]);
+      selected[q] = client.SelectClusters(table);
+      const FetchedLists lists = client.FetchLists(selected[q]);
+      try {  // more than the fetched points
+        (void)client.NearestPoints(lists, 100000);
+      } catch (const ServerError&) {
+        ++refused;
+      }
+      nearest[q] = client.NearestPoints(lists, kK);
+      try {  // a second time in the same query
+        (void)client.NearestPoints(lists, kK);
+      } catch (const ServerError&) {
+        ++refused;
+      }
+      client.EndQuery();
+    }
+    searched = client.PrivateSearch(queries[1], kK);
+    client.Goodbye();
+    client.Shutdown();
+  });
+  client_thread.join();
+  server_thread.join();
+  CHECK(refused == 4);
+  CHECK(ended.size() == 3);
+
+  const std::size_t d = 16;
+  const std::size_t width = d + 6;
+  for (std::size_t q = 0; q < 2; ++q) {
+    CHECK(nearest[q].size() == kK);
+    CHECK(ended[q].nearest.has_value());
+    // Plaintext: every real point of the selected lists, by quantized
+    // distance (packed values are 4b + 1).
+    const auto packed = ended[q].snapshot.pack_lists();
+    const std::size_t len = packed.size() / ended[q].snapshot.shape().num_lists;
+    const auto q8 = common::util::Quantize8(queries[q]);
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> plain;  // (dist, id)
+    for (const std::uint32_t label : selected[q]) {
+      const std::size_t real = ended[q].snapshot.real_list_id(label);
+      for (std::size_t at = real * len; at < (real + 1) * len; at += width) {
+        std::uint32_t id = 0, dist = 0;
+        for (std::size_t b = 0; b < 3; ++b) {
+          id = (id << 8) | (packed[at + d + b] >> 2);
+        }
+        if (id == 0xFFFFFF) {
+          continue;
+        }
+        for (std::size_t i = 0; i < d; ++i) {
+          const auto diff = static_cast<std::int64_t>(packed[at + i] >> 2) -
+                            static_cast<std::int64_t>(q8[i]);
+          dist += static_cast<std::uint32_t>(diff * diff);
+        }
+        plain.emplace_back(dist, id);
+      }
+    }
+    std::ranges::sort(plain);
+    // Each returned ID is a fetched point whose distance is within H2A's
+    // error of the plaintext rank's distance.
+    for (std::size_t i = 0; i < kK; ++i) {
+      const auto it =
+          std::ranges::find(plain, nearest[q][i],
+                            &std::pair<std::uint32_t, std::uint32_t>::second);
+      CHECK(it != plain.end());
+      CHECK(it->first + 4 >= plain[i].first && it->first <= plain[i].first + 4);
+    }
+  }
+  CHECK(nearest[1][0] == 5);
+  CHECK(searched.size() == kK && searched[0] == 5);
+}
+
 }  // namespace
 
 int main() {
@@ -469,6 +566,7 @@ int main() {
   TestPrivateClusterSelection();
   TestLifecycleOrder();
   TestFetchSelectedListsByPir();
+  TestNearestPoints();
   std::puts("client_server_test: all checks passed");
   return 0;
 }

@@ -14,10 +14,10 @@
 #include "src/common/he/bfv.hpp"
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/pir/pir_params.hpp"
 #include "src/common/protocol/messages.hpp"
 #include "src/common/util/quantize.hpp"
-#include "src/server/index/pack_layout.hpp"
 
 namespace caracal::asserts {
 
@@ -26,17 +26,20 @@ using common::mpc::kClientRank;
 using common::mpc::kDefaultShareBits;
 using common::mpc::kServerRank;
 using common::mpc::SecureTopKOptions;
+using common::pir::kIdBytes;
+using common::pir::kMaxDims;
+using common::pir::kNormLimit;
+using common::pir::kPadBits;
+using common::pir::kPaddingId;
+using common::pir::kPadPattern;
 using common::pir::kPirLayer0ModulusBits;
 using common::pir::kPirLayer1ModulusBits;
 using common::pir::kPirPlainBits;
 using common::pir::kPirPlainModulus;
 using common::pir::kPirPolyDegree;
+using common::pir::kUnpaddedBits;
 using common::util::kQuantMax;
 using common::util::MaxQuantizedDistance;
-using server::index::kIdBytes;
-using server::index::kMaxDims;
-using server::index::kNormLimit;
-using server::index::kPaddingId;
 namespace protocol = common::protocol;
 
 inline constexpr std::uint64_t kCompareLimit =
@@ -88,17 +91,20 @@ static_assert(MaxQuantizedDistance(128) < kNormLimit);
 static_assert(MaxQuantizedDistance(258) < kNormLimit &&
               MaxQuantizedDistance(259) >= kNormLimit);
 static_assert(kMaxDims == 4090);
+static_assert(kUnpaddedBits == 10 && kPadPattern == 1 && kPadBits == 2);
+static_assert(8 + 1 < kUnpaddedBits);
+static_assert(((0xFFU << kPadBits) | kPadPattern) + 1 < kPirPlainModulus);
 
 static_assert(
     std::is_same_v<
         protocol::Request,
-        std::variant<protocol::InfoRequest, protocol::SearchRequest,
-                     protocol::GetVectorsRequest, protocol::ShutdownRequest,
-                     protocol::HelloRequest, protocol::GoodbyeRequest,
-                     protocol::BeginQueryRequest, protocol::EndQueryRequest,
-                     protocol::CentroidDistancesRequest,
-                     protocol::SelectClustersRequest,
-                     protocol::FetchListsRequest>>);
+        std::variant<
+            protocol::InfoRequest, protocol::SearchRequest,
+            protocol::GetVectorsRequest, protocol::ShutdownRequest,
+            protocol::HelloRequest, protocol::GoodbyeRequest,
+            protocol::BeginQueryRequest, protocol::EndQueryRequest,
+            protocol::CentroidDistancesRequest, protocol::SelectClustersRequest,
+            protocol::FetchListsRequest, protocol::NearestPointsRequest>>);
 
 static_assert(client::kDefaultFetchParallelism >= 1);
 

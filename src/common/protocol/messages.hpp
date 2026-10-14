@@ -49,11 +49,16 @@ struct FetchListsRequest {
   std::size_t parallelism = 1;
 };
 
-using Request =
-    std::variant<InfoRequest, SearchRequest, GetVectorsRequest, ShutdownRequest,
-                 HelloRequest, GoodbyeRequest, BeginQueryRequest,
-                 EndQueryRequest, CentroidDistancesRequest,
-                 SelectClustersRequest, FetchListsRequest>;
+// Steps 6-7 over the fetched lists: the k nearest points.
+struct NearestPointsRequest {
+  std::size_t k = 0;
+};
+
+using Request = std::variant<InfoRequest, SearchRequest, GetVectorsRequest,
+                             ShutdownRequest, HelloRequest, GoodbyeRequest,
+                             BeginQueryRequest, EndQueryRequest,
+                             CentroidDistancesRequest, SelectClustersRequest,
+                             FetchListsRequest, NearestPointsRequest>;
 
 struct DatabaseInfo {
   std::size_t dims = 0;
@@ -95,10 +100,18 @@ struct FetchListsResponse {
   std::vector<std::vector<std::vector<std::uint8_t>>> replies;
 };
 
-using Response = std::variant<DatabaseInfo, SearchResponse, GetVectorsResponse,
-                              ShutdownResponse, HelloResponse, GoodbyeResponse,
-                              BeginQueryResponse, EndQueryResponse,
-                              CentroidDistancesResponse, SelectClustersResponse,
-                              FetchListsResponse, ErrorResponse>;
+// The H2A ciphertexts of the server's inner products with the fetched points
+// (one coefficient per point), and the number of points.
+struct NearestPointsResponse {
+  std::vector<std::vector<std::uint8_t>> ciphertexts;
+  std::size_t points = 0;
+};
+
+using Response =
+    std::variant<DatabaseInfo, SearchResponse, GetVectorsResponse,
+                 ShutdownResponse, HelloResponse, GoodbyeResponse,
+                 BeginQueryResponse, EndQueryResponse,
+                 CentroidDistancesResponse, SelectClustersResponse,
+                 FetchListsResponse, NearestPointsResponse, ErrorResponse>;
 
 }  // namespace caracal::common::protocol

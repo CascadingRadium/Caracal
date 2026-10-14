@@ -4,9 +4,12 @@
 #include <stdexcept>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "src/common/he/bfv.hpp"
+#include "src/common/mpc/point_distances.hpp"
 #include "src/common/mpc/secure_topk.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/util/parallel.hpp"
 #include "src/common/util/quantize.hpp"
 
@@ -30,6 +33,8 @@ using common::protocol::GoodbyeResponse;
 using common::protocol::HelloRequest;
 using common::protocol::HelloResponse;
 using common::protocol::InfoRequest;
+using common::protocol::NearestPointsRequest;
+using common::protocol::NearestPointsResponse;
 using common::protocol::Request;
 using common::protocol::Response;
 using common::protocol::SearchRequest;
@@ -164,7 +169,7 @@ const common::pir::PirParams& Client::pir_params() const {
 
 CentroidShareTable Client::CentroidDistanceShares(
     std::span<const std::float32_t> query) {
-  const std::vector<std::uint32_t> q8 = common::util::Quantize8(query);
+  std::vector<std::uint32_t> q8 = common::util::Quantize8(query);
   const std::uint64_t q2 = common::util::SquaredNorm(q8);
   const std::uint64_t t = he_.plain_modulus();
   const std::size_t n = he_.poly_degree();
@@ -198,6 +203,7 @@ CentroidShareTable Client::CentroidDistanceShares(
     }
   }
   table.bytes_received += table.labels.size() * sizeof(std::uint32_t);
+  query8_ = std::move(q8);
   return table;
 }
 
@@ -240,6 +246,72 @@ std::vector<std::uint32_t> Client::SelectClusters(
           .ApproxTopK(mine, nprobe, num_bins);
   return common::mpc::RevealTo(*mpc_, winners.ids, common::mpc::kClientRank,
                                bits);
+}
+
+std::vector<std::uint32_t> Client::NearestPoints(const FetchedLists& lists,
+                                                 std::size_t k) {
+  if (!info_.has_value()) {
+    throw std::logic_error("Client::NearestPoints: call Hello first");
+  }
+  if (mpc_link_ == nullptr) {
+    throw std::logic_error("Client::NearestPoints: no MPC link");
+  }
+  if (query8_.size() != info_->dims) {
+    throw std::logic_error(
+        "Client::NearestPoints: call CentroidDistanceShares first");
+  }
+  const std::size_t bits = he_.params().plain_bits;
+  const std::size_t n = he_.poly_degree();
+  std::vector<std::uint32_t> shares;
+  for (const auto& list : lists.shares) {
+    shares.insert(shares.end(), list.begin(), list.end());
+  }
+
+  std::lock_guard lock(mu_);
+  channel_.SendRequest(NearestPointsRequest{k});
+  const Response response = channel_.ReceiveResponse();
+  if (const auto* error = std::get_if<ErrorResponse>(&response)) {
+    throw ServerError(error->message);  // the server will not join the MPC
+  }
+  const auto* reply = std::get_if<NearestPointsResponse>(&response);
+  const std::size_t width = common::pir::PackedPointValues(info_->dims);
+  if (reply == nullptr || reply->points * width != shares.size() ||
+      reply->ciphertexts.size() != (reply->points + n - 1) / n) {
+    throw std::logic_error("Client: unexpected NearestPoints response");
+  }
+
+  std::vector<std::uint32_t> ip_shares(reply->points);
+  for (std::size_t c = 0; c < reply->ciphertexts.size(); ++c) {
+    const std::vector<std::uint64_t> plain = he_.Decrypt(
+        common::he::LoadCiphertext(he_.context(), reply->ciphertexts[c]));
+    for (std::size_t i = 0; i < n && c * n + i < reply->points; ++i) {
+      ip_shares[c * n + i] = static_cast<std::uint32_t>(plain[i]);
+    }
+  }
+
+  if (mpc_ == nullptr) {  // joint setup, at the same time as the server's
+    mpc_ = std::make_unique<common::mpc::Session>(mpc_link_);
+  }
+  const common::mpc::SharedPairs pairs =
+      common::mpc::PointDistances(*mpc_, info_->dims)
+          .Client(shares, query8_, ip_shares);
+  const common::mpc::SharedPairs nearest =
+      common::mpc::SecureTopK(*mpc_, {.bits = bits}).ExactTopK(pairs, k);
+  std::vector<std::uint32_t> ids =
+      common::mpc::RevealTo(*mpc_, nearest.ids, common::mpc::kClientRank, bits);
+  std::erase(ids, common::pir::kPaddingId);
+  return ids;
+}
+
+std::vector<std::uint32_t> Client::PrivateSearch(
+    std::span<const std::float32_t> query, std::size_t k) {
+  BeginQuery();
+  const CentroidShareTable table = CentroidDistanceShares(query);
+  const std::vector<std::uint32_t> labels = SelectClusters(table);
+  const FetchedLists lists = FetchLists(labels);
+  std::vector<std::uint32_t> ids = NearestPoints(lists, k);
+  EndQuery();
+  return ids;
 }
 
 }  // namespace caracal::client

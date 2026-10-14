@@ -57,3 +57,37 @@ cc_test(
         "@yacl//yacl/link:context",
     ],
 )
+
+# Panther step 6 after PIR: PIR shares of the fetched points -> shares of
+# their distances to the query and their IDs (SPU Cheetah OT).
+cc_library(
+    name = "point_distances",
+    srcs = ["point_distances.cpp"],
+    hdrs = ["point_distances.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":secure_topk",
+        ":session",
+        "//src/common/pir:pack_layout",
+        "@spulib//libspu/core:context",
+        "@spulib//libspu/core:ndarray_ref",
+        "@spulib//libspu/core:type",
+        "@spulib//libspu/mpc/cheetah:state",
+        "@spulib//libspu/mpc/cheetah/ot",
+        "@yacl//yacl/crypto/rand",
+    ],
+)
+
+cc_test(
+    name = "point_distances_test",
+    size = "medium",
+    srcs = ["point_distances_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":point_distances",
+        ":secure_topk",
+        ":session",
+        "//src/common/pir:pack_layout",
+        "@yacl//yacl/link:context",
+    ],
+)

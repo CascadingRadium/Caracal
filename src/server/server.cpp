@@ -1,12 +1,15 @@
 #include "src/server/server.hpp"
 
 #include <exception>
+#include <memory>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <variant>
 
 #include "src/common/he/bfv.hpp"
+#include "src/common/mpc/point_distances.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/server/query/query.hpp"
 
 namespace caracal::server {
@@ -30,6 +33,8 @@ using common::protocol::GoodbyeResponse;
 using common::protocol::HelloRequest;
 using common::protocol::HelloResponse;
 using common::protocol::InfoRequest;
+using common::protocol::NearestPointsRequest;
+using common::protocol::NearestPointsResponse;
 using common::protocol::Request;
 using common::protocol::Response;
 using common::protocol::SearchRequest;
@@ -150,6 +155,7 @@ Response Server::HandleCentroidDistances(const CentroidDistancesRequest& r) {
   // The server's shares stay here for the next protocol steps.
   q.centroid_distance_shares = std::move(table.server_shares);
   q.labels = table.labels;
+  q.encrypted_query = std::move(enc_query);
   q.distances_done = true;
 
   CentroidDistancesResponse response;
@@ -229,6 +235,62 @@ Response Server::HandleFetchLists(const FetchListsRequest& r) {
   return response;
 }
 
+Response Server::HandleNearestPoints(const NearestPointsRequest& r) {
+  if (mpc_link_ == nullptr) {
+    throw std::runtime_error("server has no MPC link");
+  }
+  ClientSession& s = OpenSession();
+  PendingQuery& q = OpenQuery();
+  if (q.list_shares.empty()) {
+    throw std::runtime_error("no lists fetched: call FetchLists first");
+  }
+  if (q.nearest.has_value()) {
+    throw std::runtime_error("NearestPoints already ran in this query");
+  }
+  const std::size_t bits = s.he->params().plain_bits;
+  if (bits != common::mpc::kDefaultShareBits) {
+    throw std::runtime_error("NearestPoints needs 24-bit distance shares");
+  }
+  const std::size_t dims = service_.dims();
+  std::vector<std::uint32_t> shares;
+  for (const auto& list : q.list_shares) {
+    shares.insert(shares.end(), list.begin(), list.end());
+  }
+  const std::size_t points =
+      shares.size() / common::pir::PackedPointValues(dims);
+  if (r.k == 0 || r.k > points) {
+    throw std::invalid_argument("NearestPoints needs 1 <= k <= fetched points");
+  }
+
+  // Step 6, server's local part: unpad masks first, so its share of every
+  // coordinate is fixed; then <q, share> under the client's key, by H2A.
+  auto prepared = std::make_shared<common::mpc::ServerPointShares>(
+      common::mpc::PointDistances::PrepareServer(shares, dims));
+  std::vector<seal::Ciphertext> cts =
+      s.he->InnerProducts(q.encrypted_query, prepared->coordinate_rows, dims);
+  std::vector<std::uint32_t> ip_shares = s.he->H2A(cts, points);
+
+  after_response_ = [this, prepared, ip_shares = std::move(ip_shares), dims,
+                     bits, k = r.k] {
+    PendingQuery& query = *query_;
+    common::mpc::Session& session = Mpc();
+    const common::mpc::SharedPairs pairs =
+        common::mpc::PointDistances(session, dims).Server(*prepared, ip_shares);
+    common::mpc::SharedPairs nearest =
+        common::mpc::SecureTopK(session, {.bits = bits}).ExactTopK(pairs, k);
+    // Step 8: open the IDs to the client only.
+    (void)common::mpc::RevealTo(session, nearest.ids, common::mpc::kClientRank,
+                                bits);
+    query.nearest = std::move(nearest);
+  };
+
+  NearestPointsResponse response{.ciphertexts = {}, .points = points};
+  for (const seal::Ciphertext& ct : cts) {
+    response.ciphertexts.push_back(common::he::SaveSeal(ct));
+  }
+  return response;
+}
+
 Response Server::Handle(const Request& request) {
   try {
     return std::visit(
@@ -277,6 +339,8 @@ Response Server::Handle(const Request& request) {
             return HandleSelectClusters(r);
           } else if constexpr (std::is_same_v<T, FetchListsRequest>) {
             return HandleFetchLists(r);
+          } else if constexpr (std::is_same_v<T, NearestPointsRequest>) {
+            return HandleNearestPoints(r);
           } else {
             return ShutdownResponse{};
           }

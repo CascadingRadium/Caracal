@@ -14,3 +14,24 @@ cc_library(
         "@seal//:seal",
     ],
 )
+
+# How a point is packed into PIR plaintext coefficients (Snapshot::pack_lists):
+# shared with the index build, so lists are sized to fill one plaintext, and
+# with the client, which reads its shares of fetched points.
+cc_library(
+    name = "pack_layout",
+    srcs = ["pack_layout.cpp"],
+    hdrs = ["pack_layout.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [":pir_params"],
+)
+
+cc_test(
+    name = "pack_layout_test",
+    srcs = ["pack_layout_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":pack_layout",
+        ":pir_params",
+    ],
+)

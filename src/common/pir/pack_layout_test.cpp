@@ -1,4 +1,4 @@
-#include "src/server/index/pack_layout.hpp"
+#include "src/common/pir/pack_layout.hpp"
 
 #include <cstddef>
 #include <cstdio>
@@ -16,10 +16,11 @@ namespace {
     }                                                                       \
   } while (false)
 
+using caracal::common::pir::kMaxDims;
 using caracal::common::pir::kPirPolyDegree;
-using caracal::server::index::kMaxDims;
-using caracal::server::index::PackedPointValues;
-using caracal::server::index::PointsPerPlaintext;
+using caracal::common::pir::PackedPointValues;
+using caracal::common::pir::PadValue;
+using caracal::common::pir::PointsPerPlaintext;
 
 template <typename E, typename Fn>
 bool Throws(Fn&& fn) {
@@ -64,6 +65,13 @@ void TestRejectsUnsupportedDims() {
       [] { (void)PointsPerPlaintext(kPirPolyDegree); }));
 }
 
+void TestPadValue() {
+  CHECK(PadValue(0) == 1);
+  CHECK(PadValue(1) == 5);
+  CHECK(PadValue(0xFF) == 1021);
+  CHECK(Throws<std::invalid_argument>([] { (void)PadValue(0x100); }));
+}
+
 }  // namespace
 
 int main() {
@@ -71,6 +79,7 @@ int main() {
   TestPointsPerPlaintext();
   TestEveryWidthFillsOnePlaintext();
   TestRejectsUnsupportedDims();
+  TestPadValue();
   std::puts("pack_layout_test: all checks passed");
   return 0;
 }

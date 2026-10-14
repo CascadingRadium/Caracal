@@ -7,6 +7,7 @@
 #include <stdfloat>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "demo/demo_util.hpp"
@@ -37,6 +38,9 @@ struct Outcome {
   std::vector<std::uint32_t> selected_labels;
   std::optional<client::FetchedLists> fetched;
   std::size_t pir_element_size = 0;
+  // Steps 6-8: the private result, and plaintext Search's for query 0.
+  std::vector<std::uint32_t> nearest;
+  std::vector<std::uint32_t> plain_search;
   std::optional<server::PendingQuery> server_half;
 };
 
@@ -94,6 +98,7 @@ void ClientMain(common::protocol::Channel& channel,
       Log("client", "Search(query %zu, k=%zu) ->%s\n", q, kK, Ids(ids).c_str());
       if (q == 0) {
         first = ids;
+        outcome.plain_search = ids;
       }
     }
 
@@ -163,6 +168,13 @@ void ClientMain(common::protocol::Channel& channel,
         pir_time.Seconds(),
         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
         static_cast<double>(outcome.fetched->bytes_received) / 1e6);
+
+    // ---- Private steps 4-5 (Panther steps 6-8): distances to the fetched
+    // points, exact top-k, IDs opened to the client.
+    demo::Stopwatch nearest_time;
+    outcome.nearest = client.NearestPoints(*outcome.fetched, kK);
+    Log("client", "NearestPoints(k=%zu) -> in %.3f s:%s\n", kK,
+        nearest_time.Seconds(), Ids(outcome.nearest).c_str());
     client.EndQuery();
     Log("client", "EndQuery -> the server destroyed the snapshot and shares\n");
 
@@ -286,6 +298,44 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
       "list behind each label in %zu of %zu values, max error %llu\n",
       fetched.size(), pir_exact, fetched.size() * len,
       static_cast<unsigned long long>(pir_max_err));
+
+  // Steps 6-8 against plaintext: the k nearest real points of the fetched
+  // lists by quantized distance (packed values are 4b + 1).
+  const std::size_t d = index.dims();
+  const std::size_t width = d + 6;
+  std::vector<std::pair<std::uint64_t, std::uint32_t>> plain;
+  for (const std::uint32_t label : outcome.selected_labels) {
+    const std::size_t real = s.snapshot.real_list_id(label);
+    for (std::size_t at = real * len; at < (real + 1) * len; at += width) {
+      std::uint32_t id = 0;
+      for (std::size_t b = 0; b < 3; ++b) {
+        id = (id << 8) | (lists[at + d + b] >> 2);
+      }
+      if (id == 0xFFFFFF) {
+        continue;
+      }
+      std::uint64_t dist = 0;
+      for (std::size_t j = 0; j < d; ++j) {
+        const std::int64_t diff =
+            std::int64_t{lists[at + j] >> 2} - std::int64_t{q8[j]};
+        dist += static_cast<std::uint64_t>(diff * diff);
+      }
+      plain.emplace_back(dist, id);
+    }
+  }
+  std::ranges::sort(plain);
+  std::size_t same = 0, in_search = 0;
+  for (std::size_t i = 0; i < std::min(kK, plain.size()); ++i) {
+    same += std::ranges::count(outcome.nearest, plain[i].second);
+  }
+  for (const std::uint32_t id : outcome.nearest) {
+    in_search += std::ranges::count(outcome.plain_search, id);
+  }
+  Log("main",
+      "check: NearestPoints returned %zu IDs; %zu of them are the plaintext "
+      "%zu nearest of the %zu fetched points; %zu are in plaintext "
+      "Search's top %zu\n",
+      outcome.nearest.size(), same, kK, plain.size(), in_search, kK);
 }
 
 }  // namespace

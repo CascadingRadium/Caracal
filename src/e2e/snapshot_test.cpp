@@ -115,18 +115,23 @@ struct PackedPoint {
 };
 
 // Point `i` of `element`: `dims` coordinates, then the ID and the norm in 3
-// bytes each, most significant first.
+// bytes each, most significant first. Every value is a byte b stored as
+// 4b + 1 (common::pir::PadValue).
 PackedPoint UnpackPoint(std::span<const std::uint32_t> element,
                         std::size_t dims, std::size_t i) {
   const auto bytes = [](std::span<const std::uint32_t> in) {
     std::uint32_t value = 0;
     for (const std::uint32_t b : in) {
-      value = (value << 8) | b;
+      value = (value << 8) | (b >> 2);
     }
     return value;
   };
   const auto p = element.subspan(i * (dims + 6), dims + 6);
-  return {.coords = {p.begin(), p.begin() + dims},
+  std::vector<std::uint32_t> coords(p.begin(), p.begin() + dims);
+  for (std::uint32_t& c : coords) {
+    c >>= 2;
+  }
+  return {.coords = std::move(coords),
           .id = bytes(p.subspan(dims, 3)),
           .norm = bytes(p.subspan(dims + 3, 3))};
 }
@@ -284,7 +289,8 @@ void TestPackListsRoundTrip() {
   const IndexHandle handle(path);
   const auto packed = handle.NewSnapshot().pack_lists();
   CHECK(packed == handle.NewSnapshot().pack_lists());
-  CHECK(std::ranges::all_of(packed, [](std::uint32_t v) { return v <= 0xFF; }));
+  CHECK(std::ranges::all_of(
+      packed, [](std::uint32_t v) { return v <= 0x3FD && (v & 3) == 1; }));
 
   std::size_t longest = 0;
   for (std::size_t l = 0; l < index.num_lists(); ++l) {
