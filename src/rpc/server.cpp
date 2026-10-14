@@ -195,7 +195,7 @@ Response Server::Handle(const Request& request) {
                               .num_lists = service_.num_lists(),
                               .nprobe = service_.nprobe()};
             try {
-              info.pir_points_per_list = service_.pir_layout().points_per_list;
+              info.pir_element_size = service_.pir_params().element_coeffs;
             } catch (const std::invalid_argument&) {
               // The index does not fit the PIR layout: 0, Hello refused.
             }

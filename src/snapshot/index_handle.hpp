@@ -4,14 +4,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <optional>
-#include <random>
 
 #include "src/index/index.hpp"
-#include "src/pir/seal_pir.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
+#include "src/utils/random.hpp"
 
 namespace caracal::snapshot {
 
@@ -24,30 +21,17 @@ class IndexHandle {
   IndexHandle() = delete;
   IndexHandle(const IndexHandle&) = delete;
   IndexHandle& operator=(const IndexHandle&) = delete;
-  explicit IndexHandle(const std::filesystem::path& path,
-                       IndexHandleOptions options = {});
   IndexHandle(IndexHandle&&) noexcept = default;
   IndexHandle& operator=(IndexHandle&&) noexcept = default;
 
+  explicit IndexHandle(const std::filesystem::path& path,
+                       IndexHandleOptions options = {});
   [[nodiscard]] Snapshot NewSnapshot() const;
-  [[nodiscard]] PirLayout pir_layout() const;
-  [[nodiscard]] pir::PirParams pir_params() const;
-  [[nodiscard]] const pir::PirDatabase& pir_database() const;
 
  private:
-  struct PirStore {
-    std::once_flag once;
-    std::optional<pir::PirDatabase> db;
-  };
-  struct SeededRng {
-    explicit SeededRng(std::uint64_t seed) : rng(seed) {}
-    std::mutex mu;
-    std::mt19937_64 rng;
-  };
   std::shared_ptr<const index::Index> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
-  std::unique_ptr<SeededRng> seeded_;
-  std::shared_ptr<PirStore> pir_ = std::make_shared<PirStore>();
+  std::unique_ptr<utils::SeededRng> seeded_;
 };
 
 }  // namespace caracal::snapshot

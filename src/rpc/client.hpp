@@ -15,7 +15,6 @@
 #include "src/pir/seal_pir.hpp"
 #include "src/rpc/channel.hpp"
 #include "src/rpc/messages.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
 
 namespace caracal::rpc {
@@ -34,7 +33,7 @@ struct CentroidShareTable {
 
 // The client's half of one list fetched by private step 3 (PIR). Added to
 // the server's half mod 2^12 it gives the list's packed values (laid out as
-// Client::pir_layout()), +-1 per value.
+// Snapshot::pack_lists), +-1 per value.
 struct ListShare {
   std::vector<std::uint32_t> shares;
   // Communication for this step.
@@ -135,9 +134,9 @@ class Client {
   // lists.
   [[nodiscard]] ListShare SelectSingle(std::uint32_t label);
 
-  // The PIR element layout of this session's database, to read ListShares.
-  // Throws std::logic_error before Hello.
-  [[nodiscard]] const snapshot::PirLayout& pir_layout() const;
+  // The PIR parameters of this session's database (element_coeffs is the
+  // length of a ListShare). Throws std::logic_error before Hello.
+  [[nodiscard]] const pir::PirParams& pir_params() const;
 
   // The client's HE instance for distances (holds the secret key).
   [[nodiscard]] utils::HeClient& he() noexcept { return he_; }
@@ -151,10 +150,9 @@ class Client {
   std::mutex mu_;  // one request in flight at a time
   utils::HeClient he_;
   // PIR: an HE block per layer (made at construction), and the PIR client
-  // and layout for the session's database (set by Hello).
+  // for the session's database (set by Hello).
   std::array<std::unique_ptr<utils::HeClient>, 2> pir_he_;
   std::unique_ptr<pir::PirClient> pir_;
-  snapshot::PirLayout pir_layout_;
   // MPC: the link, and the session over it, created at the first joint step
   // (session setup is itself joint; see mpc::Session).
   std::shared_ptr<yacl::link::Context> mpc_link_;

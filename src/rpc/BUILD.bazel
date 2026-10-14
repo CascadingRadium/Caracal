@@ -50,7 +50,6 @@ cc_library(
         "//src/mpc:secure_topk",
         "//src/mpc:session",
         "//src/pir:seal_pir",
-        "//src/snapshot:pir_layout",
         "//src/utils:bfv",
         "//src/utils:he_client",
         "//src/utils:quantize",
@@ -82,7 +81,7 @@ cc_test(
         "//src/index:index",
         "//src/mpc:session",
         "//src/pir:seal_pir",
-        "//src/snapshot:pir_layout",
+        "//src/snapshot",
         "//src/utils:quantize",
     ],
 )

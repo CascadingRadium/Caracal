@@ -11,6 +11,22 @@
 
 namespace caracal::snapshot {
 
+namespace {
+
+constexpr std::size_t kIdBytes = 3;
+constexpr std::size_t kNormBytes = 3;
+constexpr std::uint32_t kPaddingId = 0xFFFFFF;
+constexpr std::uint64_t kThreeBytes = std::uint64_t{1} << 24;
+
+void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
+  for (std::size_t b = 0; b < bytes; ++b) {
+    out[b] =
+        static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF);
+  }
+}
+
+}  // namespace
+
 Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
                    std::shared_ptr<const QuantizedCentroids> quantized,
                    std::vector<std::uint32_t> shuffled_to_real)
@@ -31,13 +47,6 @@ Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
     seen[real] = true;
     real_to_shuffled_[real] = static_cast<std::uint32_t>(s);
   }
-}
-
-std::size_t Snapshot::shuffled_list_id(std::size_t real_id) const {
-  if (real_id >= real_to_shuffled_.size()) {
-    throw std::out_of_range("Snapshot: real list ID out of range");
-  }
-  return real_to_shuffled_[real_id];
 }
 
 std::vector<std::float32_t> Snapshot::centroid_distances(
@@ -90,9 +99,44 @@ pir::Answer Snapshot::pir_select_single(
     throw std::invalid_argument(
         "Snapshot::pir_select_single: PIR not made for this index");
   }
-  // Grid cell s holds real list shuffled_to_real_[s], so the cell the client
-  // selects is its shuffled label.
   return pir.Respond(pir.DecodeSelector(selector), db, shuffled_to_real_);
+}
+
+std::vector<std::uint32_t> Snapshot::pack_lists() const {
+  const std::size_t d = index_->dims();
+  if (index_->num_vectors() >= kPaddingId) {
+    throw std::invalid_argument(
+        "Snapshot::pack_lists: vector IDs do not fit in 3 bytes");
+  }
+  if (utils::MaxQuantizedDistance(d) >= kThreeBytes) {
+    throw std::invalid_argument(
+        "Snapshot::pack_lists: squared norms do not fit in 3 bytes");
+  }
+  std::size_t points = 0;
+  for (std::size_t l = 0; l < num_lists(); ++l) {
+    points = std::max(points, index_->list_size(l));
+  }
+  const std::size_t point_values = d + kIdBytes + kNormBytes;
+
+  std::vector<std::uint32_t> out(num_lists() * points * point_values);
+  std::uint32_t* point = out.data();
+  for (std::size_t l = 0; l < num_lists(); ++l) {
+    const auto members = index_->list(l);
+    for (std::size_t i = 0; i < points; ++i, point += point_values) {
+      if (i < members.size()) {
+        const std::vector<std::uint32_t> q =
+            utils::Quantize8(index_->corpus().vector(members[i]));
+        std::ranges::copy(q, point);
+        PutBytes(members[i], kIdBytes, point + d);
+        PutBytes(utils::SquaredNorm(q), kNormBytes, point + d + kIdBytes);
+      } else {
+        PutBytes(kPaddingId, kIdBytes, point + d);
+        PutBytes(utils::MaxQuantizedDistance(d), kNormBytes,
+                 point + d + kIdBytes);
+      }
+    }
+  }
+  return out;
 }
 
 std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {
@@ -100,19 +144,6 @@ std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {
     throw std::out_of_range("Snapshot: shuffled list ID out of range");
   }
   return shuffled_to_real_[shuffled_id];
-}
-
-std::span<const std::float32_t> Snapshot::centroid(
-    std::size_t shuffled_id) const {
-  return index_->centroid(real_list_id(shuffled_id));
-}
-
-std::span<const std::uint32_t> Snapshot::list(std::size_t shuffled_id) const {
-  return index_->list(real_list_id(shuffled_id));
-}
-
-std::size_t Snapshot::list_size(std::size_t shuffled_id) const {
-  return index_->list_size(real_list_id(shuffled_id));
 }
 
 std::vector<std::size_t> Snapshot::probe(const query::Query& query) const {

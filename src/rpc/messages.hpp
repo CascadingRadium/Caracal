@@ -120,10 +120,9 @@ struct DatabaseInfo {
   std::size_t num_vectors = 0;
   std::size_t num_lists = 0;
   std::size_t nprobe = 0;
-  // PIR: points per padded list (the longest list's length), which with
-  // dims fixes the PIR element layout (snapshot::PirLayout). 0 if the index
-  // does not fit the layout; then Hello is refused.
-  std::size_t pir_points_per_list = 0;
+  // PIR: values per element (one list as Snapshot::pack_lists lays it
+  // out). 0 if the index does not fit the layout; then Hello is refused.
+  std::size_t pir_element_size = 0;
 };
 
 // Answer to SearchRequest: IDs only, nearest first.

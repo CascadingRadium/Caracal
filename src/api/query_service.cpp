@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "src/snapshot/snapshot.hpp"
 
@@ -20,14 +21,31 @@ QueryService QueryService::Open(const std::filesystem::path& path,
   return QueryService(std::move(handle), options.nprobe);
 }
 
-query::IndexShape QueryService::ShapeOf(const snapshot::IndexHandle& handle) {
-  return handle.NewSnapshot().shape();
+QueryService::QueryService(snapshot::IndexHandle handle, std::size_t nprobe)
+    : handle_(std::move(handle)) {
+  const snapshot::Snapshot snap = handle_.NewSnapshot();
+  shape_ = snap.shape();
+  nprobe_ = std::min(nprobe, shape_.num_lists);
+  try {
+    // Real list order, so any snapshot packs the same database.
+    const std::vector<std::uint32_t> packed = snap.pack_lists();
+    const pir::PirParams params{
+        .num_elements = shape_.num_lists,
+        .element_coeffs = packed.size() / shape_.num_lists};
+    pir_db_ = std::make_shared<const pir::PirDatabase>(params, packed);
+    pir_params_ = params;
+  } catch (const std::invalid_argument&) {
+    // The index does not fit the PIR layout: pir_params() throws.
+  }
 }
 
-QueryService::QueryService(snapshot::IndexHandle handle, std::size_t nprobe)
-    : handle_(std::move(handle)),
-      shape_(ShapeOf(handle_)),
-      nprobe_(std::min(nprobe, shape_.num_lists)) {}
+pir::PirParams QueryService::pir_params() const {
+  if (!pir_params_.has_value()) {
+    throw std::invalid_argument(
+        "QueryService: the index does not fit the PIR layout");
+  }
+  return *pir_params_;
+}
 
 std::vector<std::uint32_t> QueryService::Search(
     std::span<const std::float32_t> query, std::size_t k) const {
@@ -61,7 +79,7 @@ pir::Answer QueryService::SelectSingle(
     throw std::invalid_argument(
         "QueryService::SelectSingle: PIR server not made with pir_params()");
   }
-  return snapshot.pir_select_single(pir, handle_.pir_database(), selector);
+  return snapshot.pir_select_single(pir, *pir_db_, selector);
 }
 
 std::vector<std::vector<std::float32_t>> QueryService::GetVectors(

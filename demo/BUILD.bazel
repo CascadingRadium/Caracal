@@ -57,7 +57,7 @@ cc_binary(
         "//src/index:index",
         "//src/mpc:session",
         "//src/pir:seal_pir",
-        "//src/snapshot:pir_layout",
+        "//src/snapshot",
         "//src/utils:quantize",
     ],
 )

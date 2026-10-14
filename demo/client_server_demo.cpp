@@ -18,7 +18,6 @@
 #include "src/rpc/channel.hpp"
 #include "src/rpc/client.hpp"
 #include "src/rpc/server.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
 #include "src/utils/random.hpp"
 
@@ -42,7 +41,7 @@ struct Outcome {
   std::optional<rpc::CentroidShareTable> client_half;  // client thread writes
   std::vector<std::uint32_t> selected_labels;          // client thread writes
   std::vector<rpc::ListShare> fetched;                 // client thread writes
-  snapshot::PirLayout pir_layout;                      // client thread writes
+  std::size_t pir_element_size = 0;                    // client thread writes
   // Copied at EndQuery, just before the server destroys it.
   std::optional<rpc::PendingQuery> server_half;  // server thread writes
 };
@@ -115,12 +114,11 @@ void ClientMain(rpc::Channel& channel,
     // ---- Session: the client's public keys, once.
     demo::Stopwatch hello_time;
     (void)client.Hello();
-    outcome.pir_layout = client.pir_layout();
+    outcome.pir_element_size = client.pir_params().element_coeffs;
     Log("client",
         "Hello -> sent the public keys (distance + 2 PIR layers with "
-        "Galois keys) in %.3f s; PIR element = %zu points x %zu values\n",
-        hello_time.Seconds(), outcome.pir_layout.points_per_list,
-        outcome.pir_layout.point_values());
+        "Galois keys) in %.3f s; PIR element = %zu values\n",
+        hello_time.Seconds(), outcome.pir_element_size);
 
     // ---- One private query, under one fresh shuffle.
     client.BeginQuery();
@@ -275,9 +273,8 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
 
   // PIR: client share + server share of each fetched list vs. the list
   // packed in plaintext.
-  const snapshot::PirLayout& layout = outcome.pir_layout;
-  const auto lists = snapshot::PackLists(index, layout);
-  const std::size_t len = layout.element_values();
+  const auto lists = s.snapshot.pack_lists();
+  const std::size_t len = outcome.pir_element_size;
   const std::uint64_t pt = std::uint64_t{1} << pir::kPirPlainBits;
   std::uint64_t pir_max_err = 0;
   std::size_t pir_exact = 0;

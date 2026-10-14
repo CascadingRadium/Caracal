@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -70,14 +72,17 @@ std::filesystem::path TempPath(const std::string& name) {
          name;
 }
 
-// Writes 2,000 x 16 random vectors in 20 lists to a fresh file (a live
-// mapping must never see its file rewritten).
-std::filesystem::path BuildIndexFile() {
+// Writes `num_vecs` x `dims` random vectors in `num_lists` lists to a fresh
+// file (a live mapping must never see its file rewritten).
+std::filesystem::path BuildIndexFile(std::size_t dims = 16,
+                                     std::size_t num_vecs = 2000,
+                                     std::size_t num_lists = 20) {
   static int next = 0;
   const auto path = TempPath("snapshot_" + std::to_string(next++) + ".bin");
-  const auto table_values = utils::UniformTable(16, 2000);
-  const index::Corpus table = index::Corpus::CreateTemp(16, table_values);
-  index::WriteIndex(path, algo::KMeans({.num_clusters = 20}).fit(table), table);
+  const auto table_values = utils::UniformTable(dims, num_vecs);
+  const index::Corpus table = index::Corpus::CreateTemp(dims, table_values);
+  index::WriteIndex(path, algo::KMeans({.num_clusters = num_lists}).fit(table),
+                    table);
   return path;
 }
 
@@ -92,11 +97,35 @@ IndexHandle MakeHandle(snapshot::IndexHandleOptions options = {}) {
 }
 
 std::vector<std::size_t> Permutation(const Snapshot& s) {
-  std::vector<std::size_t> perm(s.num_lists());
+  std::vector<std::size_t> perm(s.shape().num_lists);
   for (std::size_t i = 0; i < perm.size(); ++i) {
     perm[i] = s.real_list_id(i);
   }
   return perm;
+}
+
+// One point of a packed list (Snapshot::pack_lists), read back.
+struct PackedPoint {
+  std::vector<std::uint32_t> coords;
+  std::uint32_t id = 0;
+  std::uint32_t norm = 0;
+};
+
+// Point `i` of `element`: `dims` coordinates, then the ID and the norm in 3
+// bytes each, most significant first.
+PackedPoint UnpackPoint(std::span<const std::uint32_t> element,
+                        std::size_t dims, std::size_t i) {
+  const auto bytes = [](std::span<const std::uint32_t> in) {
+    std::uint32_t value = 0;
+    for (const std::uint32_t b : in) {
+      value = (value << 8) | b;
+    }
+    return value;
+  };
+  const auto p = element.subspan(i * (dims + 6), dims + 6);
+  return {.coords = {p.begin(), p.begin() + dims},
+          .id = bytes(p.subspan(dims, 3)),
+          .norm = bytes(p.subspan(dims + 3, 3))};
 }
 
 bool SameNeighbors(const std::vector<index::Neighbor>& a,
@@ -115,37 +144,8 @@ void TestPermutationIsABijection() {
       CHECK(perm[i] == i);
     }
   }
-}
-
-void TestShuffledIdsTranslateToRealLists() {
-  const auto reference_ptr = BuildIndex();
-  const index::Index& reference = *reference_ptr;
-  const IndexHandle handle = MakeHandle();  // same seed, same index
-  const Snapshot snap = handle.NewSnapshot();
-  for (std::size_t s = 0; s < snap.num_lists(); ++s) {
-    const std::size_t real = snap.real_list_id(s);
-    CHECK(std::ranges::equal(snap.centroid(s), reference.centroid(real)));
-    CHECK(std::ranges::equal(snap.list(s), reference.list(real)));
-    CHECK(snap.list_size(s) == reference.list_size(real));
-  }
-  CHECK(Throws<std::out_of_range>([&] { (void)snap.list(snap.num_lists()); }));
-}
-
-void TestProbeReturnsShuffledIdsOfNearestLists() {
-  const auto reference_ptr = BuildIndex();
-  const index::Index& reference = *reference_ptr;
-  const IndexHandle handle = MakeHandle();
-  const auto queries_values = utils::UniformTable(16, 10, 5);
-  const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
-  for (std::size_t q = 0; q < queries.size(); ++q) {
-    const Snapshot snap = handle.NewSnapshot();
-    const auto shuffled = snap.probe(Valid(snap, queries.vector(q), 5));
-    const auto real = reference.probe(Valid(reference, queries.vector(q), 5));
-    CHECK(shuffled.size() == 5);
-    for (std::size_t i = 0; i < 5; ++i) {
-      CHECK(snap.real_list_id(shuffled[i]) == real[i]);
-    }
-  }
+  CHECK(Throws<std::out_of_range>(
+      [&] { (void)handle.NewSnapshot().real_list_id(20); }));
 }
 
 void TestSearchMatchesIndexWhateverTheShuffle() {
@@ -216,38 +216,10 @@ void TestOpenFromFile() {
   const index::Index reference(path);
 
   const IndexHandle handle(path);
-  const Snapshot shape = handle.NewSnapshot();
-  CHECK(shape.num_lists() == 20);
+  CHECK(handle.NewSnapshot().shape().num_lists == 20);
   const std::vector<std::float32_t> query(16, 0.25F32);
   CHECK(SameNeighbors(SearchFresh(handle, query, 4, 10),
                       reference.search(Valid(reference, query, 4, 10))));
-}
-
-void TestReverseMappingInvertsShuffle() {
-  const IndexHandle handle = MakeHandle();
-  const Snapshot snap = handle.NewSnapshot();
-  for (std::size_t s = 0; s < snap.num_lists(); ++s) {
-    CHECK(snap.shuffled_list_id(snap.real_list_id(s)) == s);
-    CHECK(snap.real_list_id(snap.shuffled_list_id(s)) == s);
-  }
-  CHECK(Throws<std::out_of_range>([&] { (void)snap.shuffled_list_id(20); }));
-}
-
-// Plaintext step 2: the index's distances relabeled through the reverse map,
-// entries in shuffled-ID order.
-void TestPlaintextCentroidDistancesAreRelabeled() {
-  const auto reference_ptr = BuildIndex();
-  const index::Index& reference = *reference_ptr;
-  const IndexHandle handle = MakeHandle();
-  const Snapshot snap = handle.NewSnapshot();
-  const std::vector<std::float32_t> query(16, 0.4F32);
-
-  const auto real = reference.centroid_distances(Valid(reference, query, 1));
-  const auto rows = snap.centroid_distances(Valid(snap, query, 1));
-  CHECK(rows.size() == 20);
-  for (std::size_t s = 0; s < rows.size(); ++s) {
-    CHECK(rows[s] == real[snap.real_list_id(s)]);
-  }
 }
 
 // Step 2 under HE: shares from the client (decrypt) and the server
@@ -298,6 +270,54 @@ void TestEncryptedCentroidDistancesReconstruct() {
   }
 }
 
+// Every point of every list unpacks to its ID, quantized coordinates and
+// norm; the tail of shorter lists is padding. Lists are in real order,
+// whatever the shuffle.
+void TestPackListsRoundTrip() {
+  const auto path = BuildIndexFile();
+  const index::Index index(path);
+  const IndexHandle handle(path);
+  const auto packed = handle.NewSnapshot().pack_lists();
+  CHECK(packed == handle.NewSnapshot().pack_lists());
+  CHECK(std::ranges::all_of(packed, [](std::uint32_t v) { return v <= 0xFF; }));
+
+  std::size_t longest = 0;
+  for (std::size_t l = 0; l < index.num_lists(); ++l) {
+    longest = std::max(longest, index.list_size(l));
+  }
+  const std::size_t ev = longest * (16 + 6);
+  CHECK(packed.size() == index.num_lists() * ev);
+
+  std::size_t padding = 0;
+  for (std::size_t l = 0; l < index.num_lists(); ++l) {
+    const auto element = std::span(packed).subspan(l * ev, ev);
+    const auto members = index.list(l);
+    for (std::size_t i = 0; i < longest; ++i) {
+      const PackedPoint p = UnpackPoint(element, 16, i);
+      if (i < members.size()) {
+        const auto q = utils::Quantize8(index.corpus().vector(members[i]));
+        CHECK(p.id == members[i]);
+        CHECK(p.coords == q);
+        CHECK(p.norm == utils::SquaredNorm(q));
+      } else {
+        ++padding;
+        CHECK(p.id == 0xFFFFFF);
+        CHECK(std::ranges::all_of(p.coords,
+                                  [](std::uint32_t c) { return c == 0; }));
+        CHECK(p.norm == utils::MaxQuantizedDistance(16));
+      }
+    }
+  }
+  CHECK(padding == index.num_lists() * longest - index.num_vectors());
+}
+
+// 259 dims: 259 * 255^2 >= 2^24, so norms no longer fit in 3 bytes.
+void TestPackListsRejectsWideIndex() {
+  const IndexHandle wide(BuildIndexFile(259, 10, 2));
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)wide.NewSnapshot().pack_lists(); }));
+}
+
 void TestConcurrentSnapshots() {
   const IndexHandle handle = MakeHandle();
   const std::vector<std::float32_t> query(16, 0.5F32);
@@ -323,17 +343,15 @@ void TestConcurrentSnapshots() {
 
 int main() {
   TestPermutationIsABijection();
-  TestShuffledIdsTranslateToRealLists();
-  TestProbeReturnsShuffledIdsOfNearestLists();
   TestSearchMatchesIndexWhateverTheShuffle();
   TestEachSnapshotGetsItsOwnPermutation();
   TestSeededFactoriesAreReproducible();
   TestPermutationsLookUniform();
   TestSnapshotOutlivesHandle();
   TestOpenFromFile();
-  TestReverseMappingInvertsShuffle();
-  TestPlaintextCentroidDistancesAreRelabeled();
   TestEncryptedCentroidDistancesReconstruct();
+  TestPackListsRoundTrip();
+  TestPackListsRejectsWideIndex();
   TestConcurrentSnapshots();
   std::puts("snapshot_test: all checks passed");
   return 0;

@@ -25,7 +25,6 @@
 #include "src/rpc/channel.hpp"
 #include "src/rpc/client.hpp"
 #include "src/rpc/server.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/quantize.hpp"
 #include "src/utils/random.hpp"
 
@@ -377,12 +376,12 @@ void TestFetchSelectedListsByPir() {
   const index::Corpus queries = index::Corpus::CreateTemp(16, queries_values);
   std::array<std::vector<std::uint32_t>, 2> selected;
   std::array<std::vector<ListShare>, 2> fetched;
-  snapshot::PirLayout layout;
+  std::size_t len = 0;
   bool extra_refused = false;
   std::thread client_thread([&] {
     Client client(channel, links[mpc::kClientRank]);
     (void)client.Hello();
-    layout = client.pir_layout();
+    len = client.pir_params().element_coeffs;
     for (std::size_t q = 0; q < 2; ++q) {
       client.BeginQuery();
       const CentroidShareTable table =
@@ -409,11 +408,10 @@ void TestFetchSelectedListsByPir() {
   CHECK(!server.query().has_value());  // destroyed at EndQuery
   CHECK(!server.in_session());
 
-  const index::Index index(IndexPath());
-  CHECK(layout.points_per_list ==
-        snapshot::MakePirLayout(index).points_per_list);
-  const auto lists = snapshot::PackLists(index, layout);
-  const std::size_t len = layout.element_values();
+  // Any snapshot packs the same (real-order) database.
+  const auto lists = ended[0].snapshot.pack_lists();
+  CHECK(lists == ended[1].snapshot.pack_lists());
+  CHECK(lists.size() == ended[0].snapshot.shape().num_lists * len);
   constexpr std::uint64_t kT = std::uint64_t{1} << pir::kPirPlainBits;
   for (std::size_t q = 0; q < 2; ++q) {
     CHECK(selected[q].size() == 4);

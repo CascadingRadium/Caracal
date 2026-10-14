@@ -55,14 +55,12 @@ void Client::Shutdown() { (void)Call<ShutdownResponse>(ShutdownRequest{}); }
 
 DatabaseInfo Client::Hello() {
   const DatabaseInfo info = Info();
-  if (info.pir_points_per_list == 0) {
+  if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
   // The PIR grid (and so the Galois keys) depends on the database's shape.
-  const snapshot::PirLayout layout{.dims = info.dims,
-                                   .points_per_list = info.pir_points_per_list};
   const pir::PirParams params{.num_elements = info.num_lists,
-                              .element_coeffs = layout.element_values()};
+                              .element_coeffs = info.pir_element_size};
   auto pir = std::make_unique<pir::PirClient>(params, *pir_he_[0], *pir_he_[1]);
   const auto galois = pir->GaloisKeysBytes();
 
@@ -74,7 +72,6 @@ DatabaseInfo Client::Hello() {
                                        pir_he_[1]->public_key_bytes()},
                    .pir_galois_keys = {galois[0], galois[1]}});
   pir_ = std::move(pir);
-  pir_layout_ = layout;
   return info;
 }
 
@@ -107,11 +104,11 @@ ListShare Client::SelectSingle(std::uint32_t label) {
   return out;
 }
 
-const snapshot::PirLayout& Client::pir_layout() const {
+const pir::PirParams& Client::pir_params() const {
   if (pir_ == nullptr) {
-    throw std::logic_error("Client::pir_layout: call Hello first");
+    throw std::logic_error("Client::pir_params: call Hello first");
   }
-  return pir_layout_;
+  return pir_->params();
 }
 
 CentroidShareTable Client::CentroidDistanceShares(

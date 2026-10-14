@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <limits>
+#include <mutex>
 #include <numeric>
+#include <random>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -18,7 +20,7 @@ IndexHandle::IndexHandle(const std::filesystem::path& path,
     throw std::length_error("IndexHandle: too many lists for uint32 IDs");
   }
   if (options.seed.has_value()) {
-    seeded_ = std::make_unique<SeededRng>(*options.seed);
+    seeded_ = std::make_unique<utils::SeededRng>(*options.seed);
   }
   auto quantized = std::make_shared<QuantizedCentroids>();
   quantized->dims = index_->dims();
@@ -29,21 +31,6 @@ IndexHandle::IndexHandle(const std::filesystem::path& path,
     quantized->norms.push_back(utils::SquaredNorm(q));
   }
   quantized_ = std::move(quantized);
-}
-
-PirLayout IndexHandle::pir_layout() const { return MakePirLayout(*index_); }
-
-pir::PirParams IndexHandle::pir_params() const {
-  return {.num_elements = index_->num_lists(),
-          .element_coeffs = pir_layout().element_values()};
-}
-
-const pir::PirDatabase& IndexHandle::pir_database() const {
-  std::call_once(pir_->once, [this] {
-    const PirLayout layout = pir_layout();
-    pir_->db.emplace(pir_params(), PackLists(*index_, layout));
-  });
-  return *pir_->db;
 }
 
 Snapshot IndexHandle::NewSnapshot() const {

@@ -19,49 +19,17 @@ cc_library(
 )
 
 cc_library(
-    name = "pir_layout",
-    srcs = ["pir_layout.cpp"],
-    hdrs = ["pir_layout.hpp"],
-    copts = CARACAL_COPTS,
-    # quantize.hpp calls std::round (libm); .bazelrc's static libstdc++ link
-    # line does not pull libm in on its own.
-    linkopts = ["-lm"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/index:cluster",
-        "//src/index:index",
-        "//src/utils:quantize",
-    ],
-)
-
-cc_library(
     name = "index_handle",
     srcs = ["index_handle.cpp"],
     hdrs = ["index_handle.hpp"],
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
     deps = [
-        ":pir_layout",
         ":snapshot",
         "//src/io:read_io",
         "//src/index:index",
-        "//src/pir:seal_pir",
         "//src/utils:quantize",
-    ],
-)
-
-cc_test(
-    name = "pir_layout_test",
-    srcs = ["pir_layout_test.cpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/index/io:index_write",
-        ":pir_layout",
-        "//src/algo:kmeans",
         "//src/utils:random",
-        "//src/index:corpus",
-        "//src/index:index",
-        "//src/utils:quantize",
     ],
 )
 

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdfloat>
@@ -13,7 +14,6 @@
 #include "src/pir/seal_pir.hpp"
 #include "src/query/query.hpp"
 #include "src/snapshot/index_handle.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/snapshot/snapshot.hpp"
 #include "src/utils/he_server.hpp"
 
@@ -89,14 +89,9 @@ class QueryService {
       std::span<const seal::Ciphertext> enc_query) const;
 
   // Public PIR parameters of SelectSingle; the client builds its PirClient
-  // from pir_params() and reads the shares with pir_layout(). Throw
-  // std::invalid_argument if the index does not fit the PIR layout.
-  [[nodiscard]] snapshot::PirLayout pir_layout() const {
-    return handle_.pir_layout();
-  }
-  [[nodiscard]] pir::PirParams pir_params() const {
-    return handle_.pir_params();
-  }
+  // from them. An element is one list as Snapshot::pack_lists lays it out.
+  // Throws std::invalid_argument if the index does not fit that layout.
+  [[nodiscard]] pir::PirParams pir_params() const;
 
   // Private step 3 (Panther step 5, one list at a time), server side. The
   // client sends only `selector`, its encoded (compressed) request for the
@@ -106,9 +101,9 @@ class QueryService {
   // `snapshot` translated to real lists. `snapshot` must be this query's
   // (from NewSnapshot), so s means the same list as in the earlier steps.
   // Returns the reply for the client (its share of list s, laid out as
-  // pir_layout()) and the server's share. The first call builds the PIR
-  // database. Throws std::invalid_argument if `pir` was not made with
-  // pir_params() or the selector is malformed.
+  // Snapshot::pack_lists) and the server's share. Throws
+  // std::invalid_argument if `pir` was not made with pir_params() or the
+  // selector is malformed.
   [[nodiscard]] pir::Answer SelectSingle(
       const pir::PirServer& pir, const snapshot::Snapshot& snapshot,
       const pir::EncodedSelector& selector) const;
@@ -126,11 +121,13 @@ class QueryService {
   QueryService(snapshot::IndexHandle handle, std::size_t nprobe);
 
   snapshot::IndexHandle handle_;
-  // The index's shape, read once from a snapshot at construction.
-  static query::IndexShape ShapeOf(const snapshot::IndexHandle& handle);
-
+  // Read once at construction from a snapshot whose shuffle is never used.
   query::IndexShape shape_;
   std::size_t nprobe_;
+  // Built at construction from the packed lists; both empty if the index
+  // does not fit the layout.
+  std::optional<pir::PirParams> pir_params_;
+  std::shared_ptr<const pir::PirDatabase> pir_db_;
 };
 
 }  // namespace caracal::api

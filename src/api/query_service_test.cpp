@@ -17,7 +17,6 @@
 #include "src/index/io/index_write.hpp"
 #include "src/io/write_io.hpp"
 #include "src/pir/seal_pir.hpp"
-#include "src/snapshot/pir_layout.hpp"
 #include "src/utils/he_client.hpp"
 #include "src/utils/he_server.hpp"
 #include "src/utils/quantize.hpp"
@@ -45,8 +44,6 @@ using caracal::pir::PirClient;
 using caracal::pir::PirHeParams;
 using caracal::pir::PirParams;
 using caracal::pir::PirServer;
-using caracal::snapshot::PackLists;
-using caracal::snapshot::PirLayout;
 using caracal::utils::HeClient;
 using caracal::utils::HeServer;
 using caracal::utils::Quantize8;
@@ -147,7 +144,7 @@ void TestNprobeClampedToListCount() {
 // label.
 void TestSelectSingleSharesTheShuffledList() {
   const auto path = TempDir() / "service_pir.bin";
-  const Index reference(WriteIndex(path));
+  (void)WriteIndex(path);
   const QueryService service =
       QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 9});
 
@@ -176,11 +173,10 @@ void TestSelectSingleSharesTheShuffledList() {
   const PirServer server(service.pir_params(), pir_server_he0, pir_server_he1,
                          galois[0], galois[1]);
 
-  const PirLayout layout = service.pir_layout();
   CHECK(service.pir_params().num_elements == 20);
-  CHECK(service.pir_params().element_coeffs == layout.element_values());
-  const auto lists = PackLists(reference, layout);
-  const std::size_t len = layout.element_values();
+  const auto lists = snapshot.pack_lists();
+  const std::size_t len = service.pir_params().element_coeffs;
+  CHECK(lists.size() == 20 * len);
 
   constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
   std::size_t shuffled = 0;

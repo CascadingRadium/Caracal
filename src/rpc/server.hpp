@@ -48,7 +48,7 @@ struct PendingQuery {
   std::optional<mpc::SharedPairs> selected = std::nullopt;
   std::size_t nprobe = 0;
   // After each SelectSingle, in request order: the server's share of the
-  // list fetched (mod 2^12, laid out as QueryService::pir_layout()). The
+  // list fetched (mod 2^12, laid out as Snapshot::pack_lists). The
   // server does not know which label each one is.
   std::vector<std::vector<std::uint32_t>> list_shares = {};
 };
