@@ -20,7 +20,6 @@ class WriteIO {
 
  private:
   void Discard() noexcept;
-
   std::filesystem::path path_;
   int fd_ = -1;
 };

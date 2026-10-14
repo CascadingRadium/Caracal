@@ -9,27 +9,15 @@
 #include <vector>
 
 #include "src/common/io/read_io.hpp"
+#include "src/testing/check.hpp"
 
 namespace {
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+using caracal::testing::TempDir;
 
 using caracal::common::io::ReadIO;
 using caracal::common::io::ReadMode;
 using caracal::common::io::WriteIO;
-
-std::filesystem::path TempDir() {
-  const char* dir = std::getenv("TEST_TMPDIR");
-  return dir != nullptr ? std::filesystem::path(dir)
-                        : std::filesystem::temp_directory_path();
-}
 
 void TestRoundTrip() {
   const auto path = TempDir() / "round_trip.bin";
@@ -42,10 +30,10 @@ void TestRoundTrip() {
     out.Write(bytes);
     out.Close();
   }
-  CHECK(std::filesystem::file_size(path) == bytes.size());
+  EXPECT(std::filesystem::file_size(path) == bytes.size());
   const ReadIO file(path);
-  CHECK(std::vector<std::uint8_t>(file.bytes().begin(), file.bytes().end()) ==
-        bytes);
+  EXPECT(std::vector<std::uint8_t>(file.bytes().begin(), file.bytes().end()) ==
+         bytes);
 }
 
 void TestOverwriteReplacesContents() {
@@ -61,8 +49,8 @@ void TestOverwriteReplacesContents() {
     out.Close();
   }
   const ReadIO file(path);
-  CHECK(file.size() == 3);
-  CHECK(file.bytes()[0] == 9 && file.bytes()[2] == 7);
+  EXPECT(file.size() == 3);
+  EXPECT(file.bytes()[0] == 9 && file.bytes()[2] == 7);
 }
 
 void TestEmptyFile() {
@@ -72,8 +60,8 @@ void TestEmptyFile() {
     out.Write(std::vector<std::uint8_t>{});
     out.Close();
   }
-  CHECK(std::filesystem::exists(path));
-  CHECK(std::filesystem::file_size(path) == 0);
+  EXPECT(std::filesystem::exists(path));
+  EXPECT(std::filesystem::file_size(path) == 0);
 }
 
 void TestMissingDirectoryThrows() {
@@ -83,10 +71,9 @@ void TestMissingDirectoryThrows() {
   } catch (const std::runtime_error&) {
     threw = true;
   }
-  CHECK(threw);
+  EXPECT(threw);
 }
 
-// Several Write calls append in order.
 void TestAppends() {
   const auto path = TempDir() / "appends.bin";
   WriteIO out(path);
@@ -94,22 +81,20 @@ void TestAppends() {
   out.Write(std::vector<std::uint8_t>{3});
   out.Close();
   const ReadIO file(path);
-  CHECK(file.size() == 3);
-  CHECK(file.bytes()[0] == 1 && file.bytes()[2] == 3);
+  EXPECT(file.size() == 3);
+  EXPECT(file.bytes()[0] == 1 && file.bytes()[2] == 3);
 }
 
-// A WriteIO destroyed without Close leaves no partial file behind.
 void TestUnclosedLeavesNothing() {
   const auto path = TempDir() / "unclosed.bin";
   {
     WriteIO out(path);
     out.Write(std::vector<std::uint8_t>{6, 6, 6});
-    CHECK(std::filesystem::exists(path));
+    EXPECT(std::filesystem::exists(path));
   }
-  CHECK(!std::filesystem::exists(path));
+  EXPECT(!std::filesystem::exists(path));
 }
 
-// head + a slice of an open source file, copied in the kernel.
 void TestWriteWithCopiedTail() {
   const auto source_path = TempDir() / "copy_source.bin";
   std::vector<std::uint8_t> source(3'000'000);
@@ -122,7 +107,7 @@ void TestWriteWithCopiedTail() {
     out.Close();
   }
   const ReadIO file(source_path, ReadMode::kMap);
-  CHECK(file.fd() >= 0);
+  EXPECT(file.fd() >= 0);
 
   const std::vector<std::uint8_t> head = {1, 2, 3, 4};
   const std::size_t offset = 1000;
@@ -139,9 +124,9 @@ void TestWriteWithCopiedTail() {
   expected.insert(expected.end(), source.begin() + offset,
                   source.begin() + offset + length);
   const ReadIO out(path);
-  CHECK(std::vector<std::uint8_t>(out.bytes().begin(), out.bytes().end()) ==
-        expected);
-  CHECK(file.size() == source.size());  // the source is untouched
+  EXPECT(std::vector<std::uint8_t>(out.bytes().begin(), out.bytes().end()) ==
+         expected);
+  EXPECT(file.size() == source.size());
 }
 
 void TestCopiedTailPastEndThrows() {
@@ -162,8 +147,8 @@ void TestCopiedTailPastEndThrows() {
   } catch (const std::runtime_error&) {
     threw = true;
   }
-  CHECK(threw);
-  CHECK(!std::filesystem::exists(path));
+  EXPECT(threw);
+  EXPECT(!std::filesystem::exists(path));
 }
 
 }  // namespace

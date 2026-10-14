@@ -52,7 +52,7 @@ seal::Ciphertext HeClient::Encrypt(
   if (coeffs.size() > params_.poly_degree) {
     throw std::invalid_argument("HeClient::Encrypt: more coefficients than N");
   }
-  seal::Plaintext plain(params_.poly_degree);  // all zero
+  seal::Plaintext plain(params_.poly_degree);
   for (std::size_t i = 0; i < coeffs.size(); ++i) {
     if (coeffs[i] >= plain_modulus()) {
       throw std::invalid_argument("HeClient::Encrypt: coefficient >= t");
@@ -73,10 +73,6 @@ std::vector<std::uint64_t> HeClient::Decrypt(const seal::Ciphertext& ct) {
     coeffs[i] = plain[i];
   }
   return coeffs;
-}
-
-int HeClient::NoiseBudget(const seal::Ciphertext& ct) {
-  return decryptor_.invariant_noise_budget(ct);
 }
 
 }  // namespace caracal::client

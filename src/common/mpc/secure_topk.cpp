@@ -129,7 +129,6 @@ class LinkIO final : public emp::IOChannel<LinkIO> {
       }
     }
   }
-
   void recv_data_internal(void* data, std::size_t size) {
     flush();
     auto* bytes = static_cast<std::uint8_t*>(data);
@@ -146,7 +145,6 @@ class LinkIO final : public emp::IOChannel<LinkIO> {
       size -= take;
     }
   }
-
   void flush() {
     if (out_.empty()) {
       return;
@@ -154,7 +152,6 @@ class LinkIO final : public emp::IOChannel<LinkIO> {
     link_.SendAsync(peer_, yacl::Buffer(out_.data(), out_.size()), kTag);
     out_.clear();
   }
-
   void Finish() {
     flush();
     if (in_used_ != static_cast<std::size_t>(in_.size())) {
@@ -210,7 +207,6 @@ class GarbledCircuit {
     }
     return words;
   }
-
   Vec RevealToEvaluator(std::span<const Word> words) {
     std::vector<block> labels;
     for (const Word& w : words) {
@@ -273,7 +269,6 @@ class GarbledCircuit {
     }
     return sum;
   }
-
   bool garbler_;
   std::unique_ptr<emp::CircuitExecution> circuit_;
   std::unique_ptr<emp::ProtocolExecution> protocol_;
@@ -368,7 +363,7 @@ void CheckSameShape(Session& session, std::size_t n, std::size_t k,
   }
 }
 
-}
+}  // namespace
 
 SecureTopK::SecureTopK(Session& session, SecureTopKOptions options)
     : session_(session), options_(options) {

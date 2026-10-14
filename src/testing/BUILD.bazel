@@ -1,0 +1,22 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "check",
+    testonly = True,
+    hdrs = ["check.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_library(
+    name = "padding",
+    testonly = True,
+    srcs = ["padding.cpp"],
+    hdrs = ["padding.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/pir:pack_layout",
+        "//src/common/util:quantize",
+    ],
+)

@@ -53,6 +53,21 @@ Client::Client(Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link,
   }
 }
 
+namespace {
+
+template <typename T>
+T Expect(Response response) {
+  if (auto* error = std::get_if<ErrorResponse>(&response)) {
+    throw ServerError(error->message);
+  }
+  if (auto* answer = std::get_if<T>(&response)) {
+    return std::move(*answer);
+  }
+  throw std::logic_error("Client: server sent the wrong response type");
+}
+
+}  // namespace
+
 template <typename T>
 T Client::Call(Request request) {
   Response response;
@@ -61,13 +76,7 @@ T Client::Call(Request request) {
     channel_.SendRequest(std::move(request));
     response = channel_.ReceiveResponse();
   }
-  if (auto* error = std::get_if<ErrorResponse>(&response)) {
-    throw ServerError(error->message);
-  }
-  if (auto* answer = std::get_if<T>(&response)) {
-    return std::move(*answer);
-  }
-  throw std::logic_error("Client: server sent the wrong response type");
+  return Expect<T>(std::move(response));
 }
 
 DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
@@ -91,8 +100,6 @@ DatabaseInfo Client::Hello() {
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
-  // Batch PIR: the buckets follow from the list count and nprobe. Every
-  // bucket is a grid of the same capacity, which fixes the Galois keys.
   common::pir::BucketLayout buckets(info.num_lists, info.nprobe);
   const common::pir::PirParams params{.num_elements = buckets.capacity(),
                                       .element_coeffs = info.pir_element_size};
@@ -139,9 +146,6 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
   const std::size_t buckets = layout.num_buckets();
   FetchListsRequest request{.selectors = {}, .parallelism = parallelism};
   request.selectors.resize(buckets);
-  // Encryption and decryption only read the client's keys, so the workers
-  // share pir_; each writes its own slot. A bucket is asked for its label's
-  // cell, or for its padding cell if it got no label.
   common::util::ParallelFor(buckets, parallelism, [&](std::size_t b) {
     const std::size_t cell = out.labels[b] == kNoLabel
                                  ? layout.padding_cell(b)
@@ -208,7 +212,6 @@ CentroidShareTable Client::CentroidDistanceShares(
     const std::vector<std::uint64_t> ip_shares = he_.Decrypt(
         common::he::LoadCiphertext(he_.context(), response.ciphertexts[c]));
     for (std::size_t i = 0; i < n && c * n + i < rows; ++i) {
-      // Unsigned arithmetic wraps mod 2^64, a multiple of t = 2^bits.
       table.distance_shares[c * n + i] =
           static_cast<std::uint32_t>((q2 - 2 * ip_shares[i]) & (t - 1));
     }
@@ -232,24 +235,17 @@ std::vector<std::uint32_t> Client::SelectClusters(
     throw std::logic_error("Client::SelectClusters: no MPC link");
   }
   const std::size_t bits = he_.params().plain_bits;
-  // The whole exchange (request, then the joint computation) is one call.
   std::lock_guard lock(mu_);
   channel_.SendRequest(SelectClustersRequest{nprobe, num_bins});
-  const Response response = channel_.ReceiveResponse();
-  if (const auto* error = std::get_if<ErrorResponse>(&response)) {
-    throw ServerError(error->message);  // the server will not join the MPC
-  }
-  const auto* ack = std::get_if<SelectClustersResponse>(&response);
-  if (ack == nullptr || ack->rows != table.labels.size()) {
+  const auto ack = Expect<SelectClustersResponse>(channel_.ReceiveResponse());
+  if (ack.rows != table.labels.size()) {
     throw std::logic_error("Client: unexpected SelectClusters response");
   }
 
-  // The client's share of each label is 0: the labels are public, the
-  // server holds them in full.
   const common::mpc::SharedPairs mine{
       table.distance_shares,
       std::vector<std::uint32_t>(table.labels.size(), 0)};
-  if (mpc_ == nullptr) {  // joint setup, at the same time as the server's
+  if (mpc_ == nullptr) {
     mpc_ = std::make_unique<common::mpc::Session>(mpc_link_);
   }
   const common::mpc::SharedPairs winners =
@@ -280,27 +276,23 @@ std::vector<std::uint32_t> Client::NearestPoints(const FetchedLists& lists,
 
   std::lock_guard lock(mu_);
   channel_.SendRequest(NearestPointsRequest{k});
-  const Response response = channel_.ReceiveResponse();
-  if (const auto* error = std::get_if<ErrorResponse>(&response)) {
-    throw ServerError(error->message);  // the server will not join the MPC
-  }
-  const auto* reply = std::get_if<NearestPointsResponse>(&response);
+  const auto reply = Expect<NearestPointsResponse>(channel_.ReceiveResponse());
   const std::size_t width = common::pir::PackedPointValues(info_->dims);
-  if (reply == nullptr || reply->points * width != shares.size() ||
-      reply->ciphertexts.size() != (reply->points + n - 1) / n) {
+  if (reply.points * width != shares.size() ||
+      reply.ciphertexts.size() != (reply.points + n - 1) / n) {
     throw std::logic_error("Client: unexpected NearestPoints response");
   }
 
-  std::vector<std::uint32_t> ip_shares(reply->points);
-  for (std::size_t c = 0; c < reply->ciphertexts.size(); ++c) {
+  std::vector<std::uint32_t> ip_shares(reply.points);
+  for (std::size_t c = 0; c < reply.ciphertexts.size(); ++c) {
     const std::vector<std::uint64_t> plain = he_.Decrypt(
-        common::he::LoadCiphertext(he_.context(), reply->ciphertexts[c]));
-    for (std::size_t i = 0; i < n && c * n + i < reply->points; ++i) {
+        common::he::LoadCiphertext(he_.context(), reply.ciphertexts[c]));
+    for (std::size_t i = 0; i < n && c * n + i < reply.points; ++i) {
       ip_shares[c * n + i] = static_cast<std::uint32_t>(plain[i]);
     }
   }
 
-  if (mpc_ == nullptr) {  // joint setup, at the same time as the server's
+  if (mpc_ == nullptr) {
     mpc_ = std::make_unique<common::mpc::Session>(mpc_link_);
   }
   const common::mpc::SharedPairs pairs =

@@ -31,6 +31,7 @@ cc_test(
     srcs = ["pack_layout_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":pack_layout",
         ":pir_params",
     ],
@@ -58,6 +59,7 @@ cc_test(
     srcs = ["buckets_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":buckets",
         "@psi//psi/utils:cuckoo_index",
     ],

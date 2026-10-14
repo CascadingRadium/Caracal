@@ -28,10 +28,8 @@ using common::util::L2Squared;
 using Span = std::span<const std::float32_t>;
 
 constexpr std::size_t kUnassigned = std::numeric_limits<std::size_t>::max();
-// Below this many points a split's loops run on one thread.
 constexpr std::size_t kParallelMin = 4096;
 
-// k-means++ over the points `ids`: k positions into ids.
 std::vector<std::size_t> SeedPlusPlus(const Corpus& corpus,
                                       std::span<const std::uint32_t> ids,
                                       std::size_t k, std::mt19937_64& rng) {
@@ -79,10 +77,6 @@ std::vector<std::size_t> SeedPlusPlus(const Corpus& corpus,
   return seeds;
 }
 
-// Splits `ids` into sizes.size() children with exactly sizes[c] points each
-// (the sizes sum to ids.size(), each >= 1): k-means whose assignment step
-// lets the points closest to some center choose first, each taking its
-// nearest center that still has room.
 std::vector<std::vector<std::uint32_t>> SplitBalanced(
     const Corpus& corpus, std::span<const std::uint32_t> ids,
     std::span<const std::size_t> sizes, std::size_t iterations,
@@ -116,7 +110,6 @@ std::vector<std::vector<std::uint32_t>> SplitBalanced(
       best[i] = *std::min_element(row, row + k);
     }
 
-    // Most confident points (closest to their best center) choose first.
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
       return best[a] != best[b] ? best[a] < best[b] : a < b;
@@ -139,10 +132,9 @@ std::vector<std::vector<std::uint32_t>> SplitBalanced(
       }
     }
     if (!changed) {
-      break;  // the centers would not move
+      break;
     }
 
-    // Centers move to their members' mean; every child is non-empty.
     std::ranges::fill(sums, 0.0);
     for (std::size_t i = 0; i < s; ++i) {
       const Span p = corpus.vector(ids[i]);
@@ -214,14 +206,11 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
     throw std::length_error("KMeans::fit: corpus too large for std::uint32_t");
   }
 
-  // List sizes, fixed up front: floor(n / t), and one more for the first
-  // n % t lists.
   std::vector<std::size_t> list_size(t, n / t);
   for (std::size_t j = 0; j < n % t; ++j) {
     ++list_size[j];
   }
 
-  // A node of the hierarchy: its points and the range of lists it owns.
   struct Node {
     std::vector<std::uint32_t> ids;
     std::size_t first_list;
@@ -232,10 +221,6 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
       {.ids = std::vector<std::uint32_t>(n), .first_list = 0, .num_lists = t});
   std::iota(level.back().ids.begin(), level.back().ids.end(), std::uint32_t{0});
 
-  // One level of the hierarchy at a time. Sibling nodes are independent and
-  // split in parallel; each has its own generator, seeded from the seed and
-  // the lists it owns, so the result does not depend on the thread count. A
-  // level with one node leaves its threads to SplitBalanced's loops.
   std::vector<std::vector<std::uint32_t>> members(t);
   while (!level.empty()) {
     std::vector<std::vector<Node>> next(level.size());
@@ -246,8 +231,6 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
         members[node.first_list] = std::move(node.ids);
         continue;
       }
-      // Child c owns a contiguous range of the node's lists; its size is
-      // theirs.
       const std::size_t k = std::min(options_.branching, node.num_lists);
       std::vector<std::size_t> child_first(k);
       std::vector<std::size_t> child_lists(k);

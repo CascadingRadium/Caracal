@@ -35,13 +35,11 @@ constexpr std::size_t kK = 10;
 constexpr std::size_t kNumQueries = 5;
 struct Outcome {
   std::optional<client::CentroidShareTable> client_half;
-  // Default selection: the server's nprobe, one bin per centroid.
   std::size_t nprobe = 0;
   std::size_t num_bins = 0;
   std::vector<std::uint32_t> selected_labels;
   std::optional<client::FetchedLists> fetched;
   std::size_t pir_element_size = 0;
-  // Steps 6-8: the private result, and plaintext Search's for query 0.
   std::vector<std::uint32_t> nearest;
   std::vector<std::uint32_t> plain_search;
   std::optional<server::PendingQuery> server_half;
@@ -64,7 +62,7 @@ void ServerMain(common::protocol::Channel& channel,
     Log("server", "shutdown after answering %zu requests\n", answered);
   } catch (const std::exception& e) {
     Log("server", "failed: %s\n", e.what());
-    channel.Close();  // never leave the client blocked
+    channel.Close();
   }
 }
 
@@ -80,8 +78,7 @@ void ClientMain(common::protocol::Channel& channel,
                 std::shared_ptr<yacl::link::Context> mpc_link,
                 Outcome& outcome) {
   try {
-    client::Client client(channel,
-                          std::move(mpc_link));  // makes a BFV key pair
+    client::Client client(channel, std::move(mpc_link));
     Log("client",
         "HE ready: BFV N=%zu, log2 q=%d, t=2^%zu, public key %zu bytes\n",
         client.he().poly_degree(), client.he().coeff_modulus_bits(),
@@ -92,7 +89,7 @@ void ClientMain(common::protocol::Channel& channel,
         info.num_vectors, info.dims, info.num_lists, info.nprobe);
 
     const auto query_values =
-        common::util::UniformTable(info.dims, kNumQueries, /*seed=*/2026);
+        common::util::UniformTable(info.dims, kNumQueries, 2026);
     const server::index::Corpus queries =
         server::index::Corpus::CreateTemp(info.dims, query_values);
     std::vector<std::uint32_t> first;
@@ -114,7 +111,6 @@ void ClientMain(common::protocol::Channel& channel,
           static_cast<double>(vectors[i][2]));
     }
 
-    // ---- Session: the client's public keys, once.
     demo::Stopwatch hello_time;
     (void)client.Hello();
     outcome.pir_element_size = client.pir_params().element_coeffs;
@@ -123,11 +119,9 @@ void ClientMain(common::protocol::Channel& channel,
         "Galois keys) in %.3f s; PIR element = %zu values\n",
         hello_time.Seconds(), outcome.pir_element_size);
 
-    // ---- One private query, under one fresh shuffle.
     client.BeginQuery();
     Log("client", "BeginQuery -> the server took a fresh snapshot\n");
 
-    // ---- Private step 1 (Panther step 2): secret-shared centroid distances.
     demo::Stopwatch step_time;
     client::CentroidShareTable table =
         client.CentroidDistanceShares(queries.vector(0));
@@ -143,7 +137,6 @@ void ClientMain(common::protocol::Channel& channel,
           table.labels[s], table.distance_shares[s]);
     }
 
-    // ---- Private step 2 (Panther steps 3-4): secure approximate top-k.
     demo::Stopwatch select_time;
     outcome.nprobe = info.nprobe;
     outcome.num_bins = table.labels.size();
@@ -160,7 +153,6 @@ void ClientMain(common::protocol::Channel& channel,
         select_time.Seconds(), labels.c_str());
     outcome.client_half = std::move(table);
 
-    // ---- Private step 3 (Panther step 5): fetch all selected lists by PIR.
     demo::Stopwatch pir_time;
     outcome.fetched = client.FetchLists(outcome.selected_labels,
                                         client::kDefaultFetchParallelism);
@@ -173,8 +165,6 @@ void ClientMain(common::protocol::Channel& channel,
         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
         static_cast<double>(outcome.fetched->bytes_received) / 1e6);
 
-    // ---- Private steps 4-5 (Panther steps 6-8): distances to the fetched
-    // points, exact top-k, IDs opened to the client.
     demo::Stopwatch nearest_time;
     outcome.nearest = client.NearestPoints(*outcome.fetched, kK);
     Log("client", "NearestPoints(k=%zu) -> in %.3f s:%s\n", kK,
@@ -182,7 +172,6 @@ void ClientMain(common::protocol::Channel& channel,
     client.EndQuery();
     Log("client", "EndQuery -> the server destroyed the snapshot and shares\n");
 
-    // A bad request: the server answers with an error and keeps serving.
     try {
       const std::vector<std::float32_t> wrong(3, 0.0F32);
       (void)client.Search(wrong, kK);
@@ -209,7 +198,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const server::PendingQuery& s = *outcome.server_half;
   const server::index::Index index(path);
   const auto query_values =
-      common::util::UniformTable(index.dims(), kNumQueries, /*seed=*/2026);
+      common::util::UniformTable(index.dims(), kNumQueries, 2026);
   const server::index::Corpus queries =
       server::index::Corpus::CreateTemp(index.dims(), query_values);
   const auto q8 = common::util::Quantize8(queries.vector(0));
@@ -233,7 +222,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     max_err = std::max(max_err, std::min(err, t - err));
   }
 
-  // Do the 10 nearest rows by reconstructed distance match plaintext?
   auto nearest = [&](const std::vector<std::uint64_t>& d) {
     std::vector<std::size_t> idx(m);
     std::iota(idx.begin(), idx.end(), std::size_t{0});
@@ -258,8 +246,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     return mins;
   };
   const std::size_t nprobe = outcome.nprobe;
-  // ApproxTopK: the nprobe smallest bin minima, smallest first (exact when
-  // there is one bin per row).
   auto expected = bin_min(got, outcome.num_bins);
   std::ranges::sort(expected);
   expected.resize(nprobe);
@@ -286,7 +272,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
   std::uint64_t pir_max_err = 0;
   std::size_t pir_exact = 0;
-  // A bucket the client placed no label in returns the padding list.
   std::vector<std::uint32_t> padding(len);
   server::index::PackList(
       server::index::Cluster(std::vector<std::float32_t>(index.dims()), {}),
@@ -316,8 +301,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
       fetched.size(), padded, pir_exact, fetched.size() * len,
       static_cast<unsigned long long>(pir_max_err));
 
-  // Steps 6-8 against plaintext: the k nearest real points of the fetched
-  // lists by quantized distance (packed values are 4b + 1).
   const std::size_t d = index.dims();
   const std::size_t width = d + 6;
   std::vector<std::pair<std::uint64_t, std::uint32_t>> plain;
@@ -360,9 +343,8 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
 int main(int argc, char** argv) {
   const auto path = demo::ResolvePath(argc, argv);
 
-  common::protocol::Channel channel;  // requests and responses
-  auto mpc_links =
-      common::mpc::MakeInMemoryLinkPair();  // secure two-party computation
+  common::protocol::Channel channel;
+  auto mpc_links = common::mpc::MakeInMemoryLinkPair();
   Outcome outcome;
   Log("main", "starting server and client threads\n");
   std::thread server([&] {

@@ -20,18 +20,15 @@ class ByteWriter {
   void Put(const T& value) {
     PutRaw(&value, sizeof(T));
   }
-
   template <typename T>
     requires std::is_trivially_copyable_v<T>
   void PutAll(std::span<const T> values) {
     PutRaw(values.data(), values.size_bytes());
   }
-
   std::vector<std::uint8_t> Take() && { return std::move(bytes_); }
 
  private:
   void PutRaw(const void* src, std::size_t n);
-
   std::vector<std::uint8_t> bytes_;
   std::size_t pos_ = 0;
 };
@@ -47,7 +44,6 @@ class ByteReader {
     GetRaw(&value, sizeof(T));
     return value;
   }
-
   template <typename T>
     requires std::is_trivially_copyable_v<T>
   void GetAll(std::span<T> out) {
@@ -56,7 +52,6 @@ class ByteReader {
 
  private:
   void GetRaw(void* dst, std::size_t n);
-
   std::span<const std::uint8_t> bytes_;
   std::size_t pos_ = 0;
 };

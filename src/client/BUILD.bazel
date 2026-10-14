@@ -45,6 +45,7 @@ cc_test(
     srcs = ["bucket_placement_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":bucket_placement",
         "//src/common/pir:buckets",
     ],
@@ -78,6 +79,7 @@ cc_test(
     srcs = ["he_client_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":he_client",
         "@seal//:seal",
     ],

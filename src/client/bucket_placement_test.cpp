@@ -11,36 +11,16 @@
 #include <vector>
 
 #include "src/common/pir/buckets.hpp"
+#include "src/testing/check.hpp"
 
 namespace {
 
-#undef CHECK  // psi's headers bring yacl's
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+using caracal::testing::Throws;
 
 using caracal::client::kNoLabel;
 using caracal::client::PlaceLabels;
 using caracal::common::pir::BucketLayout;
 
-template <typename ExceptionT, typename Fn>
-bool Throws(Fn&& fn) {
-  try {
-    fn();
-  } catch (const ExceptionT&) {
-    return true;
-  }
-  return false;
-}
-
-// For random selections of `count` labels: each label lands in exactly one
-// bucket, a bucket that lists it (so the server's bucket holds it), and
-// every other bucket is empty.
 void CheckPlacements(const BucketLayout& layout, std::size_t count,
                      std::size_t trials) {
   std::mt19937_64 rng(count);
@@ -50,15 +30,15 @@ void CheckPlacements(const BucketLayout& layout, std::size_t count,
     std::ranges::shuffle(all, rng);
     const std::vector<std::uint32_t> labels(all.begin(), all.begin() + count);
     const std::vector<std::uint32_t> placed = PlaceLabels(layout, labels);
-    CHECK(placed.size() == layout.num_buckets());
+    EXPECT(placed.size() == layout.num_buckets());
     for (const std::uint32_t label : labels) {
-      CHECK(std::ranges::count(placed, label) == 1);
+      EXPECT(std::ranges::count(placed, label) == 1);
     }
-    CHECK(static_cast<std::size_t>(std::ranges::count(placed, kNoLabel)) ==
-          layout.num_buckets() - count);
+    EXPECT(static_cast<std::size_t>(std::ranges::count(placed, kNoLabel)) ==
+           layout.num_buckets() - count);
     for (std::size_t b = 0; b < placed.size(); ++b) {
       if (placed[b] != kNoLabel) {
-        CHECK(std::ranges::binary_search(layout.bucket(b), placed[b]));
+        EXPECT(std::ranges::binary_search(layout.bucket(b), placed[b]));
       }
     }
   }
@@ -69,18 +49,18 @@ void TestSiftShape() { CheckPlacements(BucketLayout(33'334, 32), 32, 200); }
 void TestSmallShape() {
   const BucketLayout layout(20, 4);
   CheckPlacements(layout, 4, 500);
-  CheckPlacements(layout, 1, 50);  // fewer labels than the batch size
-  CHECK(std::ranges::count(PlaceLabels(layout, {}), kNoLabel) == 12);
+  CheckPlacements(layout, 1, 50);
+  EXPECT(std::ranges::count(PlaceLabels(layout, {}), kNoLabel) == 12);
 }
 
 void TestRejectsBadLabels() {
   const BucketLayout layout(20, 4);
-  CHECK(Throws<std::invalid_argument>([&] {
+  EXPECT(Throws<std::invalid_argument>([&] {
     (void)PlaceLabels(layout, std::vector<std::uint32_t>{1, 2, 3, 4, 5});
   }));
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [&] { (void)PlaceLabels(layout, std::vector<std::uint32_t>{1, 2, 1}); }));
-  CHECK(Throws<std::out_of_range>(
+  EXPECT(Throws<std::out_of_range>(
       [&] { (void)PlaceLabels(layout, std::vector<std::uint32_t>{1, 20}); }));
 }
 

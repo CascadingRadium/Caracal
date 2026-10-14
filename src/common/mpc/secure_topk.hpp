@@ -32,7 +32,6 @@ class SecureTopK {
  private:
   [[nodiscard]] SharedPairs BinMin(const SharedPairs& mine,
                                    std::size_t num_bins);
-
   Session& session_;
   SecureTopKOptions options_;
 };

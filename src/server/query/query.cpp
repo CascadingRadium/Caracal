@@ -28,8 +28,6 @@ EncryptedQuery ValidateEncryptedQuery(
   if (enc_query.size() != shape.dims) {
     throw std::invalid_argument("need one query ciphertext per dimension");
   }
-  // Secure comparison needs every distance below 2^(bits-1) - 1; that also
-  // keeps them from wrapping mod t = 2^bits.
   if (plain_bits < 2 || common::util::MaxQuantizedDistance(shape.dims) >=
                             (std::uint64_t{1} << (plain_bits - 1)) - 1) {
     throw std::invalid_argument("distances too large for secure comparison");

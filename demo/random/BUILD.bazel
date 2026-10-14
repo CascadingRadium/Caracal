@@ -18,6 +18,7 @@ cc_test(
     srcs = ["synthetic_corpus_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":synthetic_corpus",
         "//src/server/index:corpus",
         "//src/common/io:read_io",

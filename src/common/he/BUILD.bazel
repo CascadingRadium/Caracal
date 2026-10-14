@@ -19,6 +19,7 @@ cc_test(
     srcs = ["bfv_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":bfv",
         "@seal//:seal",
     ],

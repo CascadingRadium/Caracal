@@ -18,5 +18,6 @@ cc_test(
     name = "query_test",
     srcs = ["query_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":query"],
+    deps = [
+        "//src/testing:check",":query"],
 )

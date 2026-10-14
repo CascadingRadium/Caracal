@@ -29,9 +29,6 @@ class HeClient {
   [[nodiscard]] const seal::SEALContext& context() const noexcept {
     return context_;
   }
-  [[nodiscard]] const seal::PublicKey& public_key() const noexcept {
-    return public_key_;
-  }
   [[nodiscard]] std::vector<std::uint8_t> public_key_bytes() const {
     return common::he::SaveSeal(public_key_);
   }
@@ -40,7 +37,6 @@ class HeClient {
   [[nodiscard]] seal::Ciphertext Encrypt(
       std::span<const std::uint64_t> coeffs) const;
   [[nodiscard]] std::vector<std::uint64_t> Decrypt(const seal::Ciphertext& ct);
-  [[nodiscard]] int NoiseBudget(const seal::Ciphertext& ct);
 
  private:
   common::he::BfvParams params_;

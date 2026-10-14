@@ -36,6 +36,28 @@ ReadIO::ReadIO(const std::filesystem::path& path, ReadMode mode) {
   }
 }
 
+ReadIO::ReadIO(ReadIO&& other) noexcept
+    : fd_(std::exchange(other.fd_, -1)),
+      map_addr_(std::exchange(other.map_addr_, nullptr)),
+      map_size_(std::exchange(other.map_size_, 0)),
+      copy_(std::move(other.copy_)) {
+  other.copy_.clear();
+}
+
+ReadIO& ReadIO::operator=(ReadIO&& other) noexcept {
+  if (this != &other) {
+    Release();
+    fd_ = std::exchange(other.fd_, -1);
+    map_addr_ = std::exchange(other.map_addr_, nullptr);
+    map_size_ = std::exchange(other.map_size_, 0);
+    copy_ = std::move(other.copy_);
+    other.copy_.clear();
+  }
+  return *this;
+}
+
+ReadIO::~ReadIO() { Release(); }
+
 void ReadIO::Map(const std::filesystem::path& path) {
   const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd < 0) {
@@ -80,28 +102,6 @@ void ReadIO::Copy(const std::filesystem::path& path) {
     Fail("short read", path);
   }
 }
-
-ReadIO::ReadIO(ReadIO&& other) noexcept
-    : fd_(std::exchange(other.fd_, -1)),
-      map_addr_(std::exchange(other.map_addr_, nullptr)),
-      map_size_(std::exchange(other.map_size_, 0)),
-      copy_(std::move(other.copy_)) {
-  other.copy_.clear();
-}
-
-ReadIO& ReadIO::operator=(ReadIO&& other) noexcept {
-  if (this != &other) {
-    Release();
-    fd_ = std::exchange(other.fd_, -1);
-    map_addr_ = std::exchange(other.map_addr_, nullptr);
-    map_size_ = std::exchange(other.map_size_, 0);
-    copy_ = std::move(other.copy_);
-    other.copy_.clear();
-  }
-  return *this;
-}
-
-ReadIO::~ReadIO() { Release(); }
 
 void ReadIO::Release() noexcept {
   if (map_addr_ != nullptr) {

@@ -10,31 +10,12 @@
 
 #include "src/server/index/cluster.hpp"
 
-// File format, little-endian:
-//   NC, N, D                  u32 x 3   lists, vectors, dimension
-//   centroids                 f32 x NC*D, row-major, one row per list
-//   list sizes                u32 x NC
-//   vector IDs                u32 x N   the lists' members, list after list
-//   PIR database (src/server/index/pir_database.hpp):
-//     E, NP, L                u32 x 3   values per list (0: no PIR database,
-//                                       then NP = L = 0), polynomial degree,
-//                                       number of primes
-//     moduli                  u64 x L   the primes the words are reduced by
-//     zero bytes up to the next multiple of kPirAlignment (only if E > 0)
-//     words                   u64 x NC*S*L*NP, S = ceil(E / NP) slices per
-//                                       list: list after list, slice after
-//                                       slice, each a layer-0 plaintext in
-//                                       NTT form
-//   vectors                   f32 x N*D, in the order of the vector IDs above
 namespace caracal::server::index::format {
 
 using U32 = std::uint32_t;
 using U64 = std::uint64_t;
 
-// The PIR words start at a multiple of this many bytes from the file start,
-// so a page-aligned mapping sees them page-aligned.
 inline constexpr std::size_t kPirAlignment = 4096;
-// More primes than this in the PIR header means a malformed file.
 inline constexpr std::size_t kMaxPirModuli = 16;
 
 inline std::size_t CheckedMul(std::size_t a, std::size_t b) {
@@ -51,14 +32,12 @@ inline std::size_t CheckedAdd(std::size_t a, std::size_t b) {
   return a + b;
 }
 
-// The PIR database header: E, NP and L above. All 0 when there is none.
 struct PirShape {
   std::size_t element_coeffs = 0;
   std::size_t poly_degree = 0;
   std::size_t num_moduli = 0;
 };
 
-// Byte offsets of a serialized index's sections, and its total size.
 struct Layout {
   std::size_t centroids = 0;
   std::size_t sizes = 0;
@@ -70,9 +49,6 @@ struct Layout {
   std::size_t total = 0;
 };
 
-// The layout of an index with the given NC, N, D and PIR header (whose
-// position depends on NC, N and D only). Throws std::invalid_argument if the
-// PIR header is inconsistent or a size overflows.
 inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
                             const PirShape& pir) {
   const bool none = pir.element_coeffs == 0;
@@ -106,8 +82,6 @@ inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
   return layout;
 }
 
-// Throws unless every centroid has `d` values and the clusters' members
-// partition the IDs 0 .. n-1 (each in exactly one list).
 inline void CheckPartition(std::span<const Cluster> clusters, std::size_t n,
                            std::size_t d) {
   if (clusters.empty()) {

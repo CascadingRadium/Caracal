@@ -31,8 +31,6 @@ void WriteIndex(const std::filesystem::path& path,
     throw std::length_error("WriteIndex: NC, N or D exceeds uint32");
   }
 
-  // The PIR database, if the lists fit the PIR layout; without it the server
-  // answers plaintext searches only.
   const std::optional<common::pir::PirParams> pir_params =
       PirParamsFor(clusters, corpus);
   std::optional<PirEncoder> encoder;
@@ -47,8 +45,6 @@ void WriteIndex(const std::filesystem::path& path,
   }
   const format::Layout layout = format::ComputeLayout(nc, n, d, pir);
 
-  // Everything before the PIR words; the bytes after the PIR header stay 0
-  // (the alignment padding).
   common::io::ByteWriter writer(layout.pir_words);
   writer.Put(static_cast<U32>(nc));
   writer.Put(static_cast<U32>(n));
@@ -72,7 +68,6 @@ void WriteIndex(const std::filesystem::path& path,
   common::io::WriteIO out(path);
   out.Write(head);
 
-  // One list at a time: packed, encoded, written.
   if (encoder.has_value()) {
     const std::size_t points = PaddedListSize(clusters);
     std::vector<std::uint32_t> values(pir.element_coeffs);

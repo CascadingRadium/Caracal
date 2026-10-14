@@ -41,16 +41,9 @@ class Index {
   [[nodiscard]] std::span<const Cluster> clusters() const noexcept {
     return clusters_;
   }
-  // The lists in PIR form, viewing the file's PIR database in place; nullptr
-  // if the index has none (its lists do not fit the PIR layout, see
-  // PirParamsFor).
   [[nodiscard]] const PirDatabase* pir_database() const noexcept {
     return pir_.has_value() ? &*pir_ : nullptr;
   }
-  // The padding list in PIR form: one element, a list of as many points as
-  // the others but none real (PackList of an empty list). Batch PIR serves
-  // it from every bucket's padding cell. nullptr if there is no PIR
-  // database.
   [[nodiscard]] const PirDatabase* pir_padding() const noexcept {
     return pir_padding_.has_value() ? &*pir_padding_ : nullptr;
   }
@@ -60,21 +53,16 @@ class Index {
   }
   [[nodiscard]] std::span<const std::float32_t> centroid(
       std::size_t list_id) const;
-  [[nodiscard]] std::span<const std::uint32_t> list(std::size_t list_id) const;
-  [[nodiscard]] std::size_t list_size(std::size_t list_id) const;
   [[nodiscard]] std::vector<std::float32_t> centroid_distances(
       const query::Query& query) const;
-  [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
-  [[nodiscard]] std::vector<Neighbor> search(const query::Query& query) const;
   [[nodiscard]] std::vector<Neighbor> search_lists(
       const query::Query& query, std::span<const std::size_t> list_ids) const;
 
  private:
   const Cluster& at(std::size_t list_id) const;
   std::vector<Cluster> clusters_;
-  // Views corpus_'s mapping, which lives as long as the Index (not movable).
   std::optional<PirDatabase> pir_;
-  std::optional<PirDatabase> pir_padding_;  // owns its words
+  std::optional<PirDatabase> pir_padding_;
   Corpus corpus_;
 };
 

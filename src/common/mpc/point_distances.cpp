@@ -61,8 +61,6 @@ Vec ToVec(const NdArrayRef& a) {
   return out;
 }
 
-// 0, 1, ..., n - 1: what the OT workers are tiled over, so each tile knows
-// which values it holds.
 NdArrayRef Positions(std::size_t n) {
   Vec v(n);
   for (std::size_t i = 0; i < n; ++i) {
@@ -80,7 +78,6 @@ std::size_t NumPoints(std::size_t values, std::size_t dims) {
   return values / width;
 }
 
-// Step 1, server: one 1-out-of-4 OT per value, sending messages[4i + c].
 void UnpadSend(Session& session, const Vec& messages) {
   const std::size_t n = messages.size() / kChoices;
   (void)spu::mpc::cheetah::TiledDispatchOTFunc(
@@ -100,7 +97,6 @@ void UnpadSend(Session& session, const Vec& messages) {
       });
 }
 
-// Step 1, client: receives messages[4i + choices[i]] for every value.
 Vec UnpadRecv(Session& session, const std::vector<std::uint8_t>& choices) {
   return ToVec(spu::mpc::cheetah::TiledDispatchOTFunc(
       session.kernel(), Positions(choices.size()),
@@ -117,7 +113,6 @@ Vec UnpadRecv(Session& session, const std::vector<std::uint8_t>& choices) {
       }));
 }
 
-// Step 3, client: shares of weights[i] * (m_c xor m_s).
 Vec WrapSend(Session& session, const Vec& weights, const Vec& msb) {
   Vec corr(weights.size());
   for (std::size_t i = 0; i < weights.size(); ++i) {
@@ -134,7 +129,6 @@ Vec WrapSend(Session& session, const Vec& weights, const Vec& msb) {
   return out;
 }
 
-// Step 3, server.
 Vec WrapRecv(Session& session, const Vec& msb) {
   return ToVec(spu::mpc::cheetah::TiledDispatchOTFunc(
       session.kernel(), ToArray(Vec(msb.size(), 0)), ToArray(msb),
@@ -144,9 +138,6 @@ Vec WrapRecv(Session& session, const Vec& msb) {
       }));
 }
 
-// Step 4 for one party: `low` and `wrap` per value, `local_ip` the party's
-// share of <q, low_c> + <q, low_s> (client: its own term plus its H2A share;
-// server: its H2A share), `base` what the party adds to its distance share.
 SharedPairs Assemble(std::size_t dims, const Vec& low, const Vec& wrap,
                      const Vec& local_ip, std::uint32_t base) {
   const std::size_t width = PackedPointValues(dims);

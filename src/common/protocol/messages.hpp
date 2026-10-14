@@ -26,8 +26,8 @@ struct HelloRequest {
   std::size_t poly_degree = 0;
   std::size_t plain_bits = 0;
   std::vector<std::uint8_t> public_key;
-  std::vector<std::vector<std::uint8_t>> pir_public_keys;  // [layer]
-  std::vector<std::vector<std::uint8_t>> pir_galois_keys;  // [layer]
+  std::vector<std::vector<std::uint8_t>> pir_public_keys;
+  std::vector<std::vector<std::uint8_t>> pir_galois_keys;
 };
 
 struct GoodbyeRequest {};
@@ -42,15 +42,11 @@ struct SelectClustersRequest {
   std::size_t nprobe = 0;
   std::size_t num_bins = 0;
 };
-// Every list the query selected, in one request, by batch PIR: one encoded
-// PIR selector per bucket ([bucket][layer]; common::pir::BucketLayout), and
-// how many buckets the server answers at once.
 struct FetchListsRequest {
   std::vector<std::vector<std::vector<std::uint8_t>>> selectors;
   std::size_t parallelism = 1;
 };
 
-// Steps 6-7 over the fetched lists: the k nearest points.
 struct NearestPointsRequest {
   std::size_t k = 0;
 };
@@ -96,13 +92,10 @@ struct SelectClustersResponse {
   std::size_t rows = 0;
 };
 
-// One PIR reply per selector, in request order ([list][ciphertext]).
 struct FetchListsResponse {
   std::vector<std::vector<std::vector<std::uint8_t>>> replies;
 };
 
-// The H2A ciphertexts of the server's inner products with the fetched points
-// (one coefficient per point), and the number of points.
 struct NearestPointsResponse {
   std::vector<std::vector<std::uint8_t>> ciphertexts;
   std::size_t points = 0;

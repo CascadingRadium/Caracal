@@ -16,19 +16,12 @@
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/pack_layout.hpp"
+#include "src/testing/check.hpp"
 #include "yacl/link/context.h"
 
 namespace {
 
-#undef CHECK  // yacl's headers bring their own
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+using caracal::testing::Throws;
 
 using namespace caracal::common::mpc;
 using caracal::common::pir::kPaddingId;
@@ -53,16 +46,6 @@ void RunTwoParty(const std::function<void(Session&)>& client,
     client(c);
   }
   server_thread.join();
-}
-
-template <typename E, typename Fn>
-bool Throws(Fn&& fn) {
-  try {
-    fn();
-  } catch (const E&) {
-    return true;
-  }
-  return false;
 }
 
 struct Point {
@@ -96,13 +79,9 @@ std::uint32_t Distance(const Vec& a, const Vec& b) {
 struct Outcome {
   std::array<SharedPairs, 2> shares;
   std::size_t bytes = 0;
-  std::vector<double> seconds;  // client's time per run
+  std::vector<double> seconds;
 };
 
-// Packs `points` like Snapshot::pack_lists (padding points: zero coordinates,
-// kPaddingId, maximum norm), shares every value mod 2^12 with an error in
-// {-1, 0, +1} (as PIR2A leaves it), and the server's inner products with an
-// error in {-1, 0, +1} (as H2A leaves them); then runs both halves.
 Outcome Run(const std::vector<Point>& points, const Vec& query,
             std::size_t padding, std::uint64_t seed, std::size_t runs = 1) {
   const std::size_t d = query.size();
@@ -136,12 +115,12 @@ Outcome Run(const std::vector<Point>& points, const Vec& query,
 
   const ServerPointShares prepared =
       PointDistances::PrepareServer(server_pir, d);
-  CHECK(prepared.coordinate_rows.size() == total * d);
+  EXPECT(prepared.coordinate_rows.size() == total * d);
   Vec client_ip(total), server_ip(total);
   for (std::size_t p = 0; p < total; ++p) {
     std::uint32_t ip = 0;
     for (std::size_t i = 0; i < d; ++i) {
-      CHECK(prepared.coordinate_rows[p * d + i] < 512);
+      EXPECT(prepared.coordinate_rows[p * d + i] < 512);
       ip += query[i] * prepared.coordinate_rows[p * d + i];
     }
     const std::uint32_t err = static_cast<std::uint32_t>(rng() % 3) - 1;
@@ -149,8 +128,6 @@ Outcome Run(const std::vector<Point>& points, const Vec& query,
     client_ip[p] = (ip + err - server_ip[p]) & kMask;
   }
 
-  // With runs > 1, bytes counts the last run only: the OT setup the first
-  // run pays is a one-time cost per session.
   Outcome out;
   std::array<std::size_t, 2> before{};
   std::array<std::size_t, 2> after{};
@@ -194,19 +171,19 @@ void CheckOutcome(const std::vector<Point>& points, const Vec& query,
   const Outcome got = Run(points, query, padding, seed);
   const Vec dist = Open(got.shares, false);
   const Vec ids = Open(got.shares, true);
-  CHECK(dist.size() == points.size() + padding);
+  EXPECT(dist.size() == points.size() + padding);
   for (std::size_t p = 0; p < points.size(); ++p) {
     const std::uint32_t want =
         Distance(points[p].coords, query) + kDistanceOffset;
-    CHECK(ids[p] == points[p].id);
-    CHECK(dist[p] + 2 >= want && dist[p] <= want + 2);
+    EXPECT(ids[p] == points[p].id);
+    EXPECT(dist[p] + 2 >= want && dist[p] <= want + 2);
   }
   const std::uint32_t pad_want =
       SquaredNorm(query) +
       static_cast<std::uint32_t>(255 * 255 * query.size()) + kDistanceOffset;
   for (std::size_t p = points.size(); p < dist.size(); ++p) {
-    CHECK(ids[p] == kPaddingId);
-    CHECK(dist[p] + 2 >= pad_want && dist[p] <= pad_want + 2);
+    EXPECT(ids[p] == kPaddingId);
+    EXPECT(dist[p] + 2 >= pad_want && dist[p] <= pad_want + 2);
   }
 }
 
@@ -233,15 +210,11 @@ Vec RandomQuery(std::size_t d, std::uint64_t seed) {
   return q;
 }
 
-// Every value and both error signs, many times over: exact IDs, distances
-// within H2A's +-2, padding points last.
 void TestRandomPoints() {
   CheckOutcome(RandomPoints(300, 16, 1), RandomQuery(16, 2), 20, 3);
   CheckOutcome(RandomPoints(40, 128, 4), RandomQuery(128, 5), 3, 6);
 }
 
-// Extremes: all-zero and all-255 points and queries, an exact match (distance
-// 0 must stay small, not wrap), IDs 0 and kPaddingId - 1.
 void TestExtremes() {
   const std::size_t d = 129;
   const Vec zeros(d, 0), full(d, 255);
@@ -251,10 +224,9 @@ void TestExtremes() {
   CheckOutcome(points, zeros, 2, 8);
   const Outcome exact = Run(points, full, 0, 9);
   const Vec dist = Open(exact.shares, false);
-  CHECK(dist[1] <= kDistanceOffset + 2);
+  EXPECT(dist[1] <= kDistanceOffset + 2);
 }
 
-// SIFT-1M's step 6: 32 lists of 30 points, d = 128.
 void TestSiftSize() {
   const std::vector<Point> points = RandomPoints(32 * 30, 128, 10);
   const Outcome got = Run(points, RandomQuery(128, 11), 0, 12, 2);
@@ -265,9 +237,9 @@ void TestSiftSize() {
 }
 
 void TestArgumentChecks() {
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [] { (void)PointDistances::PrepareServer(Vec(10, 0), 16); }));
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [] { (void)PointDistances::PrepareServer(Vec{}, 16); }));
 }
 

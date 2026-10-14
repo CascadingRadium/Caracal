@@ -8,16 +8,9 @@
 #include <stdexcept>
 #include <vector>
 
-namespace {
+#include "src/testing/check.hpp"
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+namespace {
 
 using caracal::common::io::ByteReader;
 using caracal::common::io::ByteWriter;
@@ -39,46 +32,45 @@ void TestRoundTrip() {
   writer.Put<std::uint64_t>(0x0123456789ABCDEFULL);
   writer.PutAll(std::span<const float>(floats));
   const std::vector<std::uint8_t> bytes = std::move(writer).Take();
-  CHECK(bytes.size() == 4 + 8 + sizeof(floats));
+  EXPECT(bytes.size() == 4 + 8 + sizeof(floats));
 
   ByteReader reader(bytes);
-  CHECK(reader.Get<std::uint32_t>() == 0xDEADBEEF);
-  CHECK(reader.Get<std::uint64_t>() == 0x0123456789ABCDEFULL);
+  EXPECT(reader.Get<std::uint32_t>() == 0xDEADBEEF);
+  EXPECT(reader.Get<std::uint64_t>() == 0x0123456789ABCDEFULL);
   std::array<float, 3> out{};
   reader.GetAll(std::span<float>(out));
-  CHECK(out == floats);
+  EXPECT(out == floats);
 }
 
 void TestHostByteOrderLayout() {
   ByteWriter writer(4);
   writer.Put<std::uint32_t>(0x04030201);
   const auto bytes = std::move(writer).Take();
-  CHECK(bytes.size() == 4);
+  EXPECT(bytes.size() == 4);
   if (std::endian::native == std::endian::little) {
-    CHECK(bytes[0] == 0x01 && bytes[3] == 0x04);
+    EXPECT(bytes[0] == 0x01 && bytes[3] == 0x04);
   }
 }
 
 void TestEmptyBuffer() {
   ByteWriter writer(0);
-  CHECK(std::move(writer).Take().empty());
+  EXPECT(std::move(writer).Take().empty());
   ByteReader reader(std::span<const std::uint8_t>{});
-  reader.GetAll(std::span<std::uint32_t>{});  // zero bytes is fine
-  CHECK(Throws([&] { reader.Get<std::uint8_t>(); }));
+  reader.GetAll(std::span<std::uint32_t>{});
+  EXPECT(Throws([&] { reader.Get<std::uint8_t>(); }));
 }
 
 void TestTruncatedGetThrows() {
   const std::vector<std::uint8_t> bytes(6, 0xAB);
   ByteReader reader(bytes);
-  CHECK(reader.Get<std::uint32_t>() == 0xABABABAB);
-  CHECK(Throws([&] { reader.Get<std::uint32_t>(); }));  // only 2 left
-  CHECK(Throws([&] {
+  EXPECT(reader.Get<std::uint32_t>() == 0xABABABAB);
+  EXPECT(Throws([&] { reader.Get<std::uint32_t>(); }));
+  EXPECT(Throws([&] {
     std::array<std::uint8_t, 3> out{};
     reader.GetAll(std::span<std::uint8_t>(out));
   }));
-  // A failed read consumes nothing.
-  CHECK(reader.Get<std::uint16_t>() == 0xABAB);
-  CHECK(Throws([&] { reader.Get<std::uint8_t>(); }));
+  EXPECT(reader.Get<std::uint16_t>() == 0xABAB);
+  EXPECT(Throws([&] { reader.Get<std::uint8_t>(); }));
 }
 
 }  // namespace

@@ -9,48 +9,30 @@
 #include <vector>
 
 #include "seal/seal.h"
+#include "src/testing/check.hpp"
 
 namespace {
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+using caracal::testing::Throws;
 
 using caracal::client::HeClient;
 using caracal::common::he::BfvParams;
 
-template <typename ExceptionT, typename Fn>
-bool Throws(Fn&& fn) {
-  try {
-    fn();
-  } catch (const ExceptionT&) {
-    return true;
-  }
-  return false;
-}
-
-// The defaults must be Panther's Table 6 distance parameters.
 void TestDefaultsArePantherParameters() {
   const HeClient he;
-  CHECK(he.poly_degree() == 2048);
-  CHECK(he.plain_modulus() == (std::uint64_t{1} << 24));
-  CHECK(he.coeff_modulus_bits() == 54);
-  CHECK(he.context().parameters_set());
-  CHECK(he.context().first_context_data()->parms().scheme() ==
-        seal::scheme_type::bfv);
-  // t = 2^24 is not prime, so SIMD batching is off: coefficient encoding.
-  CHECK(!he.context().first_context_data()->qualifiers().using_batching);
-  CHECK(he.context().first_context_data()->qualifiers().sec_level ==
-        seal::sec_level_type::tc128);
+  EXPECT(he.poly_degree() == 2048);
+  EXPECT(he.plain_modulus() == (std::uint64_t{1} << 24));
+  EXPECT(he.coeff_modulus_bits() == 54);
+  EXPECT(he.context().parameters_set());
+  EXPECT(he.context().first_context_data()->parms().scheme() ==
+         seal::scheme_type::bfv);
+  EXPECT(!he.context().first_context_data()->qualifiers().using_batching);
+  EXPECT(he.context().first_context_data()->qualifiers().sec_level ==
+         seal::sec_level_type::tc128);
 
   const HeClient he4096({.poly_degree = 4096});
-  CHECK(he4096.poly_degree() == 4096);
-  CHECK(he4096.context().parameters_set());
+  EXPECT(he4096.poly_degree() == 4096);
+  EXPECT(he4096.context().parameters_set());
 }
 
 void TestEncryptDecryptRoundTrip() {
@@ -61,26 +43,20 @@ void TestEncryptDecryptRoundTrip() {
     c = rng() % he.plain_modulus();
   }
   const seal::Ciphertext ct = he.Encrypt(coeffs);
-  CHECK(he.NoiseBudget(ct) > 0);
-  CHECK(he.Decrypt(ct) == coeffs);
+  EXPECT(he.Decrypt(ct) == coeffs);
 
-  // Fewer than N coefficients: the rest decrypt to zero.
   const std::vector<std::uint64_t> short_coeffs = {7, 0, 123456};
   const auto out = he.Decrypt(he.Encrypt(short_coeffs));
-  CHECK(out[0] == 7 && out[2] == 123456 && out[3] == 0 && out[2047] == 0);
+  EXPECT(out[0] == 7 && out[2] == 123456 && out[3] == 0 && out[2047] == 0);
 }
 
-// Panther's distance trick (step 2): Enc(q_j) as constant polynomials, the
-// server's points packed as plaintext polynomials g_j = sum_i p_i[j] x^i.
-// Then sum_j Enc(q_j) * g_j decrypts to <q, p_i> in coefficient i.
 void TestInnerProductLikePanther() {
   HeClient he;
-  seal::Evaluator evaluator(he.context());  // what the server would hold
+  seal::Evaluator evaluator(he.context());
 
   constexpr std::size_t kDims = 128;
-  constexpr std::size_t kPoints = 2048;  // fills all N coefficients
+  constexpr std::size_t kPoints = 2048;
   std::mt19937_64 rng(2);
-  // 8-bit quantized values, as in Panther: <q, p> < 128 * 255^2 < 2^24.
   std::vector<std::uint64_t> q(kDims);
   std::vector<std::vector<std::uint64_t>> points(
       kPoints, std::vector<std::uint64_t>(kDims));
@@ -105,22 +81,20 @@ void TestInnerProductLikePanther() {
     }
   }
 
-  CHECK(he.NoiseBudget(acc) > 0);
   const auto got = he.Decrypt(acc);
   for (std::size_t i = 0; i < kPoints; ++i) {
     std::uint64_t dot = 0;
     for (std::size_t j = 0; j < kDims; ++j) {
       dot += q[j] * points[i][j];
     }
-    CHECK(got[i] == dot % he.plain_modulus());
+    EXPECT(got[i] == dot % he.plain_modulus());
   }
 }
 
-// The serialized public key loads on the other side and encrypts correctly.
 void TestPublicKeyBytesRoundTrip() {
   HeClient he;
   const auto bytes = he.public_key_bytes();
-  CHECK(!bytes.empty());
+  EXPECT(!bytes.empty());
 
   seal::PublicKey loaded;
   loaded.load(he.context(),
@@ -133,7 +107,7 @@ void TestPublicKeyBytesRoundTrip() {
   seal::Ciphertext ct;
   server_side.encrypt(plain, ct);
   const auto out = he.Decrypt(ct);
-  CHECK(out[0] == 99 && out[5] == 4242);
+  EXPECT(out[0] == 99 && out[5] == 4242);
 }
 
 void TestKeysAreFreshPerInstance() {
@@ -141,27 +115,27 @@ void TestKeysAreFreshPerInstance() {
   HeClient bob;
   std::vector<std::uint64_t> coeffs(16, 1000);
   const auto ct = alice.Encrypt(coeffs);
-  CHECK(alice.Decrypt(ct)[0] == 1000);
-  // Bob's secret key is different, so Alice's ciphertext is garbage to him.
+  EXPECT(alice.Decrypt(ct)[0] == 1000);
   const auto wrong = bob.Decrypt(ct);
-  CHECK(std::vector<std::uint64_t>(wrong.begin(), wrong.begin() + 16) !=
-        coeffs);
-  CHECK(alice.public_key_bytes() != bob.public_key_bytes());
+  EXPECT(std::vector<std::uint64_t>(wrong.begin(), wrong.begin() + 16) !=
+         coeffs);
+  EXPECT(alice.public_key_bytes() != bob.public_key_bytes());
 }
 
 void TestRejectsBadInput() {
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [] { HeClient he({.poly_degree = 1024}); }));
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [] { HeClient he({.poly_degree = 8192}); }));
-  CHECK(Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 1}); }));
-  CHECK(Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 33}); }));
+  EXPECT(Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 1}); }));
+  EXPECT(
+      Throws<std::invalid_argument>([] { HeClient he({.plain_bits = 33}); }));
 
   const HeClient he;
-  CHECK(Throws<std::invalid_argument>([&] {
+  EXPECT(Throws<std::invalid_argument>([&] {
     (void)he.Encrypt(std::vector<std::uint64_t>{he.plain_modulus()});
   }));
-  CHECK(Throws<std::invalid_argument>(
+  EXPECT(Throws<std::invalid_argument>(
       [&] { (void)he.Encrypt(std::vector<std::uint64_t>(2049, 0)); }));
 }
 

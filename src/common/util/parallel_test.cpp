@@ -10,16 +10,9 @@
 #include <thread>
 #include <vector>
 
-namespace {
+#include "src/testing/check.hpp"
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+namespace {
 
 using caracal::common::util::ParallelFor;
 
@@ -28,10 +21,10 @@ void TestRunsEveryIndexOnce() {
     std::vector<std::atomic<int>> runs(37);
     ParallelFor(runs.size(), workers, [&](std::size_t i) { ++runs[i]; });
     for (const auto& r : runs) {
-      CHECK(r.load() == 1);
+      EXPECT(r.load() == 1);
     }
   }
-  ParallelFor(0, 4, [](std::size_t) { std::exit(1); });  // nothing to run
+  ParallelFor(0, 4, [](std::size_t) { std::exit(1); });
 }
 
 void TestUsesSeveralThreads() {
@@ -44,13 +37,12 @@ void TestUsesSeveralThreads() {
       std::lock_guard lock(mu);
       seen.insert(std::this_thread::get_id());
     }
-    // Both items wait for each other, so they must run at the same time.
     ++waiting;
     while (waiting.load() < static_cast<int>(n)) {
       std::this_thread::yield();
     }
   });
-  CHECK(seen.size() == n);
+  EXPECT(seen.size() == n);
 }
 
 std::size_t ThreadsUsed(std::size_t count, std::size_t workers) {
@@ -64,9 +56,9 @@ std::size_t ThreadsUsed(std::size_t count, std::size_t workers) {
 }
 
 void TestWorkerCount() {
-  CHECK(ThreadsUsed(10, 4) <= 4);
-  CHECK(ThreadsUsed(3, 8) <= 3);
-  CHECK(ThreadsUsed(10, 1) == 1);
+  EXPECT(ThreadsUsed(10, 4) <= 4);
+  EXPECT(ThreadsUsed(3, 8) <= 3);
+  EXPECT(ThreadsUsed(10, 1) == 1);
 }
 
 void TestRethrowsFirstError() {
@@ -80,7 +72,7 @@ void TestRethrowsFirstError() {
   } catch (const std::out_of_range&) {
     caught = true;
   }
-  CHECK(caught);
+  EXPECT(caught);
 
   caught = false;
   try {
@@ -88,7 +80,7 @@ void TestRethrowsFirstError() {
   } catch (const std::invalid_argument&) {
     caught = true;
   }
-  CHECK(caught);
+  EXPECT(caught);
 }
 
 }  // namespace

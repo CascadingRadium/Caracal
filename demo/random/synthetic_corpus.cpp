@@ -13,7 +13,7 @@ namespace caracal::demo {
 
 namespace {
 
-constexpr std::size_t kChunkValues = std::size_t{1} << 20;  // 4 MiB of float32
+constexpr std::size_t kChunkValues = std::size_t{1} << 20;
 
 }  // namespace
 

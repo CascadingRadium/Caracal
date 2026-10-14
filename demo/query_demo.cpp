@@ -32,7 +32,6 @@ int main(int argc, char** argv) {
     const auto path = demo::ResolvePath(argc, argv);
     const double rss_before = demo::ResidentMb();
 
-    // ---- Init: map the file, copy the metadata, start serving.
     demo::Stopwatch open_time;
     const server::QueryService service = server::QueryService::Open(path);
     const double open_seconds = open_time.Seconds();
@@ -48,13 +47,11 @@ int main(int argc, char** argv) {
         rss_before, rss_after_open,
         static_cast<double>(service.num_vectors() * service.dims() * 4) / 1e6);
 
-    // Queries: random vectors from a different seed than the database.
     const auto query_values =
-        common::util::UniformTable(service.dims(), kNumQueries, /*seed=*/2026);
+        common::util::UniformTable(service.dims(), kNumQueries, 2026);
     const server::index::Corpus queries =
         server::index::Corpus::CreateTemp(service.dims(), query_values);
 
-    // ---- API 1: search returns IDs only.
     const auto first = service.Search(queries.vector(0), kK);
     std::printf("API 1  Search(query 0, k=%zu) -> IDs:", kK);
     for (const auto id : first) {
@@ -62,7 +59,6 @@ int main(int argc, char** argv) {
     }
     std::printf("\n");
 
-    // ---- API 2: fetch the actual vectors for the top 3 IDs.
     const std::vector<std::uint32_t> top3(
         first.begin(), first.begin() + std::min<std::size_t>(3, first.size()));
     const auto vectors = service.GetVectors(top3);
@@ -75,7 +71,6 @@ int main(int argc, char** argv) {
                       common::util::L2Squared(vectors[i], queries.vector(0))));
     }
 
-    // ---- Throughput.
     demo::Stopwatch search_time;
     std::vector<std::vector<std::uint32_t>> results;
     results.reserve(kNumQueries);
@@ -87,7 +82,6 @@ int main(int argc, char** argv) {
         "\n%zu searches: %.3f ms per query; resident memory now %.1f MB\n",
         kNumQueries, per_query_ms, demo::ResidentMb());
 
-    // ---- Recall@k against an exact scan (reads every vector through API 2).
     std::vector<std::uint32_t> all_ids(service.num_vectors());
     for (std::size_t i = 0; i < all_ids.size(); ++i) {
       all_ids[i] = static_cast<std::uint32_t>(i);

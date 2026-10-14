@@ -42,8 +42,6 @@ class Snapshot {
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
       const HeServer& he, const query::EncryptedQuery& enc_query) const;
   [[nodiscard]] std::optional<common::pir::PirParams> pir_params() const;
-  [[nodiscard]] Answer pir_select_single(
-      const PirServer& pir, const common::pir::EncodedSelector& selector) const;
   [[nodiscard]] Answer pir_select_bucket(
       const PirServer& pir, const common::pir::EncodedSelector& selector,
       std::span<const std::uint32_t> bucket_labels) const;
@@ -59,7 +57,6 @@ class Snapshot {
   [[nodiscard]] std::vector<std::float32_t> centroid_distances(
       const query::Query& query) const;
   [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
-
   std::shared_ptr<const index::Index> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
   std::vector<std::uint32_t> shuffled_to_real_;

@@ -23,9 +23,9 @@ class IndexHandle {
   IndexHandle& operator=(const IndexHandle&) = delete;
   IndexHandle(IndexHandle&&) noexcept = default;
   IndexHandle& operator=(IndexHandle&&) noexcept = default;
-
   explicit IndexHandle(const std::filesystem::path& path,
                        IndexHandleOptions options = {});
+
   [[nodiscard]] Snapshot NewSnapshot() const;
 
  private:

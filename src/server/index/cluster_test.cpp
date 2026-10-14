@@ -5,33 +5,24 @@
 #include <stdexcept>
 #include <vector>
 
-namespace {
+#include "src/testing/check.hpp"
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+namespace {
 
 using caracal::server::index::Cluster;
 
 void TestHoldsCentroidAndMembers() {
   const Cluster cluster({1.0F32, 2.0F32, 3.0F32}, {4, 7, 9});
-  CHECK(cluster.dims() == 3);
-  CHECK(cluster.centroid()[1] == 2.0F32);
-  CHECK(cluster.size() == 3);
-  CHECK(!cluster.empty());
-  CHECK(cluster.members()[0] == 4);
-  CHECK(cluster.members()[2] == 9);
+  EXPECT(cluster.dims() == 3);
+  EXPECT(cluster.centroid()[1] == 2.0F32);
+  EXPECT(cluster.size() == 3);
+  EXPECT(cluster.members()[0] == 4);
+  EXPECT(cluster.members()[2] == 9);
 }
 
 void TestEmptyMembersAllowed() {
   const Cluster cluster({0.0F32}, {});
-  CHECK(cluster.empty());
-  CHECK(cluster.size() == 0);
+  EXPECT(cluster.size() == 0);
 }
 
 void TestRejectsEmptyCentroid() {
@@ -41,7 +32,7 @@ void TestRejectsEmptyCentroid() {
   } catch (const std::invalid_argument&) {
     threw = true;
   }
-  CHECK(threw);
+  EXPECT(threw);
 }
 
 }  // namespace

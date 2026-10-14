@@ -20,7 +20,6 @@ using common::pir::LogCeil;
 using common::pir::NumSlices;
 using common::pir::PirParams;
 
-// destination = ct * x^shift (negacyclic, so x^N = -1).
 void MultiplyPowerOfX(const seal::Ciphertext& ct, std::size_t shift,
                       const seal::SEALContext& context,
                       seal::Ciphertext& destination) {
@@ -36,8 +35,6 @@ void MultiplyPowerOfX(const seal::Ciphertext& ct, std::size_t shift,
   }
 }
 
-// One polynomial of a single-prime ciphertext as a plaintext of the next
-// layer (whose t is that prime), in NTT form unless it is zero.
 seal::Plaintext PolyToPlaintext(const seal::Ciphertext& ct, std::size_t poly,
                                 const seal::Evaluator& evaluator,
                                 const seal::SEALContext& next) {
@@ -50,12 +47,6 @@ seal::Plaintext PolyToPlaintext(const seal::Ciphertext& ct, std::size_t poly,
   return pt;
 }
 
-// sum_i cts[i] * pts[i] over the non-null pts, each one slice of the PIR
-// database (N * L words in NTT form), out of NTT form. The same arithmetic as
-// Evaluator::multiply_plain + add_inplace (dyadic_product_coeffmod, then
-// add_poly_coeffmod), straight from the database's words, so they are never
-// copied into a seal::Plaintext. Nothing to sum, or only zero slices (a
-// transparent sum), gives a fresh encryption of zero.
 seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
                                  std::span<const std::uint64_t* const> pts,
                                  const seal::Evaluator& evaluator,
@@ -66,7 +57,6 @@ seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
           ->parms()
           .coeff_modulus();
   const std::size_t n = kPirPolyDegree;
-  // destination = ct * pt, coefficient-wise per polynomial and prime.
   const auto multiply = [&](const seal::Ciphertext& ct, const std::uint64_t* pt,
                             seal::Ciphertext& destination) {
     for (std::size_t k = 0; k < ct.size(); ++k) {
@@ -91,7 +81,7 @@ seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
       continue;
     }
     if (term.size() == 0) {
-      term = cts[i];  // allocated once, overwritten by every product
+      term = cts[i];
     }
     multiply(cts[i], pts[i], term);
     for (std::size_t k = 0; k < acc.size(); ++k) {
@@ -108,8 +98,6 @@ seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
   return acc;
 }
 
-// sum_i cts[i] * pts[i] over the pairs whose plaintext is non-zero, out of
-// NTT form. All-zero plaintexts give a fresh encryption of zero.
 seal::Ciphertext DotProduct(std::span<const seal::Ciphertext> cts,
                             std::span<const seal::Plaintext* const> pts,
                             const seal::Evaluator& evaluator,
@@ -137,8 +125,6 @@ seal::Ciphertext DotProduct(std::span<const seal::Ciphertext> cts,
 }
 
 }  // namespace
-
-// ---- PirServer
 
 PirServer::PirServer(PirParams params, const HeServer& layer0,
                      const HeServer& layer1,
@@ -179,12 +165,6 @@ ExpandedSelector PirServer::DecodeSelector(
   return out;
 }
 
-// SealPIR's oblivious expansion (OpenPanther's ExpandQuery). Round i splits
-// every ciphertext c into c + Gal_i(c), which keeps the even-indexed
-// coefficients (doubled), and (c + Gal_i(c)) * x^-2^i computed via the
-// automorphism, which keeps the odd ones moved down. After ceil(log2 m)
-// rounds, output j holds coefficient j of the input in its constant term,
-// times 2^ceil(log2 m), which the client's 2^-l pre-scaling cancels.
 std::vector<seal::Ciphertext> PirServer::Expand(const seal::Ciphertext& packed,
                                                 std::size_t count,
                                                 std::size_t layer) const {
@@ -192,7 +172,7 @@ std::vector<seal::Ciphertext> PirServer::Expand(const seal::Ciphertext& packed,
   const seal::GaloisKeys& keys = galois_[layer];
   const seal::SEALContext& context = he_[layer]->context();
   const std::size_t two_n = 2 * kPirPolyDegree;
-  const std::size_t logm = LogCeil(count);  // >= 1, as count >= 2
+  const std::size_t logm = LogCeil(count);
   const std::vector<std::uint32_t> elts = GaloisElements(count);
   const seal::Plaintext two("2");
 
@@ -218,8 +198,6 @@ std::vector<seal::Ciphertext> PirServer::Expand(const seal::Ciphertext& packed,
     filled <<= 1;
   }
 
-  // Last round. Ciphertexts with no partner slot (count is not a power of
-  // two) are doubled instead, so every output carries the same factor.
   const std::size_t shift = two_n - (std::size_t{1} << (logm - 1));
   const std::size_t rotated_shift = (shift * elts[logm - 1]) % two_n;
   for (std::size_t a = 0; a < filled; ++a) {
@@ -247,7 +225,6 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
   if (selector.layers[0].size() != n0 || selector.layers[1].size() != n1) {
     throw std::invalid_argument("PirServer::Respond: selector size mismatch");
   }
-  // Words of one layer-0 plaintext slice, as the elements must be encoded.
   const std::size_t slice_words =
       kPirPolyDegree *
       he_[0]->context().first_context_data()->parms().coeff_modulus().size();
@@ -286,7 +263,6 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
   const seal::SEALContext& context1 = he1.context();
   const seal::Evaluator& eval0 = evaluator_[0];
   const seal::Evaluator& eval1 = evaluator_[1];
-  // p: layer 0's last prime and layer 1's t; q1: layer 1's last prime.
   const std::uint64_t p = he1.plain_modulus();
   const std::uint64_t q1 =
       context1.last_context_data()->parms().coeff_modulus().front().value();
@@ -306,12 +282,10 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
   out.server_shares.resize(len);
   out.for_client.ciphertexts.reserve(2 * slices);
   std::vector<const std::uint64_t*> column(n0);
-  std::vector<seal::Plaintext> split(2 * n1);  // [2k + poly]
+  std::vector<seal::Plaintext> split(2 * n1);
   std::vector<const seal::Plaintext*> split_ptrs(n1);
 
   for (std::size_t s = 0; s < slices; ++s) {
-    // Layer 0: for each grid column k, sum_j Enc(row_j) * cell(j, k), so
-    // only the selected row survives.
     for (std::size_t k = 0; k < n1; ++k) {
       for (std::size_t j = 0; j < n0; ++j) {
         const std::size_t cell = j * n1 + k;
@@ -321,18 +295,12 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
                                         : db.slice(e, s).data();
       }
       seal::Ciphertext ct = DotProductWords(rows, column, eval0, he0);
-      // Down to the single prime p, then re-randomize: the client sees this
-      // ciphertext's polynomials, which must not expose the server's linear
-      // combination.
       eval0.mod_switch_to_inplace(ct, context0.last_parms_id());
       eval0.add_inplace(ct, he0.EncryptZero(context0.last_parms_id()));
-      // Its two polynomials (values mod p) are two layer-1 plaintexts.
       split[2 * k] = PolyToPlaintext(ct, 0, eval1, context1);
       split[2 * k + 1] = PolyToPlaintext(ct, 1, eval1, context1);
     }
 
-    // Layer 1: for each polynomial, sum_k Enc(col_k) * split(k, poly), so
-    // only the selected column survives.
     std::array<seal::Ciphertext, 2> reply;
     for (std::size_t poly = 0; poly < 2; ++poly) {
       for (std::size_t k = 0; k < n1; ++k) {
@@ -340,17 +308,9 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
       }
       reply[poly] = DotProduct(cols, split_ptrs, eval1, he1);
       eval1.mod_switch_to_inplace(reply[poly], context1.last_parms_id());
-      // Fresh randomness hides the linear combination over the other
-      // columns (reply[0] needs it anyway as the PIR2A mask).
       eval1.add_inplace(reply[poly], he1.EncryptZero(context1.last_parms_id()));
     }
 
-    // PIR2A (OpenPanther's H2A). reply[0] = (b, a) encrypts c0 of the inner
-    // ciphertext. Zeroing b makes the client decrypt c0 - round(p b / q1);
-    // that shift carries through the inner decryption as
-    // -round(2^12 / p * round(p b / q1)), which the server keeps as its
-    // share. b is pseudorandom (fresh encryption of zero), so the client's
-    // share is masked.
     std::uint64_t* b = reply[0].data(0);
     const std::size_t first = s * n;
     const std::size_t count = std::min(n, len - first);

@@ -5,7 +5,6 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
-#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -24,8 +23,9 @@ Corpus OpenCorpus(const std::filesystem::path& path,
                   std::optional<PirDatabase>& pir,
                   std::optional<PirDatabase>& pir_padding) {
   common::io::ReadIO file(path, common::io::ReadMode::kMap);
-  clusters = ReadClusters(file.bytes());
-  const PirSection section = ReadPirSection(file.bytes());
+  ParsedIndex parsed = ReadIndex(file.bytes());
+  clusters = std::move(parsed.clusters);
+  const PirSection& section = parsed.pir;
   if (section.element_coeffs != 0) {
     if (section.poly_degree != common::pir::kPirPolyDegree ||
         section.moduli != PirEncoder().moduli()) {
@@ -33,16 +33,13 @@ Corpus OpenCorpus(const std::filesystem::path& path,
           "Index: PIR database built for other PIR parameters; rebuild the "
           "index");
     }
-    // The words stay in the mapping, which moves into the Corpus below.
     pir.emplace(
         common::pir::PirParams{.num_elements = clusters.size(),
                                .element_coeffs = section.element_coeffs},
         section.words);
   }
-  const std::size_t dims = VectorsDims(file.bytes());
-  const std::size_t offset = VectorsOffset(file.bytes());
-  const std::span<const std::uint32_t> ids = VectorIDs(file.bytes());
-  Corpus corpus(std::move(file), dims, offset, ids);
+  const std::size_t dims = parsed.dims;
+  Corpus corpus(std::move(file), dims, parsed.vectors_offset, parsed.ids);
   if (pir.has_value()) {
     const std::size_t point_values = common::pir::PackedPointValues(dims);
     if (section.element_coeffs % point_values != 0) {
@@ -77,14 +74,6 @@ std::span<const std::float32_t> Index::centroid(std::size_t list_id) const {
   return at(list_id).centroid();
 }
 
-std::span<const std::uint32_t> Index::list(std::size_t list_id) const {
-  return at(list_id).members();
-}
-
-std::size_t Index::list_size(std::size_t list_id) const {
-  return at(list_id).size();
-}
-
 std::vector<std::float32_t> Index::centroid_distances(
     const query::Query& query) const {
   std::vector<std::float32_t> out(clusters_.size());
@@ -92,24 +81,6 @@ std::vector<std::float32_t> Index::centroid_distances(
     out[j] = common::util::L2Squared(query.vector(), clusters_[j].centroid());
   }
   return out;
-}
-
-std::vector<std::size_t> Index::probe(const query::Query& query) const {
-  const std::size_t nprobe = query.nprobe();
-  const std::vector<std::float32_t> dist = centroid_distances(query);
-
-  std::vector<std::size_t> order(clusters_.size());
-  std::iota(order.begin(), order.end(), std::size_t{0});
-  std::partial_sort(order.begin(), order.begin() + nprobe, order.end(),
-                    [&](std::size_t a, std::size_t b) {
-                      return dist[a] != dist[b] ? dist[a] < dist[b] : a < b;
-                    });
-  order.resize(nprobe);
-  return order;
-}
-
-std::vector<Neighbor> Index::search(const query::Query& query) const {
-  return search_lists(query, probe(query));
 }
 
 std::vector<Neighbor> Index::search_lists(

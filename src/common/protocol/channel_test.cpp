@@ -7,16 +7,9 @@
 #include <thread>
 #include <variant>
 
-namespace {
+#include "src/testing/check.hpp"
 
-#define CHECK(cond)                                                         \
-  do {                                                                      \
-    if (!(cond)) {                                                          \
-      std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                   #cond);                                                  \
-      std::exit(1);                                                         \
-    }                                                                       \
-  } while (false)
+namespace {
 
 using namespace caracal::common::protocol;
 using namespace std::chrono_literals;
@@ -28,7 +21,7 @@ void TestFifoOrder() {
   }
   for (std::size_t k = 1; k <= 3; ++k) {
     const Request r = channel.ReceiveRequest();
-    CHECK(std::get<SearchRequest>(r).k == k);
+    EXPECT(std::get<SearchRequest>(r).k == k);
   }
 }
 
@@ -36,8 +29,8 @@ void TestDirectionsAreIndependent() {
   Channel channel;
   channel.SendRequest(InfoRequest{});
   channel.SendResponse(ShutdownResponse{});
-  CHECK(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
-  CHECK(std::holds_alternative<InfoRequest>(channel.ReceiveRequest()));
+  EXPECT(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
+  EXPECT(std::holds_alternative<InfoRequest>(channel.ReceiveRequest()));
 }
 
 void TestReceiveBlocksUntilSend() {
@@ -48,13 +41,13 @@ void TestReceiveBlocksUntilSend() {
   std::thread receiver([&] {
     const Response r = channel.ReceiveResponse();
     received_before_send = !sent.load();
-    CHECK(std::get<SearchResponse>(r).ids.size() == 2);
+    EXPECT(std::get<SearchResponse>(r).ids.size() == 2);
   });
   std::this_thread::sleep_for(50ms);
   sent = true;
   channel.SendResponse(SearchResponse{{4, 2}});
   receiver.join();
-  CHECK(!received_before_send);
+  EXPECT(!received_before_send);
 }
 
 void TestCloseWakesBlockedReceiver() {
@@ -70,14 +63,14 @@ void TestCloseWakesBlockedReceiver() {
   std::this_thread::sleep_for(50ms);
   channel.Close();
   receiver.join();
-  CHECK(got_closed);
+  EXPECT(got_closed);
 }
 
 void TestCloseDrainsThenThrows() {
   Channel channel;
   channel.SendResponse(ShutdownResponse{});
   channel.Close();
-  CHECK(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
+  EXPECT(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
 
   bool threw = false;
   try {
@@ -85,7 +78,7 @@ void TestCloseDrainsThenThrows() {
   } catch (const ChannelClosed&) {
     threw = true;
   }
-  CHECK(threw);
+  EXPECT(threw);
 
   threw = false;
   try {
@@ -93,7 +86,7 @@ void TestCloseDrainsThenThrows() {
   } catch (const ChannelClosed&) {
     threw = true;
   }
-  CHECK(threw);
+  EXPECT(threw);
 }
 
 }  // namespace

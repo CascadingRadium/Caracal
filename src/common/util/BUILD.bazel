@@ -17,7 +17,8 @@ cc_test(
     name = "quantize_test",
     srcs = ["quantize_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":quantize"],
+    deps = [
+        "//src/testing:check",":quantize"],
 )
 
 cc_library(
@@ -38,7 +39,8 @@ cc_test(
     name = "random_test",
     srcs = ["random_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":random"],
+    deps = [
+        "//src/testing:check",":random"],
 )
 
 cc_library(
@@ -52,7 +54,8 @@ cc_test(
     name = "distance_test",
     srcs = ["distance_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":distance"],
+    deps = [
+        "//src/testing:check",":distance"],
 )
 
 cc_library(
@@ -67,5 +70,6 @@ cc_test(
     name = "parallel_test",
     srcs = ["parallel_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":parallel"],
+    deps = [
+        "//src/testing:check",":parallel"],
 )

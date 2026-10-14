@@ -3,7 +3,6 @@
 #include <exception>
 #include <memory>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -84,7 +83,7 @@ std::size_t Server::Run() {
 
     const bool stop = std::holds_alternative<ShutdownRequest>(request);
     try {
-      channel_.SendResponse(Handle(request));
+      channel_.SendResponse(Dispatch(request));
     } catch (const ChannelClosed&) {
       return answered;
     }
@@ -95,8 +94,6 @@ std::size_t Server::Run() {
       try {
         work();
       } catch (const std::exception&) {
-        // The joint computation failed midway; the client cannot recover
-        // the session, so end it rather than leave it waiting.
         channel_.Close();
         return answered;
       }
@@ -107,19 +104,15 @@ std::size_t Server::Run() {
   }
 }
 
-Response Server::HandleHello(const HelloRequest& r) {
+Response Server::Handle(const HelloRequest& r) {
   if (session_.has_value()) {
     throw std::runtime_error("a session is already open: send Goodbye first");
   }
   if (r.pir_public_keys.size() != 2 || r.pir_galois_keys.size() != 2) {
     throw std::invalid_argument("Hello needs PIR keys for both layers");
   }
-  // Batch PIR (step 5): every bucket is a grid of the same capacity, so one
-  // PIR server, and one set of the client's Galois keys, serves them all.
   const common::pir::PirParams pir_params = service_.bucket_pir_params();
 
-  // Built aside and installed only once everything loaded, so a bad Hello
-  // leaves no half-open session.
   ClientSession s;
   s.he = std::make_unique<HeServer>(
       common::he::BfvParams{.poly_degree = r.poly_degree,
@@ -137,11 +130,10 @@ Response Server::HandleHello(const HelloRequest& r) {
   return HelloResponse{};
 }
 
-Response Server::HandleCentroidDistances(const CentroidDistancesRequest& r) {
+Response Server::Handle(const CentroidDistancesRequest& r) {
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
   if (q.distances_done) {
-    // A second query vector under the same shuffle would link the two.
     throw std::runtime_error(
         "CentroidDistances already ran in this query: start a new one");
   }
@@ -154,7 +146,6 @@ Response Server::HandleCentroidDistances(const CentroidDistancesRequest& r) {
   snapshot::EncryptedCentroidDistances table =
       service_.CentroidDistanceShares(q.snapshot, *s.he, enc_query);
 
-  // The server's shares stay here for the next protocol steps.
   q.centroid_distance_shares = std::move(table.server_shares);
   q.labels = table.labels;
   q.encrypted_query = std::move(enc_query);
@@ -168,7 +159,7 @@ Response Server::HandleCentroidDistances(const CentroidDistancesRequest& r) {
   return response;
 }
 
-Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
+Response Server::Handle(const SelectClustersRequest& r) {
   if (mpc_link_ == nullptr) {
     throw std::runtime_error("server has no MPC link");
   }
@@ -185,19 +176,15 @@ Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
       query::ValidateSelection(rows, r.nprobe, r.num_bins);
   const std::size_t bits = s.he->params().plain_bits;
 
-  // Validated: answer first, then run the server's half once the response
-  // is out, so a rejected request never leaves the client inside the MPC.
   after_response_ = [this, nprobe = selection.nprobe(),
                      num_bins = selection.num_bins(), bits] {
     PendingQuery& query = *query_;
-    const common::mpc::SharedPairs mine{
-        query.centroid_distance_shares,
-        query.labels};  // client's label share: 0
+    const common::mpc::SharedPairs mine{query.centroid_distance_shares,
+                                        query.labels};
     common::mpc::Session& session = Mpc();
     common::mpc::SharedPairs winners =
         common::mpc::SecureTopK(session, {.bits = bits})
             .ApproxTopK(mine, nprobe, num_bins);
-    // Open the selected labels to the client only.
     (void)common::mpc::RevealTo(session, winners.ids, common::mpc::kClientRank,
                                 bits);
     query.selected = std::move(winners);
@@ -206,7 +193,7 @@ Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
   return SelectClustersResponse{rows};
 }
 
-Response Server::HandleFetchLists(const FetchListsRequest& r) {
+Response Server::Handle(const FetchListsRequest& r) {
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
   if (!q.selected.has_value()) {
@@ -221,8 +208,6 @@ Response Server::HandleFetchLists(const FetchListsRequest& r) {
         "FetchLists: more lists selected than the batch PIR buckets hold");
   }
   if (r.selectors.size() != layout.num_buckets()) {
-    // One selector per bucket bounds what the client gets to the shares of
-    // num_buckets lists, as the protocol allows.
     throw std::runtime_error("FetchLists needs one selector per bucket");
   }
   std::vector<common::pir::EncodedSelector> selectors;
@@ -242,7 +227,7 @@ Response Server::HandleFetchLists(const FetchListsRequest& r) {
   return response;
 }
 
-Response Server::HandleNearestPoints(const NearestPointsRequest& r) {
+Response Server::Handle(const NearestPointsRequest& r) {
   if (mpc_link_ == nullptr) {
     throw std::runtime_error("server has no MPC link");
   }
@@ -269,8 +254,6 @@ Response Server::HandleNearestPoints(const NearestPointsRequest& r) {
     throw std::invalid_argument("NearestPoints needs 1 <= k <= fetched points");
   }
 
-  // Step 6, server's local part: unpad masks first, so its share of every
-  // coordinate is fixed; then <q, share> under the client's key, by H2A.
   auto prepared = std::make_shared<common::mpc::ServerPointShares>(
       common::mpc::PointDistances::PrepareServer(shares, dims));
   std::vector<seal::Ciphertext> cts =
@@ -285,7 +268,6 @@ Response Server::HandleNearestPoints(const NearestPointsRequest& r) {
         common::mpc::PointDistances(session, dims).Server(*prepared, ip_shares);
     common::mpc::SharedPairs nearest =
         common::mpc::SecureTopK(session, {.bits = bits}).ExactTopK(pairs, k);
-    // Step 8: open the IDs to the client only.
     (void)common::mpc::RevealTo(session, nearest.ids, common::mpc::kClientRank,
                                 bits);
     query.nearest = std::move(nearest);
@@ -298,61 +280,57 @@ Response Server::HandleNearestPoints(const NearestPointsRequest& r) {
   return response;
 }
 
-Response Server::Handle(const Request& request) {
+Response Server::Handle(const InfoRequest&) {
+  DatabaseInfo info{.dims = service_.dims(),
+                    .num_vectors = service_.num_vectors(),
+                    .num_lists = service_.num_lists(),
+                    .nprobe = service_.nprobe()};
   try {
-    return std::visit(
-        [&](const auto& r) -> Response {
-          using T = std::decay_t<decltype(r)>;
-          if constexpr (std::is_same_v<T, InfoRequest>) {
-            DatabaseInfo info{.dims = service_.dims(),
-                              .num_vectors = service_.num_vectors(),
-                              .num_lists = service_.num_lists(),
-                              .nprobe = service_.nprobe()};
-            try {
-              info.pir_element_size = service_.pir_params().element_coeffs;
-            } catch (const std::invalid_argument&) {
-              // The index does not fit the PIR layout: 0, Hello refused.
-            }
-            return info;
-          } else if constexpr (std::is_same_v<T, SearchRequest>) {
-            return SearchResponse{service_.Search(r.query, r.k)};
-          } else if constexpr (std::is_same_v<T, GetVectorsRequest>) {
-            return GetVectorsResponse{service_.GetVectors(r.ids)};
-          } else if constexpr (std::is_same_v<T, HelloRequest>) {
-            return HandleHello(r);
-          } else if constexpr (std::is_same_v<T, GoodbyeRequest>) {
-            (void)OpenSession();
-            query_.reset();
-            session_.reset();
-            return GoodbyeResponse{};
-          } else if constexpr (std::is_same_v<T, BeginQueryRequest>) {
-            (void)OpenSession();
-            if (query_.has_value()) {
-              throw std::runtime_error(
-                  "a query is already open: send EndQuery first");
-            }
-            query_.emplace(PendingQuery{.snapshot = service_.NewSnapshot()});
-            return BeginQueryResponse{};
-          } else if constexpr (std::is_same_v<T, EndQueryRequest>) {
-            const PendingQuery& q = OpenQuery();
-            if (query_observer_) {
-              query_observer_(q);
-            }
-            query_.reset();
-            return EndQueryResponse{};
-          } else if constexpr (std::is_same_v<T, CentroidDistancesRequest>) {
-            return HandleCentroidDistances(r);
-          } else if constexpr (std::is_same_v<T, SelectClustersRequest>) {
-            return HandleSelectClusters(r);
-          } else if constexpr (std::is_same_v<T, FetchListsRequest>) {
-            return HandleFetchLists(r);
-          } else if constexpr (std::is_same_v<T, NearestPointsRequest>) {
-            return HandleNearestPoints(r);
-          } else {
-            return ShutdownResponse{};
-          }
-        },
-        request);
+    info.pir_element_size = service_.pir_params().element_coeffs;
+  } catch (const std::invalid_argument&) {
+  }
+  return info;
+}
+
+Response Server::Handle(const SearchRequest& r) {
+  return SearchResponse{service_.Search(r.query, r.k)};
+}
+
+Response Server::Handle(const GetVectorsRequest& r) {
+  return GetVectorsResponse{service_.GetVectors(r.ids)};
+}
+
+Response Server::Handle(const ShutdownRequest&) { return ShutdownResponse{}; }
+
+Response Server::Handle(const GoodbyeRequest&) {
+  (void)OpenSession();
+  query_.reset();
+  session_.reset();
+  return GoodbyeResponse{};
+}
+
+Response Server::Handle(const BeginQueryRequest&) {
+  (void)OpenSession();
+  if (query_.has_value()) {
+    throw std::runtime_error("a query is already open: send EndQuery first");
+  }
+  query_.emplace(PendingQuery{.snapshot = service_.NewSnapshot()});
+  return BeginQueryResponse{};
+}
+
+Response Server::Handle(const EndQueryRequest&) {
+  const PendingQuery& q = OpenQuery();
+  if (query_observer_) {
+    query_observer_(q);
+  }
+  query_.reset();
+  return EndQueryResponse{};
+}
+
+Response Server::Dispatch(const Request& request) {
+  try {
+    return std::visit([this](const auto& r) -> Response { return Handle(r); },
+                      request);
   } catch (const std::exception& e) {
     return ErrorResponse{e.what()};
   }

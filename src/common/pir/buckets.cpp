@@ -12,9 +12,6 @@ namespace caracal::common::pir {
 
 namespace {
 
-// The label hash's AES-128 key ("Caracal buckets!"). It is public: the layout
-// only needs a hash that does not depend on the labels a query selects,
-// which the per-query shuffle makes uniformly random.
 constexpr unsigned __int128 kBucketHashKey =
     (static_cast<unsigned __int128>(0x4361726163616C20) << 64) |
     0x6275636B65747321;
@@ -35,7 +32,6 @@ psi::CuckooIndex::Options CheckedParams(std::size_t num_labels,
 
 BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
     : options_(CheckedParams(num_labels, batch_size)), codes_(num_labels) {
-  // code(s) = AES_k(s) xor s, as OpenPanther hashes item indices.
   for (std::size_t s = 0; s < num_labels; ++s) {
     codes_[s] = s;
   }
@@ -47,9 +43,6 @@ BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
     codes_[s] ^= encrypted[s];
   }
 
-  // Every label in each distinct bucket its hashes pick: the bins
-  // psi::CuckooIndex::Insert can place it in. Labels go in in order, so each
-  // bucket comes out sorted.
   buckets_.resize(options_.NumBins());
   for (std::size_t s = 0; s < num_labels; ++s) {
     const psi::CuckooIndex::HashRoom room(codes_[s]);
@@ -65,7 +58,7 @@ BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
   for (const std::vector<std::uint32_t>& labels : buckets_) {
     capacity_ = std::max(capacity_, labels.size());
   }
-  ++capacity_;  // the padding cell
+  ++capacity_;
 }
 
 std::span<const std::uint32_t> BucketLayout::bucket(std::size_t b) const {

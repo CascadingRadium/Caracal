@@ -24,6 +24,7 @@ inline constexpr std::uint64_t kDefaultRandomSeed = 42;
 
 struct SeededRng {
   explicit SeededRng(std::uint64_t seed) : rng(seed) {}
+
   std::mutex mu;
   std::mt19937_64 rng;
 };
@@ -34,6 +35,7 @@ class AesCtrRng {
   ~AesCtrRng();
   AesCtrRng(const AesCtrRng&) = delete;
   AesCtrRng& operator=(const AesCtrRng&) = delete;
+
   using result_type = std::uint64_t;
   result_type operator()();
   static constexpr result_type min() { return 0; }
@@ -47,7 +49,7 @@ class AesCtrRng {
   std::unique_ptr<yacl::crypto::SymmetricCrypto> aes_;
   unsigned __int128 counter_ = 0;
   std::array<unsigned __int128, kBatchBlocks> blocks_{};
-  std::size_t next_ = 2 * kBatchBlocks;  // next 64-bit half to hand out
+  std::size_t next_ = 2 * kBatchBlocks;
 };
 
 }  // namespace caracal::common::util

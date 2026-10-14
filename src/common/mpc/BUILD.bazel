@@ -52,6 +52,7 @@ cc_test(
     srcs = ["secure_topk_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":secure_topk",
         ":session",
         "@yacl//yacl/link:context",
@@ -84,6 +85,7 @@ cc_test(
     srcs = ["point_distances_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":point_distances",
         ":secure_topk",
         ":session",

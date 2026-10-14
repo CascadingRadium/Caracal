@@ -9,6 +9,7 @@ cc_test(
     srcs = ["he_server_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         "//src/client:he_client",
         "//src/common/he:bfv",
         "//src/server:he_server",
@@ -21,6 +22,7 @@ cc_test(
     srcs = ["seal_pir_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         "//src/client:he_client",
         "//src/client:pir_client",
         "//src/common/he:bfv",
@@ -37,6 +39,8 @@ cc_test(
     srcs = ["snapshot_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/server/index:reference_search",
+        "//src/testing:check",
         "//src/client:he_client",
         "//src/common/io:write_io",
         "//src/common/util:quantize",
@@ -58,6 +62,9 @@ cc_test(
     srcs = ["query_service_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/server/index:reference_search",
+        "//src/testing:padding",
+        "//src/testing:check",
         "//src/client:he_client",
         "//src/client:pir_client",
         "//src/common/io:write_io",
@@ -82,6 +89,8 @@ cc_test(
     srcs = ["client_server_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:padding",
+        "//src/testing:check",
         "//src/client",
         "//src/client:pir_client",
         "//src/common/io:read_io",

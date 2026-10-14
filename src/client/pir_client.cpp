@@ -54,7 +54,6 @@ common::pir::EncodedSelector PirClient::EncodeSelector(
   if (index >= params_.num_elements) {
     throw std::out_of_range("PirClient::EncodeSelector: index out of range");
   }
-  // OpenPanther's ComputeIndices for d = 2.
   const std::array<std::size_t, 2> position = {index / grid_[1],
                                                index % grid_[1]};
   common::pir::EncodedSelector out;

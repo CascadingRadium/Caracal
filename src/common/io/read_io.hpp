@@ -37,7 +37,6 @@ class ReadIO {
   void Map(const std::filesystem::path& path);
   void Copy(const std::filesystem::path& path);
   void Release() noexcept;
-
   int fd_ = -1;
   void* map_addr_ = nullptr;
   std::size_t map_size_ = 0;

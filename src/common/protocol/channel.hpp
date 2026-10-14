@@ -10,7 +10,6 @@
 
 namespace caracal::common::protocol {
 
-// Thrown by a Channel operation once the channel is closed.
 class ChannelClosed : public std::runtime_error {
  public:
   ChannelClosed() : std::runtime_error("channel closed") {}
@@ -18,11 +17,9 @@ class ChannelClosed : public std::runtime_error {
 
 namespace detail {
 
-// A FIFO queue whose Pop() blocks until an item arrives or the queue closes.
 template <typename T>
 class BlockingQueue {
  public:
-  // Throws ChannelClosed if the queue is closed.
   void Push(T value) {
     {
       std::lock_guard lock(mu_);
@@ -33,9 +30,6 @@ class BlockingQueue {
     }
     cv_.notify_one();
   }
-
-  // Blocks until an item is available. After Close(), still returns items
-  // queued before it, then throws ChannelClosed.
   T Pop() {
     std::unique_lock lock(mu_);
     cv_.wait(lock, [&] { return closed_ || !items_.empty(); });
@@ -46,7 +40,6 @@ class BlockingQueue {
     items_.pop_front();
     return value;
   }
-
   void Close() {
     {
       std::lock_guard lock(mu_);
@@ -64,31 +57,16 @@ class BlockingQueue {
 
 }  // namespace detail
 
-// An in-process, bidirectional message channel between one Client and one
-// Server, standing in for a network connection. Requests flow client ->
-// server and responses server -> client, each in FIFO order. Receives block
-// until a message arrives.
-//
-// Close() ends the channel for both directions: sends then throw
-// ChannelClosed, and receives throw it once the messages already queued are
-// drained. Either side should close the channel if it fails, so the other
-// side is never left blocked.
-//
-// Thread-safe. Not copyable or movable, since both sides hold references.
 class Channel {
  public:
   Channel() = default;
   Channel(const Channel&) = delete;
   Channel& operator=(const Channel&) = delete;
 
-  // Client side.
   void SendRequest(Request request) { requests_.Push(std::move(request)); }
   [[nodiscard]] Response ReceiveResponse() { return responses_.Pop(); }
-
-  // Server side.
   [[nodiscard]] Request ReceiveRequest() { return requests_.Pop(); }
   void SendResponse(Response response) { responses_.Push(std::move(response)); }
-
   void Close() {
     requests_.Close();
     responses_.Close();

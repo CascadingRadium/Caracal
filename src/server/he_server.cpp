@@ -1,5 +1,3 @@
-// Follows OpenPanther's DisServer (experimental/panther/protocol/dist_cmp.cc)
-// in method; written independently against SEAL's public API, not adapted.
 #include "src/server/he_server.hpp"
 
 #include <stdexcept>
@@ -50,7 +48,6 @@ std::vector<seal::Ciphertext> HeServer::InnerProducts(
     const std::size_t count = std::min(n, num_rows - first);
     bool have_sum = false;
     for (std::size_t j = 0; j < dims; ++j) {
-      // g_j: coordinate j of rows first .. first+count-1, one per coefficient.
       seal::Plaintext g(n);
       for (std::size_t i = 0; i < count; ++i) {
         const std::uint32_t v = rows[(first + i) * dims + j];
@@ -59,8 +56,6 @@ std::vector<seal::Ciphertext> HeServer::InnerProducts(
         }
         g[i] = v;
       }
-      // SEAL refuses to produce a "transparent" result from an all-zero
-      // plaintext; such a term contributes nothing anyway.
       if (g.is_zero()) {
         continue;
       }
@@ -74,7 +69,7 @@ std::vector<seal::Ciphertext> HeServer::InnerProducts(
       }
     }
     if (!have_sum) {
-      encryptor_.encrypt_zero(out[c]);  // every coordinate was zero
+      encryptor_.encrypt_zero(out[c]);
     }
   }
   return out;
@@ -97,11 +92,9 @@ std::vector<std::uint32_t> HeServer::H2A(std::vector<seal::Ciphertext>& cts,
     if (ct.is_ntt_form()) {
       evaluator_.transform_from_ntt_inplace(ct);
     }
-    // Fresh randomness in both components, so b is a fresh pseudorandom mask.
     seal::Ciphertext zero;
     encryptor_.encrypt_zero(ct.parms_id(), zero);
     evaluator_.add_inplace(ct, zero);
-    // One RNS prime left: b is then a plain polynomial mod q.
     evaluator_.mod_switch_to_inplace(ct, last);
     if (ct.size() != 2 || ct.coeff_modulus_size() != 1) {
       throw std::logic_error("HeServer::H2A: unexpected ciphertext shape");
@@ -113,7 +106,7 @@ std::vector<std::uint32_t> HeServer::H2A(std::vector<seal::Ciphertext>& cts,
       if (value < count) {
         shares[value] = static_cast<std::uint32_t>(ScaleRound(b[i], t, q));
       }
-      b[i] = 0;  // the client receives (0, a)
+      b[i] = 0;
     }
   }
   return shares;

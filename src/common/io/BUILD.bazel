@@ -28,7 +28,8 @@ cc_test(
     name = "bytes_test",
     srcs = ["bytes_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":bytes"],
+    deps = [
+        "//src/testing:check",":bytes"],
 )
 
 cc_test(
@@ -36,6 +37,7 @@ cc_test(
     srcs = ["read_io_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":read_io",
         ":write_io",
     ],
@@ -46,6 +48,7 @@ cc_test(
     srcs = ["write_io_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":read_io",
         ":write_io",
     ],

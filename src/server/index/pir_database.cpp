@@ -25,8 +25,6 @@ using common::pir::PadValue;
 using common::pir::PirParams;
 using common::util::MaxQuantizedDistance;
 
-// Writes the low `bytes` bytes of `value`, most significant first, one padded
-// byte per value.
 void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   for (std::size_t b = 0; b < bytes; ++b) {
     out[b] = PadValue(
@@ -34,11 +32,11 @@ void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   }
 }
 
-}  // namespace
-
 bool FitsPackLayout(std::size_t num_vectors, std::size_t dims) {
   return num_vectors < kPaddingId && MaxQuantizedDistance(dims) < kNormLimit;
 }
+
+}  // namespace
 
 std::size_t PaddedListSize(std::span<const Cluster> clusters) {
   std::size_t points = 0;
@@ -114,8 +112,6 @@ std::vector<std::uint32_t> PackLists(std::span<const Cluster> clusters,
   return out;
 }
 
-// ---- PirEncoder
-
 PirEncoder::PirEncoder()
     : context_(common::he::MakeBfvContext(common::pir::PirHeParams()[0])),
       evaluator_(context_) {}
@@ -146,7 +142,7 @@ void PirEncoder::Encode(std::span<const std::uint32_t> values,
   for (std::size_t s = 0; s < slices; ++s) {
     const std::size_t first = s * n;
     const std::size_t count = std::min(n, values.size() - first);
-    seal::Plaintext pt(n);  // unused tail stays 0
+    seal::Plaintext pt(n);
     for (std::size_t i = 0; i < count; ++i) {
       if (values[first + i] >= kPirPlainModulus) {
         throw std::invalid_argument("PirEncoder: value >= 2^12");
@@ -155,7 +151,7 @@ void PirEncoder::Encode(std::span<const std::uint32_t> values,
     }
     const std::span<std::uint64_t> slice = out.subspan(s * words, words);
     if (pt.is_zero()) {
-      std::ranges::fill(slice, 0);  // the NTT of zero
+      std::ranges::fill(slice, 0);
       continue;
     }
     evaluator_.transform_to_ntt_inplace(pt, context_.first_parms_id());
@@ -163,12 +159,10 @@ void PirEncoder::Encode(std::span<const std::uint32_t> values,
   }
 }
 
-// ---- PirDatabase
-
 PirDatabase::PirDatabase(PirParams params,
                          std::span<const std::uint32_t> elements)
     : params_(params), num_slices_(NumSlices(params)), slice_words_(0) {
-  (void)GridShape(params);  // validates
+  (void)GridShape(params);
   const std::size_t len = params.element_coeffs;
   if (elements.size() != params.num_elements * len) {
     throw std::invalid_argument(
@@ -190,7 +184,7 @@ PirDatabase::PirDatabase(PirParams params, std::span<const std::uint64_t> words)
       num_slices_(NumSlices(params)),
       slice_words_(PirEncoder().slice_words()),
       words_(words) {
-  (void)GridShape(params);  // validates
+  (void)GridShape(params);
   if (words.size() != params.num_elements * num_slices_ * slice_words_) {
     throw std::invalid_argument(
         "PirDatabase: word count does not match the parameters");

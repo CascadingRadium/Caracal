@@ -22,9 +22,9 @@ using format::U64;
 namespace {
 
 struct Header {
-  std::size_t nc;  // lists
-  std::size_t n;   // vectors
-  std::size_t d;   // dimension
+  std::size_t nc;
+  std::size_t n;
+  std::size_t d;
   PirShape pir;
   Layout layout;
 };
@@ -39,7 +39,6 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
   if (h.nc == 0 || h.n == 0 || h.d == 0) {
     throw std::invalid_argument("Index: NC, N and D must all be > 0");
   }
-  // Where the PIR header sits depends on NC, N and D only.
   const std::size_t pir_header = ComputeLayout(h.nc, h.n, h.d, {}).pir_header;
   if (bytes.size() < pir_header) {
     throw std::invalid_argument(
@@ -57,10 +56,8 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
   return h;
 }
 
-}  // namespace
-
-std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes) {
-  const Header h = ReadHeader(bytes);
+std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes,
+                                  const Header& h) {
   const std::size_t nc = h.nc;
   const std::size_t n = h.n;
   const std::size_t d = h.d;
@@ -97,22 +94,8 @@ std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes) {
   return clusters;
 }
 
-std::size_t VectorsDims(std::span<const std::uint8_t> bytes) {
-  return ReadHeader(bytes).d;
-}
-
-std::size_t VectorsOffset(std::span<const std::uint8_t> bytes) {
-  return ReadHeader(bytes).layout.vectors;
-}
-
-std::span<const std::uint32_t> VectorIDs(std::span<const std::uint8_t> bytes) {
-  const Header h = ReadHeader(bytes);
-  return {reinterpret_cast<const std::uint32_t*>(bytes.data() + h.layout.ids),
-          h.n};
-}
-
-PirSection ReadPirSection(std::span<const std::uint8_t> bytes) {
-  const Header h = ReadHeader(bytes);
+PirSection ReadPirSection(std::span<const std::uint8_t> bytes,
+                          const Header& h) {
   PirSection out{.element_coeffs = h.pir.element_coeffs,
                  .poly_degree = h.pir.poly_degree,
                  .moduli = std::vector<std::uint64_t>(h.pir.num_moduli),
@@ -130,6 +113,19 @@ PirSection ReadPirSection(std::span<const std::uint8_t> bytes) {
   out.words = {reinterpret_cast<const std::uint64_t*>(words),
                h.layout.pir_word_count};
   return out;
+}
+
+}  // namespace
+
+ParsedIndex ReadIndex(std::span<const std::uint8_t> bytes) {
+  const Header h = ReadHeader(bytes);
+  return {.clusters = ReadClusters(bytes, h),
+          .dims = h.d,
+          .vectors_offset = h.layout.vectors,
+          .ids = {reinterpret_cast<const std::uint32_t*>(bytes.data() +
+                                                         h.layout.ids),
+                  h.n},
+          .pir = ReadPirSection(bytes, h)};
 }
 
 }  // namespace caracal::server::index

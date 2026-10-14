@@ -1,4 +1,3 @@
-// Small helpers shared by the demo binaries.
 #pragma once
 
 #include <chrono>

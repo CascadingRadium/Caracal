@@ -25,6 +25,18 @@ cc_library(
 # NTT-encoded. The index build writes it into the index file; the server
 # reads it from the file's mapping.
 cc_library(
+    name = "reference_search",
+    testonly = True,
+    srcs = ["reference_search.cpp"],
+    hdrs = ["reference_search.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":index",
+        "//src/server/query",
+    ],
+)
+
+cc_library(
     name = "pir_database",
     srcs = ["pir_database.cpp"],
     hdrs = ["pir_database.hpp"],
@@ -46,6 +58,8 @@ cc_test(
     srcs = ["index_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        ":reference_search",
+        "//src/testing:check",
         ":cluster",
         ":corpus",
         ":index",
@@ -84,7 +98,8 @@ cc_test(
     name = "cluster_test",
     srcs = ["cluster_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":cluster"],
+    deps = [
+        "//src/testing:check",":cluster"],
 )
 
 cc_test(
@@ -92,6 +107,7 @@ cc_test(
     srcs = ["corpus_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":corpus",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
@@ -120,6 +136,7 @@ cc_test(
     srcs = ["kmeans_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":cluster",
         ":corpus",
         ":kmeans",

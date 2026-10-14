@@ -24,13 +24,10 @@ std::vector<std::vector<std::uint8_t>> SaveAll(
 }  // namespace
 
 std::array<he::BfvParams, 2> PirHeParams() {
-  // OpenPanther's SealPir::SetPolyModulusDegree.
   he::BfvParams layer0{.poly_degree = kPirPolyDegree,
                        .plain_bits = kPirPlainBits,
                        .coeff_modulus_bits = {kPirLayer0ModulusBits.begin(),
                                               kPirLayer0ModulusBits.end()}};
-  // SEAL drops primes from the end when mod-switching, so a layer-0
-  // ciphertext at its last level lives mod the first (24-bit) prime p.
   const std::uint64_t p =
       seal::CoeffModulus::Create(kPirPolyDegree, layer0.coeff_modulus_bits)
           .front()
@@ -47,9 +44,6 @@ std::array<std::size_t, 2> GridShape(const PirParams& params) {
     throw std::invalid_argument(
         "PIR: num_elements and element_coeffs must be > 0");
   }
-  // OpenPanther's GetDimensions with d = 2: start from floor(sqrt(n)) (at
-  // least 2) in both dimensions and grow one at a time until the grid holds
-  // n elements.
   std::size_t root = 1;
   while ((root + 1) * (root + 1) <= params.num_elements) {
     ++root;
@@ -60,8 +54,6 @@ std::array<std::size_t, 2> GridShape(const PirParams& params) {
        ++i) {
     ++grid[i];
   }
-  // Expansion makes up to N ciphertexts from one; OpenPanther also needs
-  // n_i % N != 0.
   if (grid[0] >= kPirPolyDegree || grid[1] >= kPirPolyDegree) {
     throw std::invalid_argument("PIR: too many elements for one query");
   }

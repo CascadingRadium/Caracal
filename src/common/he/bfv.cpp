@@ -1,5 +1,3 @@
-// Parameters follow OpenPanther's DisClient/DisServer (experimental/panther/
-// protocol/dist_cmp.cc); this file is written independently, not adapted.
 #include "src/common/he/bfv.hpp"
 
 #include <exception>
@@ -36,7 +34,6 @@ seal::SEALContext MakeBfvContext(const BfvParams& params) {
   }
   parms.set_plain_modulus(PlainModulus(params));
 
-  // Default security level: 128-bit (HomomorphicEncryption.org standard).
   seal::SEALContext context(parms);
   if (!context.parameters_set()) {
     throw std::invalid_argument(

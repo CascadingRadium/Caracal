@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <limits>
 
-// Reader for the TEXMEX .fvecs format (SIFT-1M, GIST-1M)
 namespace caracal::demo {
 
 std::size_t ImportFvecs(

@@ -14,6 +14,7 @@ cc_test(
     srcs = ["fvecs_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/testing:check",
         ":fvecs",
         "//src/server/index:corpus",
         "//src/common/io:read_io",

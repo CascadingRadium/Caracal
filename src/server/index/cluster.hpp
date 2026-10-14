@@ -21,7 +21,6 @@ class Cluster {
     return members_;
   }
   [[nodiscard]] std::size_t size() const noexcept { return members_.size(); }
-  [[nodiscard]] bool empty() const noexcept { return members_.empty(); }
 
  private:
   std::vector<std::float32_t> centroid_;

@@ -25,9 +25,6 @@ class KMeans {
  public:
   explicit KMeans(KMeansOptions options);
 
-  [[nodiscard]] const KMeansOptions& options() const noexcept {
-    return options_;
-  }
   [[nodiscard]] std::vector<Cluster> fit(const Corpus& corpus) const;
 
  private:

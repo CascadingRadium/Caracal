@@ -9,7 +9,6 @@
 #include <random>
 #include <stdfloat>
 #include <type_traits>
-#include <variant>
 
 #include "seal/modulus.h"
 #include "src/client/client.hpp"
@@ -18,7 +17,6 @@
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/pir/pir_params.hpp"
-#include "src/common/protocol/messages.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
 
@@ -47,7 +45,6 @@ using common::pir::kPirPolyDegree;
 using common::pir::kUnpaddedBits;
 using common::util::kQuantMax;
 using common::util::MaxQuantizedDistance;
-namespace protocol = common::protocol;
 
 inline constexpr std::uint64_t kCompareLimit =
     (std::uint64_t{1} << (kDefaultShareBits - 1)) - 1;
@@ -101,17 +98,6 @@ static_assert(kMaxDims == 4090);
 static_assert(kUnpaddedBits == 10 && kPadPattern == 1 && kPadBits == 2);
 static_assert(8 + 1 < kUnpaddedBits);
 static_assert(((0xFFU << kPadBits) | kPadPattern) + 1 < kPirPlainModulus);
-
-static_assert(
-    std::is_same_v<
-        protocol::Request,
-        std::variant<
-            protocol::InfoRequest, protocol::SearchRequest,
-            protocol::GetVectorsRequest, protocol::ShutdownRequest,
-            protocol::HelloRequest, protocol::GoodbyeRequest,
-            protocol::BeginQueryRequest, protocol::EndQueryRequest,
-            protocol::CentroidDistancesRequest, protocol::SelectClustersRequest,
-            protocol::FetchListsRequest, protocol::NearestPointsRequest>>);
 
 static_assert(client::kDefaultFetchParallelism >= 1);
 static_assert(std::uniform_random_bit_generator<common::util::AesCtrRng>);

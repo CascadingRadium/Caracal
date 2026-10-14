@@ -48,8 +48,6 @@ EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
   const std::size_t d = quantized_->dims;
   const std::uint64_t t = he.plain_modulus();
 
-  // Pack the centroids in shuffled order: row s is real list
-  // shuffled_to_real_[s]. Plaintext rearrangement, so it costs nothing.
   std::vector<std::uint32_t> rows(m * d);
   for (std::size_t s = 0; s < m; ++s) {
     const std::size_t real = shuffled_to_real_[s];
@@ -64,10 +62,7 @@ EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
   out.server_shares.resize(m);
   for (std::size_t s = 0; s < m; ++s) {
     const std::size_t real = shuffled_to_real_[s];
-    // Row s carries shuffled ID s by construction; the label is the reverse
-    // mapping of the real list packed there.
     out.labels[s] = real_to_shuffled_[real];
-    // Unsigned arithmetic wraps mod 2^64, a multiple of t = 2^bits.
     out.server_shares[s] = static_cast<std::uint32_t>(
         (quantized_->norms[real] - 2 * std::uint64_t{ip_shares[s]}) & (t - 1));
   }
@@ -82,17 +77,6 @@ std::optional<common::pir::PirParams> Snapshot::pir_params() const {
   return db->params();
 }
 
-Answer Snapshot::pir_select_single(
-    const PirServer& pir, const common::pir::EncodedSelector& selector) const {
-  const index::PirDatabase* db = index_->pir_database();
-  if (db == nullptr || pir.params().num_elements != num_lists() ||
-      db->params().num_elements != num_lists()) {
-    throw std::invalid_argument(
-        "Snapshot::pir_select_single: PIR not made for this index");
-  }
-  return pir.Respond(pir.DecodeSelector(selector), *db, shuffled_to_real_);
-}
-
 Answer Snapshot::pir_select_bucket(
     const PirServer& pir, const common::pir::EncodedSelector& selector,
     std::span<const std::uint32_t> bucket_labels) const {
@@ -102,8 +86,6 @@ Answer Snapshot::pir_select_bucket(
     throw std::invalid_argument(
         "Snapshot::pir_select_bucket: PIR not made for this bucket");
   }
-  // The real lists behind the bucket's labels (shuffled -> real, at the index
-  // boundary), then the padding cell, then empty cells.
   std::vector<std::uint32_t> cells(capacity, kEmptyCell);
   for (std::size_t c = 0; c < bucket_labels.size(); ++c) {
     cells[c] = static_cast<std::uint32_t>(real_list_id(bucket_labels[c]));
@@ -128,7 +110,6 @@ std::vector<std::size_t> Snapshot::probe(const query::Query& query) const {
   const std::size_t m = num_lists();
   const std::size_t nprobe = query.nprobe();
 
-  // Distances indexed by shuffled ID; the ordering never sees a real ID.
   const std::vector<std::float32_t> dist = centroid_distances(query);
 
   std::vector<std::size_t> order(m);
@@ -144,7 +125,7 @@ std::vector<std::size_t> Snapshot::probe(const query::Query& query) const {
 std::vector<index::Neighbor> Snapshot::search(const query::Query& query) const {
   std::vector<std::size_t> lists = probe(query);
   for (std::size_t& id : lists) {
-    id = shuffled_to_real_[id];  // shuffled -> real, at the index boundary
+    id = shuffled_to_real_[id];
   }
   return index_->search_lists(query, lists);
 }

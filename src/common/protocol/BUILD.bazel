@@ -21,5 +21,6 @@ cc_test(
     name = "channel_test",
     srcs = ["channel_test.cpp"],
     copts = CARACAL_COPTS,
-    deps = [":channel"],
+    deps = [
+        "//src/testing:check",":channel"],
 )
