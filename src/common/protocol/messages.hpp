@@ -44,7 +44,6 @@ struct SelectClustersRequest {
 };
 struct FetchListsRequest {
   std::vector<std::vector<std::vector<std::uint8_t>>> selectors;
-  std::size_t parallelism = 1;
 };
 
 struct NearestPointsRequest {

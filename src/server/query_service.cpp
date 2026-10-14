@@ -3,20 +3,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
-#include "src/common/util/parallel.hpp"
 #include "src/server/snapshot/snapshot.hpp"
 
 namespace caracal::server {
 
 namespace {
 
-std::size_t DefaultNprobe(std::size_t num_vectors) {
+std::size_t DefaultNprobe(std::size_t num_lists) {
   const auto root = static_cast<std::size_t>(
-      std::lround(std::sqrt(std::sqrt(static_cast<double>(num_vectors)))));
+      std::lround(std::sqrt(static_cast<double>(num_lists))));
   return std::max<std::size_t>(root, 1);
 }
 
@@ -27,7 +27,7 @@ QueryService::QueryService(snapshot::IndexHandle handle,
     : handle_(std::move(handle)) {
   const snapshot::Snapshot snap = handle_.NewSnapshot();
   shape_ = snap.shape();
-  nprobe_ = std::min(nprobe.value_or(DefaultNprobe(shape_.num_vectors)),
+  nprobe_ = std::min(nprobe.value_or(DefaultNprobe(shape_.num_lists)),
                      shape_.num_lists);
   pir_params_ = snap.pir_params();
   if (pir_params_.has_value()) {
@@ -89,8 +89,7 @@ snapshot::EncryptedCentroidDistances QueryService::CentroidDistanceShares(
 
 std::vector<Answer> QueryService::FetchLists(
     const PirServer& pir, const snapshot::Snapshot& snapshot,
-    std::span<const common::pir::EncodedSelector> selectors,
-    std::size_t parallelism) const {
+    std::span<const common::pir::EncodedSelector> selectors) const {
   const common::pir::BucketLayout& layout = buckets();
   const common::pir::PirParams expected = bucket_pir_params();
   if (pir.params().num_elements != expected.num_elements ||
@@ -104,10 +103,22 @@ std::vector<Answer> QueryService::FetchLists(
         "QueryService::FetchLists: needs one selector per bucket");
   }
   std::vector<Answer> answers(selectors.size());
-  common::util::ParallelFor(selectors.size(), parallelism, [&](std::size_t b) {
-    answers[b] =
-        snapshot.pir_select_bucket(pir, selectors[b], layout.bucket(b));
-  });
+  std::exception_ptr error;
+#pragma omp parallel for schedule(dynamic, 1)
+  for (std::size_t b = 0; b < selectors.size(); ++b) {
+    try {
+      answers[b] =
+          snapshot.pir_select_bucket(pir, selectors[b], layout.bucket(b));
+    } catch (...) {
+#pragma omp critical(caracal_fetch_error)
+      if (!error) {
+        error = std::current_exception();
+      }
+    }
+  }
+  if (error) {
+    std::rethrow_exception(error);
+  }
   return answers;
 }
 

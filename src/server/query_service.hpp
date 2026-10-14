@@ -49,8 +49,7 @@ class QueryService {
   [[nodiscard]] common::pir::PirParams bucket_pir_params() const;
   [[nodiscard]] std::vector<Answer> FetchLists(
       const PirServer& pir, const snapshot::Snapshot& snapshot,
-      std::span<const common::pir::EncodedSelector> selectors,
-      std::size_t parallelism) const;
+      std::span<const common::pir::EncodedSelector> selectors) const;
   [[nodiscard]] std::size_t dims() const noexcept { return shape_.dims; }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
     return shape_.num_vectors;

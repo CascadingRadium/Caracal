@@ -1,4 +1,4 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 # Generic helpers with no party-specific state.
 package(default_visibility = ["//visibility:public"])
@@ -58,18 +58,3 @@ cc_test(
         "//src/testing:check",":distance"],
 )
 
-cc_library(
-    name = "parallel",
-    srcs = ["parallel.cpp"],
-    hdrs = ["parallel.hpp"],
-    copts = CARACAL_COPTS,
-    linkopts = CARACAL_OPENMP_LINKOPTS,
-)
-
-cc_test(
-    name = "parallel_test",
-    srcs = ["parallel_test.cpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/testing:check",":parallel"],
-)

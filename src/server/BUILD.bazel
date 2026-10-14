@@ -1,4 +1,4 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 # The server binary's code. Holds the database and only the client's public
 # keys; never visible to src/client (see //src:BUILD.bazel).
@@ -36,12 +36,11 @@ cc_library(
     copts = CARACAL_COPTS,
     # std::sqrt / std::lround in DefaultNprobe (libm); .bazelrc's static
     # libstdc++ link line does not pull libm in on its own.
-    linkopts = ["-lm"],
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
     deps = [
         ":he_server",
         ":pir_server",
         "//src/common/pir:buckets",
-        "//src/common/util:parallel",
         "//src/server/index:cluster",
         "//src/server/index",
         "//src/server/query",

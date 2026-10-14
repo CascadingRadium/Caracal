@@ -154,13 +154,12 @@ void ClientMain(common::protocol::Channel& channel,
     outcome.client_half = std::move(table);
 
     demo::Stopwatch pir_time;
-    outcome.fetched = client.FetchLists(outcome.selected_labels,
-                                        client::kDefaultFetchParallelism);
+    outcome.fetched = client.FetchLists(outcome.selected_labels);
     Log("client",
-        "FetchLists(%zu labels, %zu workers) -> by batch PIR, my shares of "
+        "FetchLists(%zu labels) -> by batch PIR, my shares of "
         "the lists in %zu buckets in %.3f s, sent %.2f MB, received %.2f "
         "MB\n",
-        outcome.selected_labels.size(), client::kDefaultFetchParallelism,
+        outcome.selected_labels.size(),
         outcome.fetched->shares.size(), pir_time.Seconds(),
         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
         static_cast<double>(outcome.fetched->bytes_received) / 1e6);

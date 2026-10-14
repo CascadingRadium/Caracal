@@ -387,12 +387,11 @@ void TestFetchSelectedListsByPir() {
         ++refused;
       }
       {
-        channel.SendRequest(
-            FetchListsRequest{.selectors = {{}}, .parallelism = 1});
+        channel.SendRequest(FetchListsRequest{.selectors = {{}}});
         refused +=
             std::holds_alternative<ErrorResponse>(channel.ReceiveResponse());
       }
-      fetched[q] = client.FetchLists(selected[q], 2);
+      fetched[q] = client.FetchLists(selected[q]);
       try {
         (void)client.FetchLists(selected[q]);
       } catch (const ServerError&) {

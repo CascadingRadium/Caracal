@@ -118,7 +118,7 @@ void TestSearchIsStableAcrossShuffles() {
 void TestDefaultNprobe() {
   const auto path = TempDir() / "service_default.bin";
   (void)WriteIndex(path);
-  EXPECT(QueryService::Open(path).nprobe() == 7);
+  EXPECT(QueryService::Open(path).nprobe() == 4);
 }
 
 void TestNprobeClampedToListCount() {
@@ -161,7 +161,7 @@ void TestFetchListsAnswersEveryBucket() {
         padded.back() ? layout.padding_cell(b) : labels.size() - 1));
   }
   const std::vector<Answer> answers =
-      service.FetchLists(server, snapshot, selectors, 2);
+      service.FetchLists(server, snapshot, selectors);
   EXPECT(answers.size() == layout.num_buckets());
 
   const auto lists = snapshot.pack_lists();
@@ -185,15 +185,14 @@ void TestFetchListsAnswersEveryBucket() {
   EXPECT(shuffled > 0);
 
   EXPECT(Throws<std::invalid_argument>([&] {
-    (void)service.FetchLists(server, snapshot, std::span(selectors).first(11),
-                             2);
+    (void)service.FetchLists(server, snapshot, std::span(selectors).first(11));
   }));
   PirClient whole_client(service.pir_params(), pir_he0, pir_he1);
   const auto whole_keys = whole_client.GaloisKeysBytes();
   const PirServer whole(service.pir_params(), pir_server_he0, pir_server_he1,
                         whole_keys[0], whole_keys[1]);
   EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)service.FetchLists(whole, snapshot, selectors, 2); }));
+      [&] { (void)service.FetchLists(whole, snapshot, selectors); }));
 }
 
 void TestErrors() {

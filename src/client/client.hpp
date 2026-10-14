@@ -35,8 +35,6 @@ struct FetchedLists {
   std::size_t bytes_received = 0;
 };
 
-inline constexpr std::size_t kDefaultFetchParallelism = 4;
-
 class ServerError : public std::runtime_error {
  public:
   using std::runtime_error::runtime_error;
@@ -68,8 +66,7 @@ class Client {
   [[nodiscard]] std::vector<std::uint32_t> SelectClusters(
       const CentroidShareTable& table);
   [[nodiscard]] FetchedLists FetchLists(
-      std::span<const std::uint32_t> labels,
-      std::size_t parallelism = kDefaultFetchParallelism);
+      std::span<const std::uint32_t> labels);
   [[nodiscard]] std::vector<std::uint32_t> NearestPoints(
       const FetchedLists& lists, std::size_t k);
   [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(

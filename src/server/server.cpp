@@ -216,7 +216,7 @@ Response Server::Handle(const FetchListsRequest& r) {
     selectors.push_back(s.pir->LoadSelector(bytes));
   }
   std::vector<Answer> answers =
-      service_.FetchLists(*s.pir, q.snapshot, selectors, r.parallelism);
+      service_.FetchLists(*s.pir, q.snapshot, selectors);
 
   FetchListsResponse response;
   response.replies.reserve(answers.size());

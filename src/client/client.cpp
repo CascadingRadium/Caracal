@@ -1,6 +1,7 @@
 #include "src/client/client.hpp"
 
 #include <cstdint>
+#include <exception>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -10,7 +11,6 @@
 #include "src/common/mpc/point_distances.hpp"
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/parallel.hpp"
 #include "src/common/util/quantize.hpp"
 
 namespace caracal::client {
@@ -132,26 +132,34 @@ void Client::BeginQuery() {
 
 void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 
-FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
-                                std::size_t parallelism) {
+FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels) {
   if (pir_ == nullptr) {
     throw std::logic_error("Client::FetchLists: call Hello first");
-  }
-  if (parallelism == 0) {
-    throw std::invalid_argument("Client::FetchLists: parallelism must be > 0");
   }
   const common::pir::BucketLayout& layout = *buckets_;
   FetchedLists out;
   out.labels = PlaceLabels(layout, labels);
   const std::size_t buckets = layout.num_buckets();
-  FetchListsRequest request{.selectors = {}, .parallelism = parallelism};
+  FetchListsRequest request;
   request.selectors.resize(buckets);
-  common::util::ParallelFor(buckets, parallelism, [&](std::size_t b) {
-    const std::size_t cell = out.labels[b] == kNoLabel
-                                 ? layout.padding_cell(b)
-                                 : layout.cell(b, out.labels[b]);
-    request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
-  });
+  std::exception_ptr error;
+#pragma omp parallel for schedule(dynamic, 1)
+  for (std::size_t b = 0; b < buckets; ++b) {
+    try {
+      const std::size_t cell = out.labels[b] == kNoLabel
+                                   ? layout.padding_cell(b)
+                                   : layout.cell(b, out.labels[b]);
+      request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
+    } catch (...) {
+#pragma omp critical(caracal_fetch_error)
+      if (!error) {
+        error = std::current_exception();
+      }
+    }
+  }
+  if (error) {
+    std::rethrow_exception(error);
+  }
   for (const auto& selector : request.selectors) {
     for (const auto& bytes : selector) {
       out.bytes_sent += bytes.size();
@@ -164,9 +172,20 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
     throw std::logic_error("Client: one PIR reply per bucket expected");
   }
   out.shares.resize(buckets);
-  common::util::ParallelFor(buckets, parallelism, [&](std::size_t b) {
-    out.shares[b] = pir_->DecodeReply(pir_->LoadReply(response.replies[b]));
-  });
+#pragma omp parallel for schedule(dynamic, 1)
+  for (std::size_t b = 0; b < buckets; ++b) {
+    try {
+      out.shares[b] = pir_->DecodeReply(pir_->LoadReply(response.replies[b]));
+    } catch (...) {
+#pragma omp critical(caracal_fetch_error)
+      if (!error) {
+        error = std::current_exception();
+      }
+    }
+  }
+  if (error) {
+    std::rethrow_exception(error);
+  }
   for (const auto& reply : response.replies) {
     for (const auto& bytes : reply) {
       out.bytes_received += bytes.size();

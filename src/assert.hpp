@@ -99,7 +99,6 @@ static_assert(kUnpaddedBits == 10 && kPadPattern == 1 && kPadBits == 2);
 static_assert(8 + 1 < kUnpaddedBits);
 static_assert(((0xFFU << kPadBits) | kPadPattern) + 1 < kPirPlainModulus);
 
-static_assert(client::kDefaultFetchParallelism >= 1);
 static_assert(std::uniform_random_bit_generator<common::util::AesCtrRng>);
 
 }  // namespace caracal::asserts
