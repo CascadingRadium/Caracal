@@ -1,5 +1,6 @@
 #include "src/client/client.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <stdexcept>
@@ -245,7 +246,10 @@ std::vector<std::uint32_t> Client::SelectClusters(
   if (!info_.has_value()) {
     throw std::logic_error("Client::SelectClusters: call Hello first");
   }
-  return SelectClusters(table, info_->nprobe, table.labels.size());
+  const std::size_t nprobe = info_->nprobe;
+  return SelectClusters(
+      table, nprobe,
+      std::min(table.labels.size(), nprobe * kApproxTopKBinsPerCluster));
 }
 
 std::vector<std::uint32_t> Client::SelectClusters(

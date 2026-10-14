@@ -35,6 +35,8 @@ struct FetchedLists {
   std::size_t bytes_received = 0;
 };
 
+inline constexpr std::size_t kApproxTopKBinsPerCluster = 10;
+
 class ServerError : public std::runtime_error {
  public:
   using std::runtime_error::runtime_error;
@@ -65,8 +67,7 @@ class Client {
       std::size_t num_bins);
   [[nodiscard]] std::vector<std::uint32_t> SelectClusters(
       const CentroidShareTable& table);
-  [[nodiscard]] FetchedLists FetchLists(
-      std::span<const std::uint32_t> labels);
+  [[nodiscard]] FetchedLists FetchLists(std::span<const std::uint32_t> labels);
   [[nodiscard]] std::vector<std::uint32_t> NearestPoints(
       const FetchedLists& lists, std::size_t k);
   [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(

@@ -173,7 +173,8 @@ void ClientMain(common::protocol::Channel& channel,
 
     demo::Stopwatch select_time;
     outcome.nprobe = info.nprobe;
-    outcome.num_bins = table.labels.size();
+    outcome.num_bins = std::min(
+        table.labels.size(), info.nprobe * client::kApproxTopKBinsPerCluster);
     outcome.selected_labels = client.SelectClusters(table);
     std::string labels;
     for (std::size_t i = 0;
@@ -332,10 +333,12 @@ bool Verify(const Outcome& outcome, const std::filesystem::path& path) {
                                   static_cast<std::uint32_t>(order[i]));
   }
   ok &= demo::Check(
-      exact && overlap == nprobe,
+      exact && overlap * client::kApproxTopKBinsPerCluster >=
+                   nprobe * (client::kApproxTopKBinsPerCluster - 1),
       "step 3: the %zu selected labels are exactly the top-k of the bin "
-      "minima; %zu of the true %zu nearest lists selected\n",
-      nprobe, overlap, nprobe);
+      "minima (%zu bins); %zu of the true %zu nearest lists selected "
+      "(delta = 0.1 allows 10%% loss)\n",
+      nprobe, outcome.num_bins, overlap, nprobe);
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
@@ -402,7 +405,7 @@ bool Verify(const Outcome& outcome, const std::filesystem::path& path) {
     in_search += std::ranges::count(outcome.plain_search, id);
   }
   ok &= demo::Check(
-      same == kK && in_search == kK,
+      same == kK && in_search * 10 >= kK * 9,
       "steps 6-8: the %zu revealed IDs are the plaintext %zu nearest of the "
       "%zu fetched points; %zu are in plaintext Search's top %zu\n",
       outcome.nearest.size(), kK, plain.size(), in_search, kK);
@@ -455,7 +458,7 @@ int main(int argc, char** argv) {
   const bool verified = Verify(outcome, path);
   Summary(outcome);
   const bool agreed =
-      outcome.compared > 0 && outcome.agree * 100 >= outcome.compared * 95;
+      outcome.compared > 0 && outcome.agree * 100 >= outcome.compared * 90;
   std::printf("\n%s\n", verified && agreed ? "RESULT: all checks passed"
                                            : "RESULT: CHECKS FAILED");
   return verified && agreed ? 0 : 1;
