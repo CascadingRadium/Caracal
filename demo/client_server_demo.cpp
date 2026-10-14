@@ -242,7 +242,11 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     return mins;
   };
   const std::size_t nprobe = outcome.nprobe;
-  const auto expected = bin_min(bin_min(got, outcome.num_bins), nprobe);
+  // ApproxTopK: the nprobe smallest bin minima, smallest first (exact when
+  // there is one bin per row).
+  auto expected = bin_min(got, outcome.num_bins);
+  std::ranges::sort(expected);
+  expected.resize(nprobe);
   bool exact = outcome.selected_labels.size() == nprobe;
   for (std::size_t i = 0; exact && i < nprobe; ++i) {
     exact = got[outcome.selected_labels[i]] == expected[i];
@@ -258,8 +262,8 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
                                   static_cast<std::uint32_t>(order[i]));
   }
   Log("main",
-      "check: selected labels %s the secure bin minima; %zu of the "
-      "true %zu nearest lists selected (approximate top-k)\n",
+      "check: selected labels %s the secure top-k of the bin minima; %zu "
+      "of the true %zu nearest lists selected\n",
       exact ? "are exactly" : "are NOT", overlap, nprobe);
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;

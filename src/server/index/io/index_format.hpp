@@ -1,6 +1,5 @@
 #pragma once
 
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -18,11 +17,6 @@
 //   vector IDs                u32 x N   the lists' members, list after list
 //   vectors                   f32 x N*D, in the order of the vector IDs above
 namespace caracal::server::index::format {
-
-static_assert(std::endian::native == std::endian::little,
-              "Index serialization assumes a little-endian host");
-static_assert(sizeof(std::float32_t) == 4);
-static_assert(sizeof(std::uint32_t) == 4);
 
 using U32 = std::uint32_t;
 

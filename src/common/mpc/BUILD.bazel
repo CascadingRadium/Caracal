@@ -21,12 +21,52 @@ cc_library(
 )
 
 cc_library(
+    name = "shared_pairs",
+    hdrs = ["shared_pairs.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+# Garbled-circuit exact top-k (emp-toolkit). emp's headers use AES-NI and
+# carry-less multiply intrinsics; the flags match yacl's own (yacl.bzl).
+cc_library(
+    name = "exact_topk",
+    srcs = ["exact_topk.cpp"],
+    hdrs = ["exact_topk.hpp"],
+    copts = CARACAL_COPTS + [
+        "-mavx",
+        "-maes",
+        "-mpclmul",
+    ],
+    deps = [
+        ":session",
+        ":shared_pairs",
+        "@emp-sh2pc",
+        "@yacl//yacl/link:context",
+    ],
+)
+
+cc_test(
+    name = "exact_topk_test",
+    size = "medium",
+    srcs = ["exact_topk_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":exact_topk",
+        ":secure_topk",
+        ":session",
+        "@yacl//yacl/link:context",
+    ],
+)
+
+cc_library(
     name = "secure_topk",
     srcs = ["secure_topk.cpp"],
     hdrs = ["secure_topk.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        ":exact_topk",
         ":session",
+        ":shared_pairs",
         "@spulib//libspu/core:context",
         "@spulib//libspu/core:ndarray_ref",
         "@spulib//libspu/core:type",

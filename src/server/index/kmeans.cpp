@@ -15,11 +15,6 @@
 
 namespace caracal::server::index {
 
-std::size_t DefaultNumLists(std::size_t num_vectors, std::size_t dims) {
-  const std::size_t m = PointsPerPlaintext(dims);
-  return std::max<std::size_t>((num_vectors + m - 1) / m, 1);
-}
-
 namespace {
 
 using common::util::L2Squared;
@@ -201,6 +196,7 @@ KMeans::KMeans(KMeansOptions options) : options_(options) {
 }
 
 std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
+  (void)PointsPerPlaintext(corpus.dims());
   const std::size_t n = corpus.size();
   const std::size_t t =
       options_.num_clusters.value_or(DefaultNumLists(n, corpus.dims()));

@@ -296,7 +296,9 @@ void TestPrivateClusterSelection() {
                pending.centroid_distance_shares[s]) &
               (t - 1);
   }
-  const auto want = PlainBinMin(PlainBinMin(dist, 8), 4);
+  auto want = PlainBinMin(dist, 8);
+  std::ranges::sort(want);
+  want.resize(4);
   for (std::size_t i = 0; i < 4; ++i) {
     CHECK(selected[i] < 20);
     CHECK(dist[selected[i]] == want[i]);

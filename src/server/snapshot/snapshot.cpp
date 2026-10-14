@@ -16,8 +16,8 @@ namespace {
 
 using index::kIdBytes;
 using index::kNormBytes;
-constexpr std::uint32_t kPaddingId = 0xFFFFFF;
-constexpr std::uint64_t kThreeBytes = std::uint64_t{1} << 24;
+using index::kNormLimit;
+using index::kPaddingId;
 
 void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   for (std::size_t b = 0; b < bytes; ++b) {
@@ -109,7 +109,7 @@ std::vector<std::uint32_t> Snapshot::pack_lists() const {
     throw std::invalid_argument(
         "Snapshot::pack_lists: vector IDs do not fit in 3 bytes");
   }
-  if (common::util::MaxQuantizedDistance(d) >= kThreeBytes) {
+  if (common::util::MaxQuantizedDistance(d) >= kNormLimit) {
     throw std::invalid_argument(
         "Snapshot::pack_lists: squared norms do not fit in 3 bytes");
   }

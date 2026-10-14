@@ -1,5 +1,4 @@
 #include "src/server/index/kmeans.hpp"
-#include "src/server/index/pack_layout.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -14,6 +13,7 @@
 #include "src/common/util/random.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
+#include "src/server/index/pack_layout.hpp"
 
 namespace {
 
@@ -151,6 +151,12 @@ void TestRejectsBadOptions() {
   CHECK(Throws<std::invalid_argument>(
       [] { KMeans({.num_clusters = 2, .branching = 1}); }));
 
+  // Wider than kMaxDims: not supported, even with an explicit list count.
+  const std::vector<std::float32_t> wide(2 * 4091, 0.5F32);
+  const Corpus wide_table = Corpus::CreateTemp(4091, wide);
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)KMeans({.num_clusters = 1}).fit(wide_table); }));
+
   const auto table_values = UniformTable(4, 10);
 
   const Corpus table = Corpus::CreateTemp(4, table_values);
@@ -158,18 +164,12 @@ void TestRejectsBadOptions() {
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
 
-void TestDefaultNumLists() {
-  using caracal::server::index::DefaultNumLists;
+// Points wider than one PIR plaintext are rejected at run time (the
+// supported values are checked at compile time in src/assert.hpp).
+void TestUnsupportedDims() {
   using caracal::server::index::PointsPerPlaintext;
-  CHECK(PointsPerPlaintext(128) == 30);  // SIFT: 30 x 134 = 4020 <= 4096
-  CHECK(PointsPerPlaintext(96) == 40);   // Deep1B
-  CHECK(PointsPerPlaintext(50) == 73);   // Amazon
-  CHECK(PointsPerPlaintext(5000) == 1);  // wider than a plaintext
-  CHECK(DefaultNumLists(1'000'000, 128) == 33'334);
-  CHECK(DefaultNumLists(100'000, 128) == 3'334);
-  CHECK(DefaultNumLists(100, 96) == 3);
-  CHECK(DefaultNumLists(1, 128) == 1);
-  CHECK(DefaultNumLists(0, 128) == 1);
+  CHECK(Throws<std::invalid_argument>([] { (void)PointsPerPlaintext(4091); }));
+  CHECK(Throws<std::invalid_argument>([] { (void)PointsPerPlaintext(0); }));
 }
 
 // The proof-of-concept size with the default list count: 100,000 x 128,
@@ -198,7 +198,7 @@ void TestHundredThousandVectors() {
 }  // namespace
 
 int main() {
-  TestDefaultNumLists();
+  TestUnsupportedDims();
   TestRecoversSeparatedBlobs();
   TestPartitionOnRandomData();
   TestOneClusterPerVector();

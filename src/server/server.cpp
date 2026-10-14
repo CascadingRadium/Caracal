@@ -277,7 +277,6 @@ Response Server::Handle(const Request& request) {
           } else if constexpr (std::is_same_v<T, FetchListsRequest>) {
             return HandleFetchLists(r);
           } else {
-            static_assert(std::is_same_v<T, ShutdownRequest>);
             return ShutdownResponse{};
           }
         },

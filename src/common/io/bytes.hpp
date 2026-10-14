@@ -16,14 +16,14 @@ class ByteWriter {
   explicit ByteWriter(std::size_t size);
 
   template <typename T>
+    requires std::is_trivially_copyable_v<T>
   void Put(const T& value) {
-    static_assert(std::is_trivially_copyable_v<T>);
     PutRaw(&value, sizeof(T));
   }
 
   template <typename T>
+    requires std::is_trivially_copyable_v<T>
   void PutAll(std::span<const T> values) {
-    static_assert(std::is_trivially_copyable_v<T>);
     PutRaw(values.data(), values.size_bytes());
   }
 
@@ -41,16 +41,16 @@ class ByteReader {
   explicit ByteReader(std::span<const std::uint8_t> bytes) : bytes_(bytes) {}
 
   template <typename T>
+    requires std::is_trivially_copyable_v<T>
   T Get() {
-    static_assert(std::is_trivially_copyable_v<T>);
     T value;
     GetRaw(&value, sizeof(T));
     return value;
   }
 
   template <typename T>
+    requires std::is_trivially_copyable_v<T>
   void GetAll(std::span<T> out) {
-    static_assert(std::is_trivially_copyable_v<T>);
     GetRaw(out.data(), out.size_bytes());
   }
 

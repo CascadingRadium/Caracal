@@ -14,6 +14,7 @@
 #include "libspu/mpc/cheetah/ot/basic_ot_prot.h"
 #include "libspu/mpc/cheetah/state.h"
 #include "libspu/mpc/cheetah/type.h"
+#include "src/common/mpc/exact_topk.hpp"
 #include "yacl/link/context.h"
 
 namespace caracal::common::mpc {
@@ -188,10 +189,8 @@ SharedPairs ApproxTopK(Session& session, const SharedPairs& mine, std::size_t k,
         "ApproxTopK: need 1 <= k <= num_bins <= item count");
   }
   SharedPairs winners = SecureBinMin(session, mine, num_bins, options);
-  // Stand-in for Panther's exact top-k over the bin minima (not implemented
-  // yet): a second bin-min round down to k.
   if (num_bins > k) {
-    winners = SecureBinMin(session, winners, k, options);
+    winners = ExactTopK(session, options.bits).Select(winners, k);
   }
   return winners;
 }

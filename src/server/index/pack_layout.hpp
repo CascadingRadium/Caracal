@@ -1,29 +1,33 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <stdexcept>
 
 #include "src/common/pir/pir_params.hpp"
 
-// How Snapshot::pack_lists lays out one point for PIR, one value per PIR
-// plaintext coefficient: its d 8-bit coordinates, then its ID and its squared
-// norm as big-endian bytes. The index build uses it to size lists so that
-// each one fills a single plaintext.
 namespace caracal::server::index {
 
 inline constexpr std::size_t kIdBytes = 3;
 inline constexpr std::size_t kNormBytes = 3;
+inline constexpr std::uint32_t kPaddingId =
+    (std::uint32_t{1} << (8 * kIdBytes)) - 1;
+inline constexpr std::uint64_t kNormLimit = std::uint64_t{1}
+                                            << (8 * kNormBytes);
 
-// Values one point of `dims` dimensions takes: dims + kIdBytes + kNormBytes.
+inline constexpr std::size_t kMaxDims =
+    common::pir::kPirPolyDegree - kIdBytes - kNormBytes;
+
 [[nodiscard]] constexpr std::size_t PackedPointValues(std::size_t dims) {
   return dims + kIdBytes + kNormBytes;
 }
-
-// Points of `dims` dimensions that fit in one PIR plaintext,
-// floor(N / PackedPointValues(dims)) with N = common::pir::kPirPolyDegree,
-// at least 1 (SIFT, d = 128: 30; Deep1B, d = 96: 40).
 [[nodiscard]] constexpr std::size_t PointsPerPlaintext(std::size_t dims) {
-  const std::size_t m = common::pir::kPirPolyDegree / PackedPointValues(dims);
-  return m > 0 ? m : 1;
+  if (dims == 0 || dims > kMaxDims) {
+    throw std::invalid_argument(
+        "pack_layout: dims must be in [1, 4090] (kMaxDims); a point must fit "
+        "in one PIR plaintext");
+  }
+  return common::pir::kPirPolyDegree / PackedPointValues(dims);
 }
 
 }  // namespace caracal::server::index

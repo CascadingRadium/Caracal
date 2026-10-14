@@ -1,3 +1,5 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
 # Who may depend on what. The product is two binaries, and the source tree
 # follows them:
 #
@@ -17,6 +19,7 @@ package_group(
     packages = [
         "//bench/...",
         "//demo/...",
+        "//src",
         "//src/e2e/...",
     ],
 )
@@ -31,4 +34,26 @@ package_group(
     name = "server_side",
     includes = [":both_parties"],
     packages = ["//src/server/..."],
+)
+
+# Every compile-time check in the codebase (assert.hpp), compiled once. It
+# sees both sides, so it lives in //src, which is in both_parties.
+cc_library(
+    name = "assert",
+    srcs = ["assert.cpp"],
+    hdrs = ["assert.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client",
+        "//src/common/he:bfv",
+        "//src/common/mpc:secure_topk",
+        "//src/common/mpc:session",
+        "//src/common/mpc:shared_pairs",
+        "//src/common/pir:pir_params",
+        "//src/common/protocol:messages",
+        "//src/common/util:quantize",
+        "//src/server/index:kmeans",
+        "//src/server/index:pack_layout",
+        "@seal",
+    ],
 )

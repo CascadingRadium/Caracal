@@ -27,7 +27,8 @@ std::array<he::BfvParams, 2> PirHeParams() {
   // OpenPanther's SealPir::SetPolyModulusDegree.
   he::BfvParams layer0{.poly_degree = kPirPolyDegree,
                        .plain_bits = kPirPlainBits,
-                       .coeff_modulus_bits = {24, 36, 37}};
+                       .coeff_modulus_bits = {kPirLayer0ModulusBits.begin(),
+                                              kPirLayer0ModulusBits.end()}};
   // SEAL drops primes from the end when mod-switching, so a layer-0
   // ciphertext at its last level lives mod the first (24-bit) prime p.
   const std::uint64_t p =
@@ -35,7 +36,8 @@ std::array<he::BfvParams, 2> PirHeParams() {
           .front()
           .value();
   he::BfvParams layer1{.poly_degree = kPirPolyDegree,
-                       .coeff_modulus_bits = {36, 36, 37},
+                       .coeff_modulus_bits = {kPirLayer1ModulusBits.begin(),
+                                              kPirLayer1ModulusBits.end()},
                        .plain_modulus = p};
   return {std::move(layer0), std::move(layer1)};
 }

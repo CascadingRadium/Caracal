@@ -146,9 +146,11 @@ void TestApproxTopK() {
   const Plain got = RunSecure(values, Iota(316), /*num_bins=*/64, /*k=*/32);
   CHECK(got.values.size() == 32);
 
-  // Same as the plaintext two-stage computation.
-  Vec stage1 = PlainBinMin(values, 64);
-  const Vec want = PlainBinMin(stage1, 32);
+  // Same as the plaintext two-stage computation: the 32 smallest of the 64
+  // bin minima (ExactTopK), smallest first.
+  Vec want = PlainBinMin(values, 64);
+  std::ranges::sort(want);
+  want.resize(32);
   std::set<std::uint32_t> ids;
   for (std::size_t i = 0; i < 32; ++i) {
     CHECK(got.values[i] == want[i]);

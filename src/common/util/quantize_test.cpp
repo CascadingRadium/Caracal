@@ -71,15 +71,6 @@ void TestSquaredNorm() {
   CHECK(SquaredNorm(full) == MaxQuantizedDistance(128));
 }
 
-// d * 255^2: 128 dims fit Panther's t = 2^24, 259 do not.
-void TestMaxQuantizedDistance() {
-  static_assert(MaxQuantizedDistance(0) == 0);
-  static_assert(MaxQuantizedDistance(1) == 65025);
-  CHECK(MaxQuantizedDistance(128) == 8323200);
-  CHECK(MaxQuantizedDistance(128) < (std::uint64_t{1} << 24));
-  CHECK(MaxQuantizedDistance(259) >= (std::uint64_t{1} << 24));
-}
-
 }  // namespace
 
 int main() {
@@ -88,7 +79,6 @@ int main() {
   TestQuantizeNaN();
   TestQuantizeVector();
   TestSquaredNorm();
-  TestMaxQuantizedDistance();
   std::puts("quantize_test: all checks passed");
   return 0;
 }

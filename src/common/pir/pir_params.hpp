@@ -45,6 +45,8 @@ inline constexpr std::size_t kPirPolyDegree = 4096;
 inline constexpr std::size_t kPirPlainBits = 12;
 inline constexpr std::uint64_t kPirPlainModulus = std::uint64_t{1}
                                                   << kPirPlainBits;
+inline constexpr std::array<int, 3> kPirLayer0ModulusBits = {24, 36, 37};
+inline constexpr std::array<int, 3> kPirLayer1ModulusBits = {36, 36, 37};
 
 // Public PIR parameters, known to both sides.
 struct PirParams {
