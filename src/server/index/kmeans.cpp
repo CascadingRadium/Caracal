@@ -15,6 +15,11 @@
 
 namespace caracal::server::index {
 
+std::size_t DefaultNumLists(std::size_t num_vectors, std::size_t dims) {
+  const std::size_t m = PointsPerPlaintext(dims);
+  return num_vectors > m ? (num_vectors + m - 1) / m : 1;
+}
+
 namespace {
 
 using common::util::L2Squared;

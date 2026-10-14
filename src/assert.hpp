@@ -14,11 +14,9 @@
 #include "src/common/he/bfv.hpp"
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/mpc/session.hpp"
-#include "src/common/mpc/shared_pairs.hpp"
 #include "src/common/pir/pir_params.hpp"
 #include "src/common/protocol/messages.hpp"
 #include "src/common/util/quantize.hpp"
-#include "src/server/index/kmeans.hpp"
 #include "src/server/index/pack_layout.hpp"
 
 namespace caracal::asserts {
@@ -27,7 +25,7 @@ using common::he::BfvParams;
 using common::mpc::kClientRank;
 using common::mpc::kDefaultShareBits;
 using common::mpc::kServerRank;
-using common::mpc::SecureMinOptions;
+using common::mpc::SecureTopKOptions;
 using common::pir::kPirLayer0ModulusBits;
 using common::pir::kPirLayer1ModulusBits;
 using common::pir::kPirPlainBits;
@@ -35,13 +33,10 @@ using common::pir::kPirPlainModulus;
 using common::pir::kPirPolyDegree;
 using common::util::kQuantMax;
 using common::util::MaxQuantizedDistance;
-using server::index::DefaultNumLists;
 using server::index::kIdBytes;
 using server::index::kMaxDims;
 using server::index::kNormLimit;
 using server::index::kPaddingId;
-using server::index::PackedPointValues;
-using server::index::PointsPerPlaintext;
 namespace protocol = common::protocol;
 
 inline constexpr std::uint64_t kCompareLimit =
@@ -68,8 +63,8 @@ static_assert(MaxQuantizedDistance(128) == 8'323'200);
 
 static_assert(kDefaultShareBits >= 2 && kDefaultShareBits <= 31);
 static_assert(BfvParams{}.plain_bits == kDefaultShareBits);
-static_assert(SecureMinOptions{}.compare_radix >= 1 &&
-              SecureMinOptions{}.compare_radix <= 4);
+static_assert(SecureTopKOptions{}.compare_radix >= 1 &&
+              SecureTopKOptions{}.compare_radix <= 4);
 static_assert(MaxQuantizedDistance(128) < kCompareLimit);
 static_assert(MaxQuantizedDistance(96) < kCompareLimit &&
               MaxQuantizedDistance(50) < kCompareLimit);
@@ -93,20 +88,6 @@ static_assert(MaxQuantizedDistance(128) < kNormLimit);
 static_assert(MaxQuantizedDistance(258) < kNormLimit &&
               MaxQuantizedDistance(259) >= kNormLimit);
 static_assert(kMaxDims == 4090);
-static_assert(PackedPointValues(kMaxDims) == kPirPolyDegree &&
-              PointsPerPlaintext(kMaxDims) == 1);
-static_assert(PackedPointValues(128) == 134);
-static_assert(PointsPerPlaintext(128) == 30);
-static_assert(PointsPerPlaintext(96) == 40);
-static_assert(PointsPerPlaintext(50) == 73);
-
-static_assert(DefaultNumLists(1'000'000, 128) == 33'334);
-static_assert(DefaultNumLists(100'000, 128) == 3'334);
-static_assert(DefaultNumLists(10'000'000, 96) == 250'000);
-static_assert(DefaultNumLists(100, 96) == 3);
-static_assert(DefaultNumLists(1, 128) == 1 && DefaultNumLists(0, 128) == 1);
-static_assert(DefaultNumLists(10'000'000, 96) <
-              (kPirPolyDegree - 1) * (kPirPolyDegree - 1));
 
 static_assert(
     std::is_same_v<

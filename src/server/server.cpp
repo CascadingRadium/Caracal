@@ -186,8 +186,9 @@ Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
         query.centroid_distance_shares,
         query.labels};  // client's label share: 0
     common::mpc::Session& session = Mpc();
-    common::mpc::SharedPairs winners = common::mpc::ApproxTopK(
-        session, mine, nprobe, num_bins, {.bits = bits});
+    common::mpc::SharedPairs winners =
+        common::mpc::SecureTopK(session, {.bits = bits})
+            .ApproxTopK(mine, nprobe, num_bins);
     // Open the selected labels to the client only.
     (void)common::mpc::RevealTo(session, winners.ids, common::mpc::kClientRank,
                                 bits);

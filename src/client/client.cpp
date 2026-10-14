@@ -236,7 +236,8 @@ std::vector<std::uint32_t> Client::SelectClusters(
     mpc_ = std::make_unique<common::mpc::Session>(mpc_link_);
   }
   const common::mpc::SharedPairs winners =
-      common::mpc::ApproxTopK(*mpc_, mine, nprobe, num_bins, {.bits = bits});
+      common::mpc::SecureTopK(*mpc_, {.bits = bits})
+          .ApproxTopK(mine, nprobe, num_bins);
   return common::mpc::RevealTo(*mpc_, winners.ids, common::mpc::kClientRank,
                                bits);
 }

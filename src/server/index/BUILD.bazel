@@ -77,9 +77,20 @@ cc_test(
 # shared with the index build so lists are sized to fill one plaintext.
 cc_library(
     name = "pack_layout",
+    srcs = ["pack_layout.cpp"],
     hdrs = ["pack_layout.hpp"],
     copts = CARACAL_COPTS,
     deps = ["//src/common/pir:pir_params"],
+)
+
+cc_test(
+    name = "pack_layout_test",
+    srcs = ["pack_layout_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":pack_layout",
+        "//src/common/pir:pir_params",
+    ],
 )
 
 # Offline index build, run by the server's operator before serving.

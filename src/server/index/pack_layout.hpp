@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
 
 #include "src/common/pir/pir_params.hpp"
 
@@ -18,16 +17,7 @@ inline constexpr std::uint64_t kNormLimit = std::uint64_t{1}
 inline constexpr std::size_t kMaxDims =
     common::pir::kPirPolyDegree - kIdBytes - kNormBytes;
 
-[[nodiscard]] constexpr std::size_t PackedPointValues(std::size_t dims) {
-  return dims + kIdBytes + kNormBytes;
-}
-[[nodiscard]] constexpr std::size_t PointsPerPlaintext(std::size_t dims) {
-  if (dims == 0 || dims > kMaxDims) {
-    throw std::invalid_argument(
-        "pack_layout: dims must be in [1, 4090] (kMaxDims); a point must fit "
-        "in one PIR plaintext");
-  }
-  return common::pir::kPirPolyDegree / PackedPointValues(dims);
-}
+[[nodiscard]] std::size_t PackedPointValues(std::size_t dims);
+[[nodiscard]] std::size_t PointsPerPlaintext(std::size_t dims);
 
 }  // namespace caracal::server::index

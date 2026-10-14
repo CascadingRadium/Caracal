@@ -164,12 +164,19 @@ void TestRejectsBadOptions() {
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
 
-// Points wider than one PIR plaintext are rejected at run time (the
-// supported values are checked at compile time in src/assert.hpp).
-void TestUnsupportedDims() {
-  using caracal::server::index::PointsPerPlaintext;
-  CHECK(Throws<std::invalid_argument>([] { (void)PointsPerPlaintext(4091); }));
-  CHECK(Throws<std::invalid_argument>([] { (void)PointsPerPlaintext(0); }));
+void TestDefaultNumLists() {
+  using caracal::common::pir::kPirPolyDegree;
+  using caracal::server::index::DefaultNumLists;
+  CHECK(DefaultNumLists(1'000'000, 128) == 33'334);
+  CHECK(DefaultNumLists(100'000, 128) == 3'334);
+  CHECK(DefaultNumLists(10'000'000, 96) == 250'000);
+  CHECK(DefaultNumLists(100, 96) == 3);
+  CHECK(DefaultNumLists(1, 128) == 1);
+  CHECK(DefaultNumLists(0, 128) == 1);
+  CHECK(DefaultNumLists(10'000'000, 96) <
+        (kPirPolyDegree - 1) * (kPirPolyDegree - 1));
+  CHECK(
+      Throws<std::invalid_argument>([] { (void)DefaultNumLists(100, 4091); }));
 }
 
 // The proof-of-concept size with the default list count: 100,000 x 128,
@@ -198,7 +205,7 @@ void TestHundredThousandVectors() {
 }  // namespace
 
 int main() {
-  TestUnsupportedDims();
+  TestDefaultNumLists();
   TestRecoversSeparatedBlobs();
   TestPartitionOnRandomData();
   TestOneClusterPerVector();
