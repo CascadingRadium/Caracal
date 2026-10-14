@@ -47,7 +47,7 @@ void TestQuantizeClamps() {
 
 // NaN maps to 0 (both signs, quiet or signaling), alone or inside a vector.
 void TestQuantizeNaN() {
-  constexpr auto kNaN = std::numeric_limits<std::float32_t>::quiet_NaN();
+  const auto kNaN = std::numeric_limits<std::float32_t>::quiet_NaN();
   CHECK(Quantize8(kNaN) == 0);
   CHECK(Quantize8(-kNaN) == 0);
   CHECK(Quantize8(std::numeric_limits<std::float32_t>::signaling_NaN()) == 0);
