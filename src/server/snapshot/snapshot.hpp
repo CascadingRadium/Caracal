@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdfloat>
 #include <vector>
@@ -40,9 +41,12 @@ class Snapshot {
   [[nodiscard]] std::size_t real_list_id(std::size_t shuffled_id) const;
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
       const HeServer& he, const query::EncryptedQuery& enc_query) const;
+  [[nodiscard]] std::optional<common::pir::PirParams> pir_params() const;
   [[nodiscard]] Answer pir_select_single(
-      const PirServer& pir, const PirDatabase& db,
-      const common::pir::EncodedSelector& selector) const;
+      const PirServer& pir, const common::pir::EncodedSelector& selector) const;
+  [[nodiscard]] Answer pir_select_bucket(
+      const PirServer& pir, const common::pir::EncodedSelector& selector,
+      std::span<const std::uint32_t> bucket_labels) const;
   [[nodiscard]] std::vector<std::uint32_t> pack_lists() const;
   [[nodiscard]] std::vector<index::Neighbor> search(
       const query::Query& query) const;

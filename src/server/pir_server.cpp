@@ -18,7 +18,6 @@ using common::pir::kPirPlainModulus;
 using common::pir::kPirPolyDegree;
 using common::pir::LogCeil;
 using common::pir::NumSlices;
-using common::pir::PirHeParams;
 using common::pir::PirParams;
 
 // destination = ct * x^shift (negacyclic, so x^N = -1).
@@ -51,6 +50,64 @@ seal::Plaintext PolyToPlaintext(const seal::Ciphertext& ct, std::size_t poly,
   return pt;
 }
 
+// sum_i cts[i] * pts[i] over the non-null pts, each one slice of the PIR
+// database (N * L words in NTT form), out of NTT form. The same arithmetic as
+// Evaluator::multiply_plain + add_inplace (dyadic_product_coeffmod, then
+// add_poly_coeffmod), straight from the database's words, so they are never
+// copied into a seal::Plaintext. Nothing to sum, or only zero slices (a
+// transparent sum), gives a fresh encryption of zero.
+seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
+                                 std::span<const std::uint64_t* const> pts,
+                                 const seal::Evaluator& evaluator,
+                                 const HeServer& he) {
+  const std::vector<seal::Modulus>& moduli =
+      he.context()
+          .get_context_data(cts.front().parms_id())
+          ->parms()
+          .coeff_modulus();
+  const std::size_t n = kPirPolyDegree;
+  // destination = ct * pt, coefficient-wise per polynomial and prime.
+  const auto multiply = [&](const seal::Ciphertext& ct, const std::uint64_t* pt,
+                            seal::Ciphertext& destination) {
+    for (std::size_t k = 0; k < ct.size(); ++k) {
+      for (std::size_t l = 0; l < moduli.size(); ++l) {
+        seal::util::dyadic_product_coeffmod(ct.data(k) + l * n, pt + l * n, n,
+                                            moduli[l],
+                                            destination.data(k) + l * n);
+      }
+    }
+  };
+  seal::Ciphertext acc;
+  seal::Ciphertext term;
+  bool have = false;
+  for (std::size_t i = 0; i < cts.size(); ++i) {
+    if (pts[i] == nullptr) {
+      continue;
+    }
+    if (!have) {
+      acc = cts[i];
+      multiply(acc, pts[i], acc);
+      have = true;
+      continue;
+    }
+    if (term.size() == 0) {
+      term = cts[i];  // allocated once, overwritten by every product
+    }
+    multiply(cts[i], pts[i], term);
+    for (std::size_t k = 0; k < acc.size(); ++k) {
+      for (std::size_t l = 0; l < moduli.size(); ++l) {
+        seal::util::add_poly_coeffmod(acc.data(k) + l * n, term.data(k) + l * n,
+                                      n, moduli[l], acc.data(k) + l * n);
+      }
+    }
+  }
+  if (!have || acc.is_transparent()) {
+    return he.EncryptZero(he.context().first_parms_id());
+  }
+  evaluator.transform_from_ntt_inplace(acc);
+  return acc;
+}
+
 // sum_i cts[i] * pts[i] over the pairs whose plaintext is non-zero, out of
 // NTT form. All-zero plaintexts give a fresh encryption of zero.
 seal::Ciphertext DotProduct(std::span<const seal::Ciphertext> cts,
@@ -80,43 +137,6 @@ seal::Ciphertext DotProduct(std::span<const seal::Ciphertext> cts,
 }
 
 }  // namespace
-
-// ---- PirDatabase
-
-PirDatabase::PirDatabase(PirParams params,
-                         std::span<const std::uint32_t> elements)
-    : params_(params), num_slices_(NumSlices(params)) {
-  (void)GridShape(params);  // validates
-  const std::size_t len = params.element_coeffs;
-  if (elements.size() != params.num_elements * len) {
-    throw std::invalid_argument(
-        "PirDatabase: elements must be num_elements x element_coeffs");
-  }
-  const seal::SEALContext context =
-      common::he::MakeBfvContext(PirHeParams()[0]);
-  const seal::Evaluator evaluator(context);
-  const std::size_t n = kPirPolyDegree;
-
-  plaintexts_.reserve(params.num_elements * num_slices_);
-  for (std::size_t e = 0; e < params.num_elements; ++e) {
-    for (std::size_t s = 0; s < num_slices_; ++s) {
-      const std::size_t first = s * n;
-      const std::size_t count = std::min(n, len - first);
-      seal::Plaintext pt(n);  // unused tail stays 0
-      for (std::size_t i = 0; i < count; ++i) {
-        const std::uint32_t v = elements[e * len + first + i];
-        if (v >= kPirPlainModulus) {
-          throw std::invalid_argument("PirDatabase: value >= 2^12");
-        }
-        pt[i] = v;
-      }
-      if (!pt.is_zero()) {
-        evaluator.transform_to_ntt_inplace(pt, context.first_parms_id());
-      }
-      plaintexts_.push_back(std::move(pt));
-    }
-  }
-}
 
 // ---- PirServer
 
@@ -217,8 +237,9 @@ std::vector<seal::Ciphertext> PirServer::Expand(const seal::Ciphertext& packed,
 }
 
 Answer PirServer::Respond(const ExpandedSelector& selector,
-                          const PirDatabase& db,
-                          std::span<const std::uint32_t> order) const {
+                          const index::PirDatabase& db,
+                          std::span<const std::uint32_t> cells,
+                          const index::PirDatabase* padding) const {
   const std::size_t n0 = grid_[0];
   const std::size_t n1 = grid_[1];
   const std::size_t num = params_.num_elements;
@@ -226,17 +247,35 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
   if (selector.layers[0].size() != n0 || selector.layers[1].size() != n1) {
     throw std::invalid_argument("PirServer::Respond: selector size mismatch");
   }
-  if (db.params().num_elements != num || db.params().element_coeffs != len) {
+  // Words of one layer-0 plaintext slice, as the elements must be encoded.
+  const std::size_t slice_words =
+      kPirPolyDegree *
+      he_[0]->context().first_context_data()->parms().coeff_modulus().size();
+  const auto fits = [&](const index::PirDatabase& d) {
+    return d.params().element_coeffs == len && d.slice_words() == slice_words;
+  };
+  if (!fits(db) || (padding != nullptr &&
+                    (!fits(*padding) || padding->params().num_elements == 0))) {
     throw std::invalid_argument("PirServer::Respond: database mismatch");
   }
-  if (order.size() != num) {
-    throw std::invalid_argument("PirServer::Respond: order size mismatch");
+  if (cells.size() != num) {
+    throw std::invalid_argument("PirServer::Respond: cells size mismatch");
   }
-  std::vector<bool> seen(num, false);
-  for (const std::uint32_t e : order) {
-    if (e >= num || seen[e]) {
+  std::vector<bool> seen(db.params().num_elements, false);
+  for (const std::uint32_t e : cells) {
+    if (e == kEmptyCell) {
+      continue;
+    }
+    if (e == kPaddingCell) {
+      if (padding == nullptr) {
+        throw std::invalid_argument(
+            "PirServer::Respond: a padding cell without a padding element");
+      }
+      continue;
+    }
+    if (e >= seen.size() || seen[e]) {
       throw std::invalid_argument(
-          "PirServer::Respond: order is not a permutation");
+          "PirServer::Respond: a cell is out of range or repeats an element");
     }
     seen[e] = true;
   }
@@ -266,7 +305,7 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
   Answer out;
   out.server_shares.resize(len);
   out.for_client.ciphertexts.reserve(2 * slices);
-  std::vector<const seal::Plaintext*> column(n0);
+  std::vector<const std::uint64_t*> column(n0);
   std::vector<seal::Plaintext> split(2 * n1);  // [2k + poly]
   std::vector<const seal::Plaintext*> split_ptrs(n1);
 
@@ -276,9 +315,12 @@ Answer PirServer::Respond(const ExpandedSelector& selector,
     for (std::size_t k = 0; k < n1; ++k) {
       for (std::size_t j = 0; j < n0; ++j) {
         const std::size_t cell = j * n1 + k;
-        column[j] = cell < num ? &db.plaintext(order[cell], s) : nullptr;
+        const std::uint32_t e = cell < num ? cells[cell] : kEmptyCell;
+        column[j] = e == kEmptyCell     ? nullptr
+                    : e == kPaddingCell ? padding->slice(0, s).data()
+                                        : db.slice(e, s).data();
       }
-      seal::Ciphertext ct = DotProduct(rows, column, eval0, he0);
+      seal::Ciphertext ct = DotProductWords(rows, column, eval0, he0);
       // Down to the single prime p, then re-randomize: the client sees this
       // ciphertext's polynomials, which must not expose the server's linear
       // combination.

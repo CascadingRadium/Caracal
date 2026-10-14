@@ -14,6 +14,7 @@
 #include "src/client/pir_client.hpp"
 #include "src/common/he/bfv.hpp"
 #include "src/server/he_server.hpp"
+#include "src/server/index/pir_database.hpp"
 #include "src/server/pir_server.hpp"
 
 namespace {
@@ -33,6 +34,7 @@ using namespace caracal::server;
 using caracal::client::HeClient;
 using caracal::common::he::BfvParams;
 using caracal::server::HeServer;
+using caracal::server::index::PirDatabase;
 
 constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
 
@@ -217,6 +219,75 @@ void TestBytesRoundTrip() {
   }
 }
 
+// A database viewing encoded words, as the index file stores them, answers
+// like the database that owns them.
+void TestViewMatchesOwner() {
+  const PirParams params{.num_elements = 10, .element_coeffs = 50};
+  Session s(params);
+  const auto elements = RandomElements(params, 19);
+  const PirDatabase owner(params, elements);
+  const PirDatabase view(params, owner.words());
+  CHECK(view.words().data() == owner.words().data());
+  const auto order = RandomOrder(params.num_elements, 20);
+
+  const Answer answer = s.server.Respond(
+      s.server.DecodeSelector(s.client.EncodeSelector(3)), view, order);
+  const auto share = s.client.DecodeReply(answer.for_client);
+  for (std::size_t i = 0; i < params.element_coeffs; ++i) {
+    const std::uint64_t sum = (share[i] + answer.server_shares[i]) % kT;
+    CHECK(ModDistance(sum, elements[order[3] * 50 + i], kT) <= 1);
+  }
+
+  // A view of the wrong length.
+  CHECK(Throws<std::invalid_argument>([&] {
+    PirDatabase bad(params, owner.words().first(owner.words().size() - 1));
+  }));
+}
+
+// A grid smaller than the database, as for a batch-PIR bucket: its cells
+// hold database elements, the padding element, or nothing.
+void TestRespondOverCells() {
+  const PirParams db_params{.num_elements = 10, .element_coeffs = 40};
+  const auto elements = RandomElements(db_params, 21);
+  const PirDatabase db(db_params, elements);
+  const PirParams one{.num_elements = 1, .element_coeffs = 40};
+  const auto padding_values = RandomElements(one, 22);
+  const PirDatabase padding(one, padding_values);
+  const PirParams grid{.num_elements = 6, .element_coeffs = 40};
+  Session s(grid);
+  const std::vector<std::uint32_t> cells = {7, 2,          kPaddingCell,
+                                            9, kEmptyCell, kEmptyCell};
+
+  for (std::size_t index = 0; index < cells.size(); ++index) {
+    const Answer answer = s.server.Respond(
+        s.server.DecodeSelector(s.client.EncodeSelector(index)), db, cells,
+        &padding);
+    const auto share = s.client.DecodeReply(answer.for_client);
+    for (std::size_t i = 0; i < 40; ++i) {
+      const std::uint64_t want = cells[index] == kEmptyCell ? 0
+                                 : cells[index] == kPaddingCell
+                                     ? padding_values[i]
+                                     : elements[cells[index] * 40 + i];
+      const std::uint64_t sum = (share[i] + answer.server_shares[i]) % kT;
+      CHECK(ModDistance(sum, want, kT) <= 1);
+    }
+  }
+
+  const auto expanded = s.server.DecodeSelector(s.client.EncodeSelector(0));
+  const auto rejects = [&](std::vector<std::uint32_t> bad,
+                           const PirDatabase* pad) {
+    return Throws<std::invalid_argument>(
+        [&] { (void)s.server.Respond(expanded, db, bad, pad); });
+  };
+  CHECK(rejects({7, 2, kPaddingCell, 9, kEmptyCell}, &padding));  // 5 cells
+  CHECK(rejects({7, 2, kPaddingCell, 10, kEmptyCell, kEmptyCell}, &padding));
+  CHECK(rejects({7, 2, kPaddingCell, 7, kEmptyCell, kEmptyCell}, &padding));
+  CHECK(rejects(cells, nullptr));  // a padding cell, no padding element
+  const PirParams wider{.num_elements = 1, .element_coeffs = 41};
+  const PirDatabase wide_padding(wider, RandomElements(wider, 23));
+  CHECK(rejects(cells, &wide_padding));
+}
+
 void TestRejectsBadInput() {
   const PirParams params{.num_elements = 10, .element_coeffs = 5};
   Session s(params);
@@ -299,6 +370,8 @@ int main() {
   TestRespondReconstructsUnderShuffle();
   TestSmallAndZeroDatabases();
   TestBytesRoundTrip();
+  TestViewMatchesOwner();
+  TestRespondOverCells();
   TestRejectsBadInput();
   std::puts("seal_pir_test: all checks passed");
   return 0;

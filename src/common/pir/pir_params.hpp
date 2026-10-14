@@ -15,8 +15,9 @@
 //
 // This header is what both sides agree on: the public parameters and the
 // messages. The client's half is client::PirClient (src/client/pir_client.hpp),
-// the server's half server::PirServer and server::PirDatabase
-// (src/server/pir_server.hpp).
+// the server's half server::PirServer (src/server/pir_server.hpp) over a
+// server::index::PirDatabase (src/server/index/pir_database.hpp), which the
+// server reads from the index file.
 //
 // Shape (OpenPanther's customized SealPIR):
 //  - The database is a 2-D grid of elements, n0 rows x n1 columns; element i

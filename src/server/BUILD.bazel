@@ -24,6 +24,7 @@ cc_library(
         ":he_server",
         "//src/common/he:bfv",
         "//src/common/pir:pir_params",
+        "//src/server/index:pir_database",
         "@seal//:seal",
     ],
 )
@@ -39,6 +40,7 @@ cc_library(
     deps = [
         ":he_server",
         ":pir_server",
+        "//src/common/pir:buckets",
         "//src/common/util:parallel",
         "//src/server/index:cluster",
         "//src/server/index",
@@ -62,6 +64,7 @@ cc_library(
         "//src/common/mpc:point_distances",
         "//src/common/mpc:secure_topk",
         "//src/common/mpc:session",
+        "//src/common/pir:buckets",
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/protocol:channel",

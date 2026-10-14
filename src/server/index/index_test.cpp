@@ -15,14 +15,18 @@
 #include <utility>
 #include <vector>
 
+#include "seal/seal.h"
+#include "src/common/he/bfv.hpp"
 #include "src/common/io/read_io.hpp"
 #include "src/common/io/write_io.hpp"
+#include "src/common/pir/pir_params.hpp"
 #include "src/common/util/distance.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/index/pir_database.hpp"
 #include "src/server/query/query.hpp"
 
 namespace {
@@ -44,6 +48,8 @@ using caracal::server::index::Corpus;
 using caracal::server::index::Index;
 using caracal::server::index::KMeans;
 using caracal::server::index::Neighbor;
+using caracal::server::index::PirDatabase;
+using caracal::server::index::PirEncoder;
 using Bytes = std::vector<std::uint8_t>;
 
 // The one validation step every query passes through (src/server/query).
@@ -134,6 +140,12 @@ std::float32_t F32At(const Bytes& bytes, std::size_t word) {
 }
 void SetU32(Bytes& bytes, std::size_t word, std::uint32_t v) {
   std::memcpy(bytes.data() + word * 4, &v, 4);
+}
+// The uint64 at byte `offset`.
+std::uint64_t U64At(const Bytes& bytes, std::size_t offset) {
+  std::uint64_t v;
+  std::memcpy(&v, bytes.data() + offset, 8);
+  return v;
 }
 
 std::vector<Neighbor> BruteForce(const Index& index,
@@ -283,8 +295,12 @@ void TestFullProbeMatchesBruteForce() {
 
 void TestSerializedLayoutIsExact() {
   const Bytes bytes = SmallBytes();
-  // 3 header + 3*2 centroids + 3 sizes + 5 IDs + 5*2 vectors = 27 words.
-  CHECK(bytes.size() == 27 * 4);
+  // 3 header + 3*2 centroids + 3 sizes + 5 IDs = 17 words. Then the PIR
+  // database: 3 header words and 2 moduli, zeros up to byte 4096, and 3 lists
+  // x 1 slice x 2 primes x 4096 words. Then 5*2 vectors.
+  constexpr std::size_t kWordsAt = 4096;
+  constexpr std::size_t kVectorsAt = kWordsAt + 3 * 2 * 4096 * 8;
+  CHECK(bytes.size() == kVectorsAt + 10 * 4);
 
   CHECK(U32At(bytes, 0) == 3);  // NC
   CHECK(U32At(bytes, 1) == 5);  // N
@@ -304,11 +320,90 @@ void TestSerializedLayoutIsExact() {
     CHECK(U32At(bytes, 12 + w) == ids[w]);
   }
 
+  CHECK(U32At(bytes, 17) == 16);    // E: 2 points x (2 + 6) values
+  CHECK(U32At(bytes, 18) == 4096);  // NP
+  CHECK(U32At(bytes, 19) == 2);     // L
+  const std::vector<std::uint64_t> moduli = PirEncoder().moduli();
+  CHECK(moduli.size() == 2);
+  CHECK(U64At(bytes, 80) == moduli[0]);
+  CHECK(U64At(bytes, 88) == moduli[1]);
+  CHECK(std::all_of(bytes.begin() + 96, bytes.begin() + kWordsAt,
+                    [](std::uint8_t b) { return b == 0; }));
+
   // Vectors follow the IDs above (1, 0, 2, 4, 3), not plain ID order.
   const std::float32_t vectors[] = {1, 0, 0, 0, 10, 0, 0, 11, 0, 10};
   for (std::size_t w = 0; w < 10; ++w) {
-    CHECK(F32At(bytes, 17 + w) == vectors[w]);
+    CHECK(F32At(bytes, kVectorsAt / 4 + w) == vectors[w]);
   }
+}
+
+// The PIR database in the file is what the server used to build in memory at
+// startup: every list packed in list order, each slice a seal::Plaintext
+// after transform_to_ntt_inplace.
+void TestPirDatabaseIsThePackedLists() {
+  const auto clusters = SmallClusters();
+  const Corpus table = SmallTable();
+  const Index index(WriteBytes(SerializeBytes(clusters, table)));
+  const PirDatabase* db = index.pir_database();
+  CHECK(db != nullptr);
+  CHECK(db->params().num_elements == 3);
+  CHECK(db->params().element_coeffs == 16);
+
+  const std::vector<std::uint32_t> packed =
+      caracal::server::index::PackLists(clusters, table);
+  CHECK(packed.size() == 3 * 16);
+  const seal::SEALContext context = caracal::common::he::MakeBfvContext(
+      caracal::common::pir::PirHeParams()[0]);
+  const seal::Evaluator evaluator(context);
+  for (std::size_t e = 0; e < 3; ++e) {
+    seal::Plaintext pt(4096);
+    for (std::size_t i = 0; i < 16; ++i) {
+      pt[i] = packed[e * 16 + i];
+    }
+    evaluator.transform_to_ntt_inplace(pt, context.first_parms_id());
+    const auto slice = db->slice(e, 0);
+    CHECK(pt.coeff_count() == slice.size());
+    CHECK(std::equal(slice.begin(), slice.end(), pt.data()));
+  }
+
+  // The padding list batch PIR serves for empty buckets: 2 points, each
+  // padded byte 4b + 1 of zero coordinates, ID 0xFFFFFF and the largest
+  // norm, 2 * 255^2 = 0x01FC02.
+  const PirDatabase* padding = index.pir_padding();
+  CHECK(padding != nullptr);
+  CHECK(padding->params().num_elements == 1);
+  CHECK(padding->params().element_coeffs == 16);
+  const std::uint32_t point[] = {1, 1, 0x3FD, 0x3FD, 0x3FD, 5, 0x3F1, 9};
+  seal::Plaintext pt(4096);
+  for (std::size_t i = 0; i < 16; ++i) {
+    pt[i] = point[i % 8];
+  }
+  evaluator.transform_to_ntt_inplace(pt, context.first_parms_id());
+  const auto slice = padding->slice(0, 0);
+  CHECK(std::equal(slice.begin(), slice.end(), pt.data()));
+}
+
+// 259 dims: squared norms no longer fit in 3 bytes, so the index has no PIR
+// database (private search is off) but serves plaintext searches.
+void TestWideIndexHasNoPirDatabase() {
+  const auto values = UniformTable(259, 4, 5);
+  const Corpus table = Corpus::CreateTemp(259, values);
+  std::vector<Cluster> clusters;
+  clusters.emplace_back(std::vector<std::float32_t>(259, 0.25F32),
+                        std::vector<std::uint32_t>{0, 1});
+  clusters.emplace_back(std::vector<std::float32_t>(259, 0.75F32),
+                        std::vector<std::uint32_t>{2, 3});
+  const Bytes bytes = SerializeBytes(clusters, table);
+  // 3 header + 2*259 centroids + 2 sizes + 4 IDs + 3 PIR header words (all
+  // 0) + 4*259 vectors.
+  CHECK(bytes.size() == (3 + 2 * 259 + 2 + 4 + 3 + 4 * 259) * 4);
+  CHECK(U32At(bytes, 3 + 2 * 259 + 2 + 4) == 0);  // E
+
+  const Index index(WriteBytes(bytes));
+  CHECK(index.pir_database() == nullptr);
+  CHECK(index.pir_padding() == nullptr);
+  const auto nearest = index.search(Valid(index, table.vector(2), 2, 1));
+  CHECK(nearest.size() == 1 && nearest[0].id == 2);
 }
 
 // What WriteIndex wrote is what Index reads back: lists, centroids and
@@ -394,6 +489,26 @@ void TestRejectsMalformedBytes() {
   Bytes duplicate_id = good;
   SetU32(duplicate_id, 13, 1);  // list 0 becomes {1, 1}; ID 0 vanishes
   CHECK(rejects(duplicate_id));
+
+  Bytes other_moduli = good;  // built for other PIR parameters
+  other_moduli[80] ^= 1;
+  CHECK(rejects(other_moduli));
+
+  Bytes other_degree = good;
+  SetU32(other_degree, 18, 2048);  // also no longer matches the length
+  CHECK(rejects(other_degree));
+
+  Bytes two_slices = good;
+  SetU32(two_slices, 17, 4097);  // E needs 2 slices per list now
+  CHECK(rejects(two_slices));
+
+  Bytes no_pir = good;
+  SetU32(no_pir, 17, 0);  // E = 0 needs NP = L = 0
+  CHECK(rejects(no_pir));
+
+  Bytes many_moduli = good;
+  SetU32(many_moduli, 19, 1000);
+  CHECK(rejects(many_moduli));
 }
 
 // ---------------------------------------------------------- end to end, 100k
@@ -416,8 +531,15 @@ void TestHundredThousandVectorPipeline() {
   auto t0 = Clock::now();
   const Bytes bytes = SerializeBytes(clusters, table);
   auto t1 = Clock::now();
-  const std::size_t words = 3 + 316 * 128 + 316 + 100'000 + 100'000 * 128;
-  CHECK(bytes.size() == words * 4);
+  std::size_t longest = 0;
+  for (const Cluster& cluster : clusters) {
+    longest = std::max(longest, cluster.size());
+  }
+  const std::size_t slices = (longest * (128 + 6) + 4095) / 4096;
+  const std::size_t head = (3 + 316 * 128 + 316 + 100'000 + 3) * 4 + 2 * 8;
+  const std::size_t words_at = (head + 4095) / 4096 * 4096;
+  CHECK(bytes.size() ==
+        words_at + 316 * slices * 2 * 4096 * 8 + 100'000 * 128 * 4);
 
   const auto path = TempDir() / "index_100k.bin";
   {
@@ -468,6 +590,8 @@ int main() {
   TestRejectsBadClusters();
   TestFullProbeMatchesBruteForce();
   TestSerializedLayoutIsExact();
+  TestPirDatabaseIsThePackedLists();
+  TestWideIndexHasNoPirDatabase();
   TestRoundTrip();
   TestVectorsViewTheMapping();
   TestRejectsMalformedBytes();

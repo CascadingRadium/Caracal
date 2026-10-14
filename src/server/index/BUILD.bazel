@@ -10,11 +10,33 @@ cc_library(
     deps = [
         ":cluster",
         ":corpus",
+        ":pir_database",
         "//src/common/io:bytes",
         "//src/common/io:read_io",
+        "//src/common/pir:pack_layout",
+        "//src/common/pir:pir_params",
         "//src/common/util:distance",
         "//src/server/index/io:index_read",
         "//src/server/query",
+    ],
+)
+
+# The lists in PIR form: packed (src/common/pir/pack_layout.hpp) and
+# NTT-encoded. The index build writes it into the index file; the server
+# reads it from the file's mapping.
+cc_library(
+    name = "pir_database",
+    srcs = ["pir_database.cpp"],
+    hdrs = ["pir_database.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":corpus",
+        "//src/common/he:bfv",
+        "//src/common/pir:pack_layout",
+        "//src/common/pir:pir_params",
+        "//src/common/util:quantize",
+        "@seal//:seal",
     ],
 )
 
@@ -27,12 +49,16 @@ cc_test(
         ":cluster",
         ":corpus",
         ":index",
+        ":pir_database",
+        "//src/common/he:bfv",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
+        "//src/common/pir:pir_params",
         "//src/common/util:distance",
         "//src/common/util:random",
         "//src/server/index/io:index_write",
         ":kmeans",
+        "@seal//:seal",
     ],
 )
 

@@ -3,12 +3,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
 #include "seal/seal.h"
 #include "src/common/pir/pir_params.hpp"
 #include "src/server/he_server.hpp"
+#include "src/server/index/pir_database.hpp"
 
 // The server's half of SealPIR with secret-shared answers (see
 // src/common/pir/pir_params.hpp for the protocol and who learns what).
@@ -21,40 +23,18 @@ struct ExpandedSelector {
   std::array<std::vector<seal::Ciphertext>, 2> layers;
 };
 
+// What a grid cell holds, for Respond, besides an element of the database:
+// nothing (its layer-0 term is skipped), or the padding element.
+inline constexpr std::uint32_t kEmptyCell =
+    std::numeric_limits<std::uint32_t>::max();
+inline constexpr std::uint32_t kPaddingCell = kEmptyCell - 1;
+
 // Respond's output: what goes to the client, and the server's share.
 struct Answer {
   common::pir::Reply for_client;
   // The server's share of each of the element's values, mod 2^12. Stays on
   // the server.
   std::vector<std::uint32_t> server_shares;
-};
-
-// The database, packed into layer-0 plaintexts in NTT form, element order
-// as given. It depends on no key, so it is built once and shared by every
-// session and query. Immutable after construction.
-class PirDatabase {
- public:
-  // `elements` is row-major, num_elements x element_coeffs. Throws
-  // std::invalid_argument if the size does not match, a value is >= 2^12,
-  // or the parameters are invalid (see GridShape).
-  PirDatabase(common::pir::PirParams params,
-              std::span<const std::uint32_t> elements);
-
-  [[nodiscard]] const common::pir::PirParams& params() const noexcept {
-    return params_;
-  }
-
-  // Slice `slice` of element `element`; empty (is_zero) if all its values
-  // are 0.
-  [[nodiscard]] const seal::Plaintext& plaintext(std::size_t element,
-                                                 std::size_t slice) const {
-    return plaintexts_[element * num_slices_ + slice];
-  }
-
- private:
-  common::pir::PirParams params_;
-  std::size_t num_slices_;
-  std::vector<seal::Plaintext> plaintexts_;
 };
 
 // Holds the client's Galois keys and uses the session's two HE blocks (built
@@ -80,17 +60,24 @@ class PirServer {
   [[nodiscard]] ExpandedSelector DecodeSelector(
       const common::pir::EncodedSelector& selector) const;
 
-  // Answers an expanded selector over `db`, with grid cell s holding element
-  // order[s] (pass the query's shuffle here; identity for none). For each
-  // slice: layer-0 dot product over the rows, mod-switch to p and
+  // Answers an expanded selector over a grid of params().num_elements
+  // cells, cell c holding element cells[c] of `db`, nothing (kEmptyCell) or
+  // the single element of `padding` (kPaddingCell). For the whole database
+  // under a shuffle, cells is the shuffle (shuffled label -> real list); for
+  // a batch-PIR bucket, the real lists behind its labels, its padding cell,
+  // then empty cells. For each slice: layer-0 dot product over the rows,
+  // read straight from the elements' words, mod-switch to p and
   // re-randomize, split into two plaintexts, layer-1 dot product over the
   // columns, then PIR2A: mask the reply so the client decrypts
   // element - mask and keep the mask as the server's share.
-  // Throws std::invalid_argument if the selector, `db` or `order` do not
-  // match the parameters, or `order` is not a permutation.
-  [[nodiscard]] Answer Respond(const ExpandedSelector& selector,
-                               const PirDatabase& db,
-                               std::span<const std::uint32_t> order) const;
+  // Throws std::invalid_argument if the selector does not match the
+  // parameters, cells.size() != params().num_elements, a cell is out of
+  // range or repeats an element, `db` or `padding` hold elements of another
+  // size, or a cell asks for padding without one.
+  [[nodiscard]] Answer Respond(
+      const ExpandedSelector& selector, const index::PirDatabase& db,
+      std::span<const std::uint32_t> cells,
+      const index::PirDatabase* padding = nullptr) const;
 
   // Deserializes a selector received from the client. Throws
   // std::invalid_argument if the bytes are not one valid ciphertext per

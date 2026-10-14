@@ -6,27 +6,9 @@
 #include <stdexcept>
 #include <utility>
 
-#include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/distance.hpp"
-#include "src/common/util/quantize.hpp"
+#include "src/server/index/pir_database.hpp"
 
 namespace caracal::server::snapshot {
-
-namespace {
-
-using common::pir::kIdBytes;
-using common::pir::kNormBytes;
-using common::pir::kNormLimit;
-using common::pir::kPaddingId;
-
-void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
-  for (std::size_t b = 0; b < bytes; ++b) {
-    out[b] = common::pir::PadValue(
-        static_cast<std::uint32_t>((value >> (8 * (bytes - 1 - b))) & 0xFF));
-  }
-}
-
-}  // namespace
 
 Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
                    std::shared_ptr<const QuantizedCentroids> quantized,
@@ -92,54 +74,47 @@ EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
   return out;
 }
 
+std::optional<common::pir::PirParams> Snapshot::pir_params() const {
+  const index::PirDatabase* db = index_->pir_database();
+  if (db == nullptr) {
+    return std::nullopt;
+  }
+  return db->params();
+}
+
 Answer Snapshot::pir_select_single(
-    const PirServer& pir, const PirDatabase& db,
-    const common::pir::EncodedSelector& selector) const {
-  if (pir.params().num_elements != num_lists() ||
-      db.params().num_elements != num_lists()) {
+    const PirServer& pir, const common::pir::EncodedSelector& selector) const {
+  const index::PirDatabase* db = index_->pir_database();
+  if (db == nullptr || pir.params().num_elements != num_lists() ||
+      db->params().num_elements != num_lists()) {
     throw std::invalid_argument(
         "Snapshot::pir_select_single: PIR not made for this index");
   }
-  return pir.Respond(pir.DecodeSelector(selector), db, shuffled_to_real_);
+  return pir.Respond(pir.DecodeSelector(selector), *db, shuffled_to_real_);
+}
+
+Answer Snapshot::pir_select_bucket(
+    const PirServer& pir, const common::pir::EncodedSelector& selector,
+    std::span<const std::uint32_t> bucket_labels) const {
+  const index::PirDatabase* db = index_->pir_database();
+  const std::size_t capacity = pir.params().num_elements;
+  if (db == nullptr || bucket_labels.size() >= capacity) {
+    throw std::invalid_argument(
+        "Snapshot::pir_select_bucket: PIR not made for this bucket");
+  }
+  // The real lists behind the bucket's labels (shuffled -> real, at the index
+  // boundary), then the padding cell, then empty cells.
+  std::vector<std::uint32_t> cells(capacity, kEmptyCell);
+  for (std::size_t c = 0; c < bucket_labels.size(); ++c) {
+    cells[c] = static_cast<std::uint32_t>(real_list_id(bucket_labels[c]));
+  }
+  cells[bucket_labels.size()] = kPaddingCell;
+  return pir.Respond(pir.DecodeSelector(selector), *db, cells,
+                     index_->pir_padding());
 }
 
 std::vector<std::uint32_t> Snapshot::pack_lists() const {
-  const std::size_t d = index_->dims();
-  if (index_->num_vectors() >= kPaddingId) {
-    throw std::invalid_argument(
-        "Snapshot::pack_lists: vector IDs do not fit in 3 bytes");
-  }
-  if (common::util::MaxQuantizedDistance(d) >= kNormLimit) {
-    throw std::invalid_argument(
-        "Snapshot::pack_lists: squared norms do not fit in 3 bytes");
-  }
-  std::size_t points = 0;
-  for (std::size_t l = 0; l < num_lists(); ++l) {
-    points = std::max(points, index_->list_size(l));
-  }
-  const std::size_t point_values = common::pir::PackedPointValues(d);
-
-  std::vector<std::uint32_t> out(num_lists() * points * point_values);
-  std::uint32_t* point = out.data();
-  for (std::size_t l = 0; l < num_lists(); ++l) {
-    const auto members = index_->list(l);
-    for (std::size_t i = 0; i < points; ++i, point += point_values) {
-      if (i < members.size()) {
-        const std::vector<std::uint32_t> q =
-            common::util::Quantize8(index_->corpus().vector(members[i]));
-        std::ranges::transform(q, point, common::pir::PadValue);
-        PutBytes(members[i], kIdBytes, point + d);
-        PutBytes(common::util::SquaredNorm(q), kNormBytes,
-                 point + d + kIdBytes);
-      } else {
-        std::fill_n(point, d, common::pir::PadValue(0));
-        PutBytes(kPaddingId, kIdBytes, point + d);
-        PutBytes(common::util::MaxQuantizedDistance(d), kNormBytes,
-                 point + d + kIdBytes);
-      }
-    }
-  }
-  return out;
+  return index::PackLists(index_->clusters(), index_->corpus());
 }
 
 std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {

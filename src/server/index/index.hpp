@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <stdfloat>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "src/common/io/read_io.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
+#include "src/server/index/pir_database.hpp"
 #include "src/server/query/query.hpp"
 
 namespace caracal::server::index {
@@ -36,6 +38,22 @@ class Index {
     return corpus_.size();
   }
   [[nodiscard]] const Corpus& corpus() const noexcept { return corpus_; }
+  [[nodiscard]] std::span<const Cluster> clusters() const noexcept {
+    return clusters_;
+  }
+  // The lists in PIR form, viewing the file's PIR database in place; nullptr
+  // if the index has none (its lists do not fit the PIR layout, see
+  // PirParamsFor).
+  [[nodiscard]] const PirDatabase* pir_database() const noexcept {
+    return pir_.has_value() ? &*pir_ : nullptr;
+  }
+  // The padding list in PIR form: one element, a list of as many points as
+  // the others but none real (PackList of an empty list). Batch PIR serves
+  // it from every bucket's padding cell. nullptr if there is no PIR
+  // database.
+  [[nodiscard]] const PirDatabase* pir_padding() const noexcept {
+    return pir_padding_.has_value() ? &*pir_padding_ : nullptr;
+  }
   [[nodiscard]] query::IndexShape shape() const noexcept {
     return {
         .dims = dims(), .num_vectors = num_vectors(), .num_lists = num_lists()};
@@ -54,6 +72,9 @@ class Index {
  private:
   const Cluster& at(std::size_t list_id) const;
   std::vector<Cluster> clusters_;
+  // Views corpus_'s mapping, which lives as long as the Index (not movable).
+  std::optional<PirDatabase> pir_;
+  std::optional<PirDatabase> pir_padding_;  // owns its words
   Corpus corpus_;
 };
 

@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/client/client.hpp"
@@ -17,6 +18,8 @@
 #include "src/common/io/read_io.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/buckets.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
@@ -367,12 +370,28 @@ void TestLifecycleOrder() {
   CHECK(!server.query().has_value());
 }
 
+// The padding list's value at position `pos` of a point of `d` dims:
+// zero coordinates, ID 0xFFFFFF and the largest norm, each byte 4b + 1.
+std::uint32_t PaddingValue(std::size_t pos, std::size_t d) {
+  using common::pir::PadValue;
+  if (pos < d) {
+    return PadValue(0);
+  }
+  if (pos < d + 3) {
+    return PadValue(0xFF);
+  }
+  const std::uint64_t norm = common::util::MaxQuantizedDistance(d);
+  return PadValue(
+      static_cast<std::uint32_t>((norm >> (8 * (d + 5 - pos))) & 0xFF));
+}
+
 // The whole private path over RPC, twice in one session: Hello, then per
 // query BeginQuery, distances, SelectClusters, one FetchLists for all the
-// selected labels (2 workers), EndQuery. The second query uses the default
-// selection parameters. The client's list shares plus the server's (copied
-// by the observer at EndQuery) give the real lists behind the labels, and
-// each query ran under its own shuffle.
+// selected labels by batch PIR (2 workers), EndQuery. The second query uses
+// the default selection parameters. Every bucket returns a list: the real
+// list behind the label the client placed there, or the padding list. The
+// client's shares plus the server's (copied by the observer at EndQuery)
+// give those lists, and each query ran under its own shuffle.
 void TestFetchSelectedListsByPir() {
   auto links = common::mpc::MakeInMemoryLinkPair("client_server_pir");
   Channel channel;
@@ -402,13 +421,25 @@ void TestFetchSelectedListsByPir() {
       selected[q] = q == 0 ? client.SelectClusters(table, /*nprobe=*/4,
                                                    /*num_bins=*/8)
                            : client.SelectClusters(table);  // 4, 20
-      try {  // fewer lists than were selected
-        (void)client.FetchLists(std::span(selected[q]).first(3));
-      } catch (const ServerError&) {
+      try {  // more labels than nprobe: refused by the client
+        std::vector<std::uint32_t> five = selected[q];
+        std::uint32_t other = 0;
+        while (std::ranges::count(five, other) > 0) {
+          ++other;
+        }
+        five.push_back(other);
+        (void)client.FetchLists(five);
+      } catch (const std::invalid_argument&) {
         ++refused;
       }
+      {  // not one selector per bucket: refused by the server
+        channel.SendRequest(
+            FetchListsRequest{.selectors = {{}}, .parallelism = 1});
+        refused +=
+            std::holds_alternative<ErrorResponse>(channel.ReceiveResponse());
+      }
       fetched[q] = client.FetchLists(selected[q], /*parallelism=*/2);
-      try {  // a second fetch: more lists than were selected
+      try {  // a second fetch in the same query
         (void)client.FetchLists(selected[q]);
       } catch (const ServerError&) {
         ++refused;
@@ -421,7 +452,7 @@ void TestFetchSelectedListsByPir() {
   client_thread.join();
   server_thread.join();
 
-  CHECK(refused == 4);
+  CHECK(refused == 6);
   CHECK(ended.size() == 2);
   CHECK(!server.query().has_value());  // destroyed at EndQuery
   CHECK(!server.in_session());
@@ -431,19 +462,31 @@ void TestFetchSelectedListsByPir() {
   CHECK(lists == ended[1].snapshot.pack_lists());
   CHECK(lists.size() == ended[0].snapshot.shape().num_lists * len);
   constexpr std::uint64_t kT = std::uint64_t{1} << common::pir::kPirPlainBits;
+  const std::size_t buckets = common::pir::BucketLayout(20, 4).num_buckets();
+  CHECK(buckets == 12);
   for (std::size_t q = 0; q < 2; ++q) {
     CHECK(selected[q].size() == 4);
-    CHECK(ended[q].list_shares.size() == 4);
+    CHECK(ended[q].list_shares.size() == buckets);
     const FetchedLists& mine = fetched[q];
     CHECK(mine.bytes_sent > 0 && mine.bytes_received > 0);
-    CHECK(mine.shares.size() == 4);
-    for (std::size_t i = 0; i < 4; ++i) {
-      CHECK(mine.shares[i].size() == len);
-      const std::size_t real = ended[q].snapshot.real_list_id(selected[q][i]);
+    CHECK(mine.shares.size() == buckets);
+    CHECK(mine.labels.size() == buckets);
+    for (const std::uint32_t label : selected[q]) {
+      CHECK(std::ranges::count(mine.labels, label) == 1);
+    }
+    CHECK(static_cast<std::size_t>(std::ranges::count(mine.labels, kNoLabel)) ==
+          buckets - 4);
+    for (std::size_t b = 0; b < buckets; ++b) {
+      CHECK(mine.shares[b].size() == len);
+      const bool padded = mine.labels[b] == kNoLabel;
+      const std::size_t real =
+          padded ? 0 : ended[q].snapshot.real_list_id(mine.labels[b]);
       for (std::size_t v = 0; v < len; ++v) {
         const std::uint64_t sum =
-            (mine.shares[i][v] + ended[q].list_shares[i][v]) % kT;
-        const std::uint64_t diff = (sum + kT - lists[real * len + v]) % kT;
+            (mine.shares[b][v] + ended[q].list_shares[b][v]) % kT;
+        const std::uint64_t want =
+            padded ? PaddingValue(v % (16 + 6), 16) : lists[real * len + v];
+        const std::uint64_t diff = (sum + kT - want) % kT;
         CHECK(std::min(diff, kT - diff) <= 1);
       }
     }

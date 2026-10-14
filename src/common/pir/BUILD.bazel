@@ -35,3 +35,30 @@ cc_test(
         ":pir_params",
     ],
 )
+
+# Batch PIR's buckets: which labels each bucket lists, from public values only
+# (both sides build the same layout). The client places labels with psi's
+# cuckoo index over the same hashes.
+cc_library(
+    name = "buckets",
+    srcs = ["buckets.cpp"],
+    hdrs = ["buckets.hpp"],
+    copts = CARACAL_COPTS,
+    # yacl's crypto pulls in libm symbols; .bazelrc's static libstdc++ link
+    # line does not pull libm in on its own.
+    linkopts = ["-lm"],
+    deps = [
+        "@psi//psi/utils:cuckoo_index",
+        "@yacl//yacl/crypto/block_cipher:symmetric_crypto",
+    ],
+)
+
+cc_test(
+    name = "buckets_test",
+    srcs = ["buckets_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":buckets",
+        "@psi//psi/utils:cuckoo_index",
+    ],
+)

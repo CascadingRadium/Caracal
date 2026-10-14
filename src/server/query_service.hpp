@@ -3,13 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <memory>
 #include <optional>
 #include <span>
 #include <stdfloat>
 #include <vector>
 
 #include "seal/seal.h"
+#include "src/common/pir/buckets.hpp"
 #include "src/server/he_server.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/pir_server.hpp"
@@ -40,8 +40,9 @@ struct QueryServiceOptions {
 // per-query shuffle).
 //
 // Open() memory-maps the index file. The metadata (centroids, list sizes,
-// vector IDs) is copied into memory; the vectors are read straight from the
-// mapping, so they are paged in from disk only as queries touch them.
+// vector IDs) is copied into memory; the vectors and the PIR database (the
+// lists packed and NTT-encoded at index build time) are read straight from
+// the mapping, so they are paged in from disk only as queries touch them.
 //
 // The service is immutable after Open(), so Search() and GetVectors() are
 // safe to call from several threads at once. Move-only.
@@ -94,7 +95,8 @@ class QueryService {
 
   // Public PIR parameters of SelectSingle; the client builds its PirClient
   // from them. An element is one list as Snapshot::pack_lists lays it out.
-  // Throws std::invalid_argument if the index does not fit that layout.
+  // Throws std::invalid_argument if the index has no PIR database (its lists
+  // do not fit that layout).
   [[nodiscard]] common::pir::PirParams pir_params() const;
 
   // Private step 3 (Panther step 5, one list at a time), server side. The
@@ -112,11 +114,27 @@ class QueryService {
       const PirServer& pir, const snapshot::Snapshot& snapshot,
       const common::pir::EncodedSelector& selector) const;
 
-  // Private step 3 for every selected list at once: SelectSingle on each of
-  // `selectors`, up to `parallelism` at a time (a worker pool, see
-  // common::util::ParallelFor; at most this machine's hardware threads).
-  // Returns the answers in selector order. Throws as SelectSingle, and
-  // std::invalid_argument if parallelism is 0.
+  // Batch PIR's buckets for this index and nprobe (common::pir::
+  // BucketLayout), built at construction. Throws std::invalid_argument if
+  // the index has no PIR database.
+  [[nodiscard]] const common::pir::BucketLayout& buckets() const;
+
+  // Public PIR parameters of FetchLists: one bucket is a grid of
+  // buckets().capacity() cells, each one list as Snapshot::pack_lists lays
+  // it out. The session's PirClient and PirServer are made from them.
+  // Throws as buckets().
+  [[nodiscard]] common::pir::PirParams bucket_pir_params() const;
+
+  // Private step 3 (Panther step 5) by batch PIR, server side: answers one
+  // encoded selector per bucket, in bucket order, each over the bucket's
+  // cells (Snapshot::pir_select_bucket: the real lists behind its labels
+  // under `snapshot`'s shuffle, then its padding cell). The client placed
+  // its selected labels in the buckets and asks every other bucket for its
+  // padding cell; the server cannot tell which. Up to `parallelism` buckets
+  // at a time (a worker pool, see common::util::ParallelFor; at most this
+  // machine's hardware threads). Throws std::invalid_argument if `pir` was
+  // not made with bucket_pir_params(), the selector count is not
+  // buckets().num_buckets(), a selector is malformed or parallelism is 0.
   [[nodiscard]] std::vector<Answer> FetchLists(
       const PirServer& pir, const snapshot::Snapshot& snapshot,
       std::span<const common::pir::EncodedSelector> selectors,
@@ -138,10 +156,10 @@ class QueryService {
   // Read once at construction from a snapshot whose shuffle is never used.
   query::IndexShape shape_;
   std::size_t nprobe_;
-  // Built at construction from the packed lists; both empty if the index
-  // does not fit the layout.
+  // Those of the index file's PIR database, and its buckets for nprobe_;
+  // both empty if it has none.
   std::optional<common::pir::PirParams> pir_params_;
-  std::shared_ptr<const PirDatabase> pir_db_;
+  std::optional<common::pir::BucketLayout> buckets_;
 };
 
 }  // namespace caracal::server

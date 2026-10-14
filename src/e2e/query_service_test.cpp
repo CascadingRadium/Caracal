@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -14,6 +15,8 @@
 #include "src/client/he_client.hpp"
 #include "src/client/pir_client.hpp"
 #include "src/common/io/write_io.hpp"
+#include "src/common/pir/buckets.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/he_server.hpp"
@@ -221,6 +224,91 @@ void TestSelectSingleSharesTheShuffledList() {
   }));
 }
 
+// The padding list's value at position `pos` of a point of `d` dims:
+// zero coordinates, ID 0xFFFFFF and the largest norm, each byte 4b + 1.
+std::uint32_t PaddingValue(std::size_t pos, std::size_t d) {
+  using caracal::common::pir::PadValue;
+  if (pos < d) {
+    return PadValue(0);
+  }
+  if (pos < d + 3) {
+    return PadValue(0xFF);
+  }
+  const std::uint64_t norm = caracal::common::util::MaxQuantizedDistance(d);
+  return PadValue(
+      static_cast<std::uint32_t>((norm >> (8 * (d + 5 - pos))) & 0xFF));
+}
+
+// Batch PIR: one selector per bucket, each asking for a label's cell or the
+// bucket's padding cell. The shares add back (+-1 per value) to the real
+// list behind the label under the snapshot's shuffle, or to the padding
+// list.
+void TestFetchListsAnswersEveryBucket() {
+  const auto path = TempDir() / "service_batch.bin";
+  (void)WriteIndex(path);
+  const QueryService service =
+      QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 11});
+  const caracal::common::pir::BucketLayout& layout = service.buckets();
+  CHECK(layout.num_labels() == 20);
+  CHECK(layout.batch_size() == 4);
+  CHECK(layout.num_buckets() == 12);
+  const PirParams params = service.bucket_pir_params();
+  CHECK(params.num_elements == layout.capacity());
+  CHECK(params.element_coeffs == service.pir_params().element_coeffs);
+
+  const auto he_params = PirHeParams();
+  HeClient pir_he0(he_params[0]);
+  HeClient pir_he1(he_params[1]);
+  const HeServer pir_server_he0(he_params[0], pir_he0.public_key_bytes());
+  const HeServer pir_server_he1(he_params[1], pir_he1.public_key_bytes());
+  PirClient client(params, pir_he0, pir_he1);
+  const auto galois = client.GaloisKeysBytes();
+  const PirServer server(params, pir_server_he0, pir_server_he1, galois[0],
+                         galois[1]);
+
+  // Even buckets ask for their last label, odd ones for their padding cell.
+  const caracal::server::snapshot::Snapshot snapshot = service.NewSnapshot();
+  std::vector<caracal::common::pir::EncodedSelector> selectors;
+  std::vector<bool> padded;
+  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+    const auto labels = layout.bucket(b);
+    padded.push_back(b % 2 == 1 || labels.empty());
+    selectors.push_back(client.EncodeSelector(
+        padded.back() ? layout.padding_cell(b) : labels.size() - 1));
+  }
+  const std::vector<Answer> answers =
+      service.FetchLists(server, snapshot, selectors, 2);
+  CHECK(answers.size() == layout.num_buckets());
+
+  const auto lists = snapshot.pack_lists();
+  const std::size_t len = params.element_coeffs;
+  constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
+  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+    const auto share = client.DecodeReply(answers[b].for_client);
+    const std::size_t real =
+        padded[b] ? 0 : snapshot.real_list_id(layout.bucket(b).back());
+    for (std::size_t i = 0; i < len; ++i) {
+      const std::uint64_t sum = (share[i] + answers[b].server_shares[i]) % kT;
+      const std::uint64_t want =
+          padded[b] ? PaddingValue(i % (16 + 6), 16) : lists[real * len + i];
+      const std::uint64_t diff = (sum + kT - want) % kT;
+      CHECK(std::min(diff, kT - diff) <= 1);
+    }
+  }
+
+  // One selector short, or a PIR server for the whole database.
+  CHECK(Throws<std::invalid_argument>([&] {
+    (void)service.FetchLists(server, snapshot, std::span(selectors).first(11),
+                             2);
+  }));
+  PirClient whole_client(service.pir_params(), pir_he0, pir_he1);
+  const auto whole_keys = whole_client.GaloisKeysBytes();
+  const PirServer whole(service.pir_params(), pir_server_he0, pir_server_he1,
+                        whole_keys[0], whole_keys[1]);
+  CHECK(Throws<std::invalid_argument>(
+      [&] { (void)service.FetchLists(whole, snapshot, selectors, 2); }));
+}
+
 void TestErrors() {
   const auto path = TempDir() / "service_errors.bin";
   (void)WriteIndex(path);
@@ -258,6 +346,7 @@ int main() {
   TestDefaultNprobe();
   TestNprobeClampedToListCount();
   TestSelectSingleSharesTheShuffledList();
+  TestFetchListsAnswersEveryBucket();
   TestErrors();
   std::puts("query_service_test: all checks passed");
   return 0;

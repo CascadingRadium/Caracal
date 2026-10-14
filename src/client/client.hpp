@@ -11,9 +11,11 @@
 #include <stdfloat>
 #include <vector>
 
+#include "src/client/bucket_placement.hpp"
 #include "src/client/he_client.hpp"
 #include "src/client/pir_client.hpp"
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/buckets.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/protocol/messages.hpp"
 
@@ -31,18 +33,21 @@ struct CentroidShareTable {
   std::size_t bytes_received = 0;
 };
 
-// The client's halves of the lists fetched by private step 3 (PIR), one per
-// label given to FetchLists, in the same order. shares[i] added to the
-// server's half mod 2^12 gives the packed values of list labels[i] (laid out
-// as Snapshot::pack_lists), +-1 per value.
+// The client's halves of the lists fetched by private step 3 (batch PIR),
+// one per bucket, in bucket order. labels[b] is the label (shuffled list ID)
+// whose list bucket b returned, or kNoLabel if no label was placed there and
+// it returned the padding list (no real points). shares[b] added to the
+// server's half mod 2^12 gives that list's packed values (laid out as
+// Snapshot::pack_lists), +-1 per value.
 struct FetchedLists {
+  std::vector<std::uint32_t> labels;
   std::vector<std::vector<std::uint32_t>> shares;
   // Communication for this step.
   std::size_t bytes_sent = 0;
   std::size_t bytes_received = 0;
 };
 
-// FetchLists' default: lists encoded, answered and decoded at once.
+// FetchLists' default: buckets encoded, answered and decoded at once.
 inline constexpr std::size_t kDefaultFetchParallelism = 4;
 
 // Thrown when the server answers a request with an ErrorResponse.
@@ -138,15 +143,18 @@ class Client {
       const CentroidShareTable& table);
 
   // Private step 3 (Panther step 5) of the open query: fetches every list in
-  // `labels` (the nprobe labels SelectClusters returned) by PIR, in one
-  // request. A pool of `parallelism` workers encodes the selectors and later
-  // decodes the replies, and the server answers them `parallelism` at a time
-  // (each side uses at most its hardware threads). Sends only the encoded
-  // selectors; returns this client's shares of the lists, in label order.
-  // Throws std::logic_error before Hello, std::invalid_argument if
-  // parallelism is 0, std::out_of_range if a label >= num_lists, ServerError
-  // before SelectClusters, if labels.size() != nprobe, or if this query
-  // already fetched its lists.
+  // `labels` (the labels SelectClusters returned, at most nprobe) by batch
+  // PIR, in one request. Places each label in a bucket of its own
+  // (PlaceLabels) and sends one encoded selector per bucket: the label's
+  // cell, or the bucket's padding cell. A pool of `parallelism` workers
+  // encodes the selectors and later decodes the replies, and the server
+  // answers them `parallelism` at a time (each side uses at most its
+  // hardware threads). Returns this client's shares of the list each bucket
+  // returned, in bucket order. Throws std::logic_error before Hello,
+  // std::invalid_argument if parallelism is 0, labels repeat or there are
+  // more than nprobe, std::out_of_range if a label >= num_lists,
+  // std::runtime_error if the placement fails (about 2^-40), ServerError
+  // before SelectClusters or if this query already fetched its lists.
   [[nodiscard]] FetchedLists FetchLists(
       std::span<const std::uint32_t> labels,
       std::size_t parallelism = kDefaultFetchParallelism);
@@ -172,9 +180,9 @@ class Client {
   [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(
       std::span<const std::float32_t> query, std::size_t k);
 
-  // The PIR parameters of this session's database (element_coeffs is the
-  // length of one list in FetchedLists). Throws std::logic_error before
-  // Hello.
+  // The PIR parameters of this session's buckets: num_elements is a
+  // bucket's capacity, element_coeffs the length of one list in
+  // FetchedLists. Throws std::logic_error before Hello.
   [[nodiscard]] const common::pir::PirParams& pir_params() const;
 
   // The client's HE instance for distances (holds the secret key).
@@ -188,9 +196,10 @@ class Client {
   common::protocol::Channel& channel_;
   std::mutex mu_;  // one request in flight at a time
   HeClient he_;
-  // PIR: an HE block per layer (made at construction), and the PIR client
-  // for the session's database (set by Hello).
+  // PIR: an HE block per layer (made at construction), and the batch PIR
+  // buckets and PIR client for the session's database (set by Hello).
   std::array<std::unique_ptr<HeClient>, 2> pir_he_;
+  std::optional<common::pir::BucketLayout> buckets_;
   std::unique_ptr<PirClient> pir_;
   // The session's database info (set by Hello).
   std::optional<common::protocol::DatabaseInfo> info_;

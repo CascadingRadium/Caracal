@@ -60,5 +60,8 @@ cc_binary(
         "//src/server:pir_server",
         "//src/server/snapshot",
         "//src/common/util:quantize",
+        "//src/common/pir:pack_layout",
+        "//src/server/index:cluster",
+        "//src/server/index:pir_database",
     ],
 )

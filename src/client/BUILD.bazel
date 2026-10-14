@@ -28,18 +28,42 @@ cc_library(
     ],
 )
 
+# Batch PIR: places the selected labels in buckets (psi's cuckoo index).
+cc_library(
+    name = "bucket_placement",
+    srcs = ["bucket_placement.cpp"],
+    hdrs = ["bucket_placement.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/pir:buckets",
+        "@psi//psi/utils:cuckoo_index",
+    ],
+)
+
+cc_test(
+    name = "bucket_placement_test",
+    srcs = ["bucket_placement_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":bucket_placement",
+        "//src/common/pir:buckets",
+    ],
+)
+
 cc_library(
     name = "client",
     srcs = ["client.cpp"],
     hdrs = ["client.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        ":bucket_placement",
         ":he_client",
         ":pir_client",
         "//src/common/he:bfv",
         "//src/common/mpc:point_distances",
         "//src/common/mpc:secure_topk",
         "//src/common/mpc:session",
+        "//src/common/pir:buckets",
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/protocol:channel",

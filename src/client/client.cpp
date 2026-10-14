@@ -91,8 +91,10 @@ DatabaseInfo Client::Hello() {
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
-  // The PIR grid (and so the Galois keys) depends on the database's shape.
-  const common::pir::PirParams params{.num_elements = info.num_lists,
+  // Batch PIR: the buckets follow from the list count and nprobe. Every
+  // bucket is a grid of the same capacity, which fixes the Galois keys.
+  common::pir::BucketLayout buckets(info.num_lists, info.nprobe);
+  const common::pir::PirParams params{.num_elements = buckets.capacity(),
                                       .element_coeffs = info.pir_element_size};
   auto pir = std::make_unique<PirClient>(params, *pir_he_[0], *pir_he_[1]);
   const auto galois = pir->GaloisKeysBytes();
@@ -104,6 +106,7 @@ DatabaseInfo Client::Hello() {
                    .pir_public_keys = {pir_he_[0]->public_key_bytes(),
                                        pir_he_[1]->public_key_bytes()},
                    .pir_galois_keys = {galois[0], galois[1]}});
+  buckets_ = std::move(buckets);
   pir_ = std::move(pir);
   info_ = info;
   return info;
@@ -112,6 +115,7 @@ DatabaseInfo Client::Hello() {
 void Client::Goodbye() {
   (void)Call<GoodbyeResponse>(GoodbyeRequest{});
   pir_.reset();
+  buckets_.reset();
   info_.reset();
 }
 
@@ -129,13 +133,20 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
   if (parallelism == 0) {
     throw std::invalid_argument("Client::FetchLists: parallelism must be > 0");
   }
+  const common::pir::BucketLayout& layout = *buckets_;
   FetchedLists out;
+  out.labels = PlaceLabels(layout, labels);
+  const std::size_t buckets = layout.num_buckets();
   FetchListsRequest request{.selectors = {}, .parallelism = parallelism};
-  request.selectors.resize(labels.size());
+  request.selectors.resize(buckets);
   // Encryption and decryption only read the client's keys, so the workers
-  // share pir_; each writes its own slot.
-  common::util::ParallelFor(labels.size(), parallelism, [&](std::size_t i) {
-    request.selectors[i] = pir_->EncodeSelector(labels[i]).ToBytes();
+  // share pir_; each writes its own slot. A bucket is asked for its label's
+  // cell, or for its padding cell if it got no label.
+  common::util::ParallelFor(buckets, parallelism, [&](std::size_t b) {
+    const std::size_t cell = out.labels[b] == kNoLabel
+                                 ? layout.padding_cell(b)
+                                 : layout.cell(b, out.labels[b]);
+    request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
   });
   for (const auto& selector : request.selectors) {
     for (const auto& bytes : selector) {
@@ -145,12 +156,12 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
 
   const FetchListsResponse response =
       Call<FetchListsResponse>(std::move(request));
-  if (response.replies.size() != labels.size()) {
-    throw std::logic_error("Client: one PIR reply per label expected");
+  if (response.replies.size() != buckets) {
+    throw std::logic_error("Client: one PIR reply per bucket expected");
   }
-  out.shares.resize(labels.size());
-  common::util::ParallelFor(labels.size(), parallelism, [&](std::size_t i) {
-    out.shares[i] = pir_->DecodeReply(pir_->LoadReply(response.replies[i]));
+  out.shares.resize(buckets);
+  common::util::ParallelFor(buckets, parallelism, [&](std::size_t b) {
+    out.shares[b] = pir_->DecodeReply(pir_->LoadReply(response.replies[b]));
   });
   for (const auto& reply : response.replies) {
     for (const auto& bytes : reply) {

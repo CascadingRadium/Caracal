@@ -47,13 +47,15 @@ struct PendingQuery {
   std::vector<std::uint32_t> labels = {};
   // After SelectClusters: the server's shares of the selected rows'
   // distances and labels (the client holds the other halves and the opened
-  // labels), and how many were selected: FetchLists must ask for exactly
-  // that many lists.
+  // labels), and how many were selected: at most what the batch PIR buckets
+  // hold.
   std::optional<common::mpc::SharedPairs> selected = std::nullopt;
   std::size_t nprobe = 0;
-  // After FetchLists, in selector order: the server's share of each list
-  // fetched (mod 2^12, laid out as Snapshot::pack_lists). The server does
-  // not know which label each one is.
+  // After FetchLists, in bucket order: the server's share of the list each
+  // batch-PIR bucket returned (mod 2^12, laid out as Snapshot::pack_lists):
+  // a selected list, or the padding list for a bucket the client placed no
+  // label in. The server knows neither the labels nor which buckets those
+  // were.
   std::vector<std::vector<std::uint32_t>> list_shares = {};
   // After NearestPoints: the server's shares of the k nearest points'
   // (offset) distances and IDs, nearest first; the IDs were opened to the

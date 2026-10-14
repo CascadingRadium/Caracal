@@ -42,8 +42,9 @@ struct SelectClustersRequest {
   std::size_t nprobe = 0;
   std::size_t num_bins = 0;
 };
-// Every list the query selected, in one request: one encoded PIR selector
-// per list ([list][layer]), and how many lists the server answers at once.
+// Every list the query selected, in one request, by batch PIR: one encoded
+// PIR selector per bucket ([bucket][layer]; common::pir::BucketLayout), and
+// how many buckets the server answers at once.
 struct FetchListsRequest {
   std::vector<std::vector<std::vector<std::uint8_t>>> selectors;
   std::size_t parallelism = 1;

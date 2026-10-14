@@ -328,6 +328,8 @@ void TestPackListsRejectsWideIndex() {
   const IndexHandle wide(BuildIndexFile(259, 10, 2));
   CHECK(Throws<std::invalid_argument>(
       [&] { (void)wide.NewSnapshot().pack_lists(); }));
+  CHECK(!wide.NewSnapshot().pir_params().has_value());
+  CHECK(IndexHandle(BuildIndexFile()).NewSnapshot().pir_params().has_value());
 }
 
 void TestConcurrentSnapshots() {

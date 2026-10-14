@@ -114,7 +114,9 @@ Response Server::HandleHello(const HelloRequest& r) {
   if (r.pir_public_keys.size() != 2 || r.pir_galois_keys.size() != 2) {
     throw std::invalid_argument("Hello needs PIR keys for both layers");
   }
-  const common::pir::PirParams pir_params = service_.pir_params();
+  // Batch PIR (step 5): every bucket is a grid of the same capacity, so one
+  // PIR server, and one set of the client's Galois keys, serves them all.
+  const common::pir::PirParams pir_params = service_.bucket_pir_params();
 
   // Built aside and installed only once everything loaded, so a bad Hello
   // leaves no half-open session.
@@ -213,10 +215,15 @@ Response Server::HandleFetchLists(const FetchListsRequest& r) {
   if (!q.list_shares.empty()) {
     throw std::runtime_error("FetchLists already ran in this query");
   }
-  if (r.selectors.size() != q.nprobe) {
-    // More lists than were selected would give the client shares of more of
-    // the database than the protocol allows.
-    throw std::runtime_error("FetchLists needs exactly nprobe selectors");
+  const common::pir::BucketLayout& layout = service_.buckets();
+  if (q.nprobe > layout.batch_size()) {
+    throw std::runtime_error(
+        "FetchLists: more lists selected than the batch PIR buckets hold");
+  }
+  if (r.selectors.size() != layout.num_buckets()) {
+    // One selector per bucket bounds what the client gets to the shares of
+    // num_buckets lists, as the protocol allows.
+    throw std::runtime_error("FetchLists needs one selector per bucket");
   }
   std::vector<common::pir::EncodedSelector> selectors;
   selectors.reserve(r.selectors.size());

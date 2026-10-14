@@ -14,11 +14,14 @@
 #include "src/client/client.hpp"
 #include "src/client/pir_client.hpp"
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
+#include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
+#include "src/server/index/pir_database.hpp"
 #include "src/server/pir_server.hpp"
 #include "src/server/query_service.hpp"
 #include "src/server/server.hpp"
@@ -162,10 +165,11 @@ void ClientMain(common::protocol::Channel& channel,
     outcome.fetched = client.FetchLists(outcome.selected_labels,
                                         client::kDefaultFetchParallelism);
     Log("client",
-        "FetchLists(%zu labels, %zu workers) -> my shares of the lists in "
-        "%.3f s, sent %.2f MB, received %.2f MB\n",
+        "FetchLists(%zu labels, %zu workers) -> by batch PIR, my shares of "
+        "the lists in %zu buckets in %.3f s, sent %.2f MB, received %.2f "
+        "MB\n",
         outcome.selected_labels.size(), client::kDefaultFetchParallelism,
-        pir_time.Seconds(),
+        outcome.fetched->shares.size(), pir_time.Seconds(),
         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
         static_cast<double>(outcome.fetched->bytes_received) / 1e6);
 
@@ -282,21 +286,34 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
   std::uint64_t pir_max_err = 0;
   std::size_t pir_exact = 0;
+  // A bucket the client placed no label in returns the padding list.
+  std::vector<std::uint32_t> padding(len);
+  server::index::PackList(
+      server::index::Cluster(std::vector<std::float32_t>(index.dims()), {}),
+      index.corpus(), len / common::pir::PackedPointValues(index.dims()),
+      padding);
   const auto& fetched = outcome.fetched->shares;
-  for (std::size_t i = 0; i < fetched.size(); ++i) {
-    const std::size_t real =
-        s.snapshot.real_list_id(outcome.selected_labels[i]);
+  const auto& fetched_labels = outcome.fetched->labels;
+  std::size_t padded = 0;
+  for (std::size_t b = 0; b < fetched.size(); ++b) {
+    const bool is_padding = fetched_labels[b] == client::kNoLabel;
+    padded += is_padding;
+    const std::uint32_t* want =
+        is_padding
+            ? padding.data()
+            : lists.data() + s.snapshot.real_list_id(fetched_labels[b]) * len;
     for (std::size_t v = 0; v < len; ++v) {
-      const std::uint64_t sum = (fetched[i][v] + s.list_shares[i][v]) % pt;
-      const std::uint64_t err = (sum + pt - lists[real * len + v]) % pt;
+      const std::uint64_t sum = (fetched[b][v] + s.list_shares[b][v]) % pt;
+      const std::uint64_t err = (sum + pt - want[v]) % pt;
       pir_max_err = std::max(pir_max_err, std::min(err, pt - err));
       pir_exact += (err == 0);
     }
   }
   Log("main",
-      "check: %zu lists fetched by PIR, client + server = the real "
-      "list behind each label in %zu of %zu values, max error %llu\n",
-      fetched.size(), pir_exact, fetched.size() * len,
+      "check: %zu buckets fetched by batch PIR (%zu padding), client + "
+      "server = the real list behind each label, or the padding list, in "
+      "%zu of %zu values, max error %llu\n",
+      fetched.size(), padded, pir_exact, fetched.size() * len,
       static_cast<unsigned long long>(pir_max_err));
 
   // Steps 6-8 against plaintext: the k nearest real points of the fetched

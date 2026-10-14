@@ -36,17 +36,25 @@ QueryService::QueryService(snapshot::IndexHandle handle,
   shape_ = snap.shape();
   nprobe_ = std::min(nprobe.value_or(DefaultNprobe(shape_.num_vectors)),
                      shape_.num_lists);
-  try {
-    // Real list order, so any snapshot packs the same database.
-    const std::vector<std::uint32_t> packed = snap.pack_lists();
-    const common::pir::PirParams params{
-        .num_elements = shape_.num_lists,
-        .element_coeffs = packed.size() / shape_.num_lists};
-    pir_db_ = std::make_shared<const PirDatabase>(params, packed);
-    pir_params_ = params;
-  } catch (const std::invalid_argument&) {
-    // The index does not fit the PIR layout: pir_params() throws.
+  // From the index file's PIR database; unset if it has none (the lists do
+  // not fit the PIR layout), and then pir_params() throws.
+  pir_params_ = snap.pir_params();
+  if (pir_params_.has_value()) {
+    buckets_.emplace(shape_.num_lists, nprobe_);
   }
+}
+
+const common::pir::BucketLayout& QueryService::buckets() const {
+  if (!buckets_.has_value()) {
+    throw std::invalid_argument(
+        "QueryService: the index does not fit the PIR layout");
+  }
+  return *buckets_;
+}
+
+common::pir::PirParams QueryService::bucket_pir_params() const {
+  return {.num_elements = buckets().capacity(),
+          .element_coeffs = pir_params().element_coeffs};
 }
 
 common::pir::PirParams QueryService::pir_params() const {
@@ -89,18 +97,31 @@ Answer QueryService::SelectSingle(
     throw std::invalid_argument(
         "QueryService::SelectSingle: PIR server not made with pir_params()");
   }
-  return snapshot.pir_select_single(pir, *pir_db_, selector);
+  return snapshot.pir_select_single(pir, selector);
 }
 
 std::vector<Answer> QueryService::FetchLists(
     const PirServer& pir, const snapshot::Snapshot& snapshot,
     std::span<const common::pir::EncodedSelector> selectors,
     std::size_t parallelism) const {
+  const common::pir::BucketLayout& layout = buckets();
+  const common::pir::PirParams expected = bucket_pir_params();
+  if (pir.params().num_elements != expected.num_elements ||
+      pir.params().element_coeffs != expected.element_coeffs) {
+    throw std::invalid_argument(
+        "QueryService::FetchLists: PIR server not made with "
+        "bucket_pir_params()");
+  }
+  if (selectors.size() != layout.num_buckets()) {
+    throw std::invalid_argument(
+        "QueryService::FetchLists: needs one selector per bucket");
+  }
   std::vector<Answer> answers(selectors.size());
-  // Each worker writes only its own slot; PirServer and the snapshot are
-  // read-only here.
-  common::util::ParallelFor(selectors.size(), parallelism, [&](std::size_t i) {
-    answers[i] = SelectSingle(pir, snapshot, selectors[i]);
+  // Each worker writes only its own slot; PirServer, the layout and the
+  // snapshot are read-only here.
+  common::util::ParallelFor(selectors.size(), parallelism, [&](std::size_t b) {
+    answers[b] =
+        snapshot.pir_select_bucket(pir, selectors[b], layout.bucket(b));
   });
   return answers;
 }

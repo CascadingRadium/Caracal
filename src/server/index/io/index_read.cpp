@@ -13,8 +13,11 @@ namespace caracal::server::index {
 using common::io::ByteReader;
 
 using format::CheckPartition;
-using format::SerializedSize;
+using format::ComputeLayout;
+using format::Layout;
+using format::PirShape;
 using format::U32;
+using format::U64;
 
 namespace {
 
@@ -22,17 +25,34 @@ struct Header {
   std::size_t nc;  // lists
   std::size_t n;   // vectors
   std::size_t d;   // dimension
+  PirShape pir;
+  Layout layout;
 };
 
 Header ReadHeader(std::span<const std::uint8_t> bytes) {
   ByteReader reader(bytes);
-  const Header h{reader.Get<U32>(), reader.Get<U32>(), reader.Get<U32>()};
+  Header h{.nc = reader.Get<U32>(),
+           .n = reader.Get<U32>(),
+           .d = reader.Get<U32>(),
+           .pir = {},
+           .layout = {}};
   if (h.nc == 0 || h.n == 0 || h.d == 0) {
     throw std::invalid_argument("Index: NC, N and D must all be > 0");
   }
-  if (bytes.size() != SerializedSize(h.nc, h.n, h.d)) {
+  // Where the PIR header sits depends on NC, N and D only.
+  const std::size_t pir_header = ComputeLayout(h.nc, h.n, h.d, {}).pir_header;
+  if (bytes.size() < pir_header) {
     throw std::invalid_argument(
         "Index: byte length does not match the NC, N, D header");
+  }
+  ByteReader pir(bytes.subspan(pir_header));
+  h.pir = {.element_coeffs = pir.Get<U32>(),
+           .poly_degree = pir.Get<U32>(),
+           .num_moduli = pir.Get<U32>()};
+  h.layout = ComputeLayout(h.nc, h.n, h.d, h.pir);
+  if (bytes.size() != h.layout.total) {
+    throw std::invalid_argument(
+        "Index: byte length does not match the NC, N, D and PIR headers");
   }
   return h;
 }
@@ -40,11 +60,11 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
 }  // namespace
 
 std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes) {
-  const auto [nc, n, d] = ReadHeader(bytes);
-  ByteReader reader(bytes);
-  (void)reader.Get<U32>();
-  (void)reader.Get<U32>();
-  (void)reader.Get<U32>();
+  const Header h = ReadHeader(bytes);
+  const std::size_t nc = h.nc;
+  const std::size_t n = h.n;
+  const std::size_t d = h.d;
+  ByteReader reader(bytes.subspan(h.layout.centroids));
 
   std::vector<std::float32_t> centroids(nc * d);
   reader.GetAll(std::span<std::float32_t>(centroids));
@@ -82,14 +102,34 @@ std::size_t VectorsDims(std::span<const std::uint8_t> bytes) {
 }
 
 std::size_t VectorsOffset(std::span<const std::uint8_t> bytes) {
-  const auto [nc, n, d] = ReadHeader(bytes);
-  return bytes.size() - (n * d * sizeof(std::float32_t));
+  return ReadHeader(bytes).layout.vectors;
 }
 
 std::span<const std::uint32_t> VectorIDs(std::span<const std::uint8_t> bytes) {
-  const auto [nc, n, d] = ReadHeader(bytes);
-  const std::size_t offset = VectorsOffset(bytes) - (n * sizeof(U32));
-  return {reinterpret_cast<const std::uint32_t*>(bytes.data() + offset), n};
+  const Header h = ReadHeader(bytes);
+  return {reinterpret_cast<const std::uint32_t*>(bytes.data() + h.layout.ids),
+          h.n};
+}
+
+PirSection ReadPirSection(std::span<const std::uint8_t> bytes) {
+  const Header h = ReadHeader(bytes);
+  PirSection out{.element_coeffs = h.pir.element_coeffs,
+                 .poly_degree = h.pir.poly_degree,
+                 .moduli = std::vector<std::uint64_t>(h.pir.num_moduli),
+                 .words = {}};
+  if (out.element_coeffs == 0) {
+    return out;
+  }
+  ByteReader reader(bytes.subspan(h.layout.pir_header + 3 * sizeof(U32)));
+  reader.GetAll(std::span<std::uint64_t>(out.moduli));
+  const std::uint8_t* words = bytes.data() + h.layout.pir_words;
+  if (reinterpret_cast<std::uintptr_t>(words) % alignof(U64) != 0) {
+    throw std::invalid_argument(
+        "Index: PIR database words are not 8-byte aligned in memory");
+  }
+  out.words = {reinterpret_cast<const std::uint64_t*>(words),
+               h.layout.pir_word_count};
+  return out;
 }
 
 }  // namespace caracal::server::index
