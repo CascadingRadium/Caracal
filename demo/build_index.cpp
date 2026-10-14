@@ -1,4 +1,3 @@
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -13,7 +12,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
 
 namespace {
 
@@ -55,13 +54,13 @@ int main(int argc, char** argv) {
 
     demo::Stopwatch total;
     const server::index::Corpus corpus = LoadCorpus(argc, argv, path);
-    const auto num_clusters = static_cast<std::size_t>(
-        std::lround(std::sqrt(static_cast<double>(corpus.size()))));
+    const std::size_t num_clusters =
+        server::index::DefaultNumLists(corpus.size(), corpus.dims());
     std::printf("%zu vectors x %zu dims\n", corpus.size(), corpus.dims());
 
     std::printf("Clustering into %zu lists (k-means)...\n", num_clusters);
     demo::Stopwatch kmeans_time;
-    auto clusters = server::offline::KMeans(
+    auto clusters = server::index::KMeans(
                         {.num_clusters = num_clusters, .max_iterations = 10})
                         .fit(corpus);
     std::printf("  done in %.2f s\n", kmeans_time.Seconds());

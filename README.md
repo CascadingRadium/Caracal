@@ -56,8 +56,7 @@ src/
 │   ├── protocol/   request/response messages and the channel
 │   └── io/, util/  file IO, quantization, randomness
 ├── client/     client only: HE secret keys, PIR client, Client
-├── server/     server only: database, index, PIR server, QueryService, Server
-│   └── offline/    index build (k-means), run before serving
+├── server/     server only: database, index (incl. k-means), PIR server, QueryService, Server
 └── e2e/        tests that run both parties in one process
 ```
 

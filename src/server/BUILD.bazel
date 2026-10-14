@@ -33,9 +33,13 @@ cc_library(
     srcs = ["query_service.cpp"],
     hdrs = ["query_service.hpp"],
     copts = CARACAL_COPTS,
+    # std::sqrt / std::lround in DefaultNprobe (libm); .bazelrc's static
+    # libstdc++ link line does not pull libm in on its own.
+    linkopts = ["-lm"],
     deps = [
         ":he_server",
         ":pir_server",
+        "//src/common/util:parallel",
         "//src/server/index:cluster",
         "//src/server/index",
         "//src/server/query",

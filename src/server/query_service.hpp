@@ -19,10 +19,14 @@
 
 namespace caracal::server {
 
+// The default lists scanned per query for an index of num_vectors vectors:
+// round(num_vectors^(1/4)), at least 1.
+[[nodiscard]] std::size_t DefaultNprobe(std::size_t num_vectors);
+
 struct QueryServiceOptions {
-  // Lists scanned per query. Values above the index's list count are lowered
-  // to it; 0 is rejected.
-  std::size_t nprobe = 8;
+  // Lists scanned per query; unset means DefaultNprobe(num_vectors). Values
+  // above the index's list count are lowered to it; 0 is rejected.
+  std::optional<std::size_t> nprobe = std::nullopt;
   // Tests only: makes the per-query cluster shuffles reproducible. Leave
   // unset in real use.
   std::optional<std::uint64_t> shuffle_seed = std::nullopt;
@@ -108,6 +112,16 @@ class QueryService {
       const PirServer& pir, const snapshot::Snapshot& snapshot,
       const common::pir::EncodedSelector& selector) const;
 
+  // Private step 3 for every selected list at once: SelectSingle on each of
+  // `selectors`, up to `parallelism` at a time (a worker pool, see
+  // common::util::ParallelFor; at most this machine's hardware threads).
+  // Returns the answers in selector order. Throws as SelectSingle, and
+  // std::invalid_argument if parallelism is 0.
+  [[nodiscard]] std::vector<Answer> FetchLists(
+      const PirServer& pir, const snapshot::Snapshot& snapshot,
+      std::span<const common::pir::EncodedSelector> selectors,
+      std::size_t parallelism) const;
+
   [[nodiscard]] std::size_t dims() const noexcept { return shape_.dims; }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
     return shape_.num_vectors;
@@ -118,7 +132,7 @@ class QueryService {
   [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
 
  private:
-  QueryService(snapshot::IndexHandle handle, std::size_t nprobe);
+  QueryService(snapshot::IndexHandle handle, std::optional<std::size_t> nprobe);
 
   snapshot::IndexHandle handle_;
   // Read once at construction from a snapshot whose shuffle is never used.

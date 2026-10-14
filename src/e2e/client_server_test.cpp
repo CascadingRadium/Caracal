@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -22,7 +23,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
 #include "src/server/pir_server.hpp"
 #include "src/server/query_service.hpp"
 #include "src/server/server.hpp"
@@ -57,7 +58,7 @@ void WriteIndex() {
   const server::index::Corpus table =
       server::index::Corpus::CreateTemp(16, table_values);
   server::index::WriteIndex(
-      IndexPath(), server::offline::KMeans({.num_clusters = 20}).fit(table),
+      IndexPath(), server::index::KMeans({.num_clusters = 20}).fit(table),
       table);
 }
 
@@ -339,8 +340,9 @@ void TestLifecycleOrder() {
     expect_refused("second BeginQuery", [&] { client.BeginQuery(); });
     distances();
     expect_refused("second distances in one query", distances);
-    expect_refused("SelectSingle before SelectClusters",
-                   [&] { (void)client.SelectSingle(0); });
+    expect_refused("FetchLists before SelectClusters", [&] {
+      (void)client.FetchLists(std::vector<std::uint32_t>{0});
+    });
     client.EndQuery();
     client.Goodbye();
     expect_refused("distances after Goodbye", distances);
@@ -364,10 +366,11 @@ void TestLifecycleOrder() {
 }
 
 // The whole private path over RPC, twice in one session: Hello, then per
-// query BeginQuery, distances, SelectClusters, PIR for each selected label,
-// EndQuery. The client's list shares plus the server's (copied by the
-// observer at EndQuery) give the real lists behind the labels, and each
-// query ran under its own shuffle.
+// query BeginQuery, distances, SelectClusters, one FetchLists for all the
+// selected labels (2 workers), EndQuery. The second query uses the default
+// selection parameters. The client's list shares plus the server's (copied
+// by the observer at EndQuery) give the real lists behind the labels, and
+// each query ran under its own shuffle.
 void TestFetchSelectedListsByPir() {
   auto links = common::mpc::MakeInMemoryLinkPair("client_server_pir");
   Channel channel;
@@ -383,9 +386,9 @@ void TestFetchSelectedListsByPir() {
   const server::index::Corpus queries =
       server::index::Corpus::CreateTemp(16, queries_values);
   std::array<std::vector<std::uint32_t>, 2> selected;
-  std::array<std::vector<ListShare>, 2> fetched;
+  std::array<FetchedLists, 2> fetched;
   std::size_t len = 0;
-  bool extra_refused = false;
+  std::size_t refused = 0;
   std::thread client_thread([&] {
     Client client(channel, links[common::mpc::kClientRank]);
     (void)client.Hello();
@@ -394,14 +397,19 @@ void TestFetchSelectedListsByPir() {
       client.BeginQuery();
       const CentroidShareTable table =
           client.CentroidDistanceShares(queries.vector(0));
-      selected[q] = client.SelectClusters(table, /*nprobe=*/4, /*num_bins=*/8);
-      for (const std::uint32_t label : selected[q]) {
-        fetched[q].push_back(client.SelectSingle(label));
-      }
-      try {  // a fifth list: more than were selected
-        (void)client.SelectSingle(selected[q][0]);
+      selected[q] = q == 0 ? client.SelectClusters(table, /*nprobe=*/4,
+                                                   /*num_bins=*/8)
+                           : client.SelectClusters(table);  // 4, 20
+      try {  // fewer lists than were selected
+        (void)client.FetchLists(std::span(selected[q]).first(3));
       } catch (const ServerError&) {
-        extra_refused = true;
+        ++refused;
+      }
+      fetched[q] = client.FetchLists(selected[q], /*parallelism=*/2);
+      try {  // a second fetch: more lists than were selected
+        (void)client.FetchLists(selected[q]);
+      } catch (const ServerError&) {
+        ++refused;
       }
       client.EndQuery();
     }
@@ -411,7 +419,7 @@ void TestFetchSelectedListsByPir() {
   client_thread.join();
   server_thread.join();
 
-  CHECK(extra_refused);
+  CHECK(refused == 4);
   CHECK(ended.size() == 2);
   CHECK(!server.query().has_value());  // destroyed at EndQuery
   CHECK(!server.in_session());
@@ -424,14 +432,15 @@ void TestFetchSelectedListsByPir() {
   for (std::size_t q = 0; q < 2; ++q) {
     CHECK(selected[q].size() == 4);
     CHECK(ended[q].list_shares.size() == 4);
+    const FetchedLists& mine = fetched[q];
+    CHECK(mine.bytes_sent > 0 && mine.bytes_received > 0);
+    CHECK(mine.shares.size() == 4);
     for (std::size_t i = 0; i < 4; ++i) {
-      const ListShare& mine = fetched[q][i];
-      CHECK(mine.bytes_sent > 0 && mine.bytes_received > 0);
-      CHECK(mine.shares.size() == len);
+      CHECK(mine.shares[i].size() == len);
       const std::size_t real = ended[q].snapshot.real_list_id(selected[q][i]);
       for (std::size_t v = 0; v < len; ++v) {
         const std::uint64_t sum =
-            (mine.shares[v] + ended[q].list_shares[i][v]) % kT;
+            (mine.shares[i][v] + ended[q].list_shares[i][v]) % kT;
         const std::uint64_t diff = (sum + kT - lists[real * len + v]) % kT;
         CHECK(std::min(diff, kT - diff) <= 1);
       }

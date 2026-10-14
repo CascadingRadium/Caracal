@@ -72,7 +72,7 @@ Corpus Corpus::CreateTemp(std::size_t dims,
   std::error_code ignored;
   try {
     common::io::ReadIO file(path, common::io::ReadMode::kMap);
-    std::filesystem::remove(path, ignored);  // the mapping and fd stay valid
+    std::filesystem::remove(path, ignored);
     return Corpus(std::move(file), dims);
   } catch (...) {
     std::filesystem::remove(path, ignored);

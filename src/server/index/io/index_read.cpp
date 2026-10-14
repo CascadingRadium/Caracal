@@ -42,7 +42,7 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
 std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes) {
   const auto [nc, n, d] = ReadHeader(bytes);
   ByteReader reader(bytes);
-  (void)reader.Get<U32>();  // NC, N, D: already read by ReadHeader
+  (void)reader.Get<U32>();
   (void)reader.Get<U32>();
   (void)reader.Get<U32>();
 

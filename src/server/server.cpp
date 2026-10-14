@@ -21,6 +21,8 @@ using common::protocol::DatabaseInfo;
 using common::protocol::EndQueryRequest;
 using common::protocol::EndQueryResponse;
 using common::protocol::ErrorResponse;
+using common::protocol::FetchListsRequest;
+using common::protocol::FetchListsResponse;
 using common::protocol::GetVectorsRequest;
 using common::protocol::GetVectorsResponse;
 using common::protocol::GoodbyeRequest;
@@ -34,8 +36,6 @@ using common::protocol::SearchRequest;
 using common::protocol::SearchResponse;
 using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
-using common::protocol::SelectSingleRequest;
-using common::protocol::SelectSingleResponse;
 using common::protocol::ShutdownRequest;
 using common::protocol::ShutdownResponse;
 
@@ -197,21 +197,35 @@ Response Server::HandleSelectClusters(const SelectClustersRequest& r) {
   return SelectClustersResponse{rows};
 }
 
-Response Server::HandleSelectSingle(const SelectSingleRequest& r) {
+Response Server::HandleFetchLists(const FetchListsRequest& r) {
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
   if (!q.selected.has_value()) {
     throw std::runtime_error("no clusters selected: call SelectClusters first");
   }
-  if (q.list_shares.size() >= q.nprobe) {
+  if (!q.list_shares.empty()) {
+    throw std::runtime_error("FetchLists already ran in this query");
+  }
+  if (r.selectors.size() != q.nprobe) {
     // More lists than were selected would give the client shares of more of
     // the database than the protocol allows.
-    throw std::runtime_error("already fetched nprobe lists in this query");
+    throw std::runtime_error("FetchLists needs exactly nprobe selectors");
   }
-  const common::pir::EncodedSelector selector = s.pir->LoadSelector(r.selector);
-  Answer answer = service_.SelectSingle(*s.pir, q.snapshot, selector);
-  q.list_shares.push_back(std::move(answer.server_shares));
-  return SelectSingleResponse{answer.for_client.ToBytes()};
+  std::vector<common::pir::EncodedSelector> selectors;
+  selectors.reserve(r.selectors.size());
+  for (const auto& bytes : r.selectors) {
+    selectors.push_back(s.pir->LoadSelector(bytes));
+  }
+  std::vector<Answer> answers =
+      service_.FetchLists(*s.pir, q.snapshot, selectors, r.parallelism);
+
+  FetchListsResponse response;
+  response.replies.reserve(answers.size());
+  for (Answer& answer : answers) {
+    q.list_shares.push_back(std::move(answer.server_shares));
+    response.replies.push_back(answer.for_client.ToBytes());
+  }
+  return response;
 }
 
 Response Server::Handle(const Request& request) {
@@ -260,8 +274,8 @@ Response Server::Handle(const Request& request) {
             return HandleCentroidDistances(r);
           } else if constexpr (std::is_same_v<T, SelectClustersRequest>) {
             return HandleSelectClusters(r);
-          } else if constexpr (std::is_same_v<T, SelectSingleRequest>) {
-            return HandleSelectSingle(r);
+          } else if constexpr (std::is_same_v<T, FetchListsRequest>) {
+            return HandleFetchLists(r);
           } else {
             static_assert(std::is_same_v<T, ShutdownRequest>);
             return ShutdownResponse{};

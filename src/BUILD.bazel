@@ -5,7 +5,7 @@
 #                protocols both parties run (MPC). Holds no party's secrets.
 #   src/client/  only the client binary: its HE secret keys, PIR client.
 #   src/server/  only the server binary: the database, the index, the
-#                client's public keys, PIR server; offline/ builds the index.
+#                client's public keys, PIR server, k-means index build.
 #   src/e2e/     tests that run both parties in one process.
 #
 # Client and server code may not depend on each other; Bazel enforces it

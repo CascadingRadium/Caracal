@@ -20,7 +20,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
 #include "src/server/pir_server.hpp"
 
 namespace {
@@ -48,7 +48,7 @@ using caracal::server::PirServer;
 using caracal::server::QueryService;
 using caracal::server::index::Corpus;
 using caracal::server::index::Index;
-using caracal::server::offline::KMeans;
+using caracal::server::index::KMeans;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -130,6 +130,16 @@ void TestSearchIsStableAcrossShuffles() {
   for (int i = 0; i < 20; ++i) {
     CHECK(service.Search(query, 10) == first);
   }
+}
+
+void TestDefaultNprobe() {
+  const auto path = TempDir() / "service_default.bin";
+  (void)WriteIndex(path);
+  CHECK(QueryService::Open(path).nprobe() == 7);  // round(2000^(1/4))
+  CHECK(caracal::server::DefaultNprobe(1'000'000) == 32);
+  CHECK(caracal::server::DefaultNprobe(10'000) == 10);
+  CHECK(caracal::server::DefaultNprobe(1) == 1);
+  CHECK(caracal::server::DefaultNprobe(0) == 1);
 }
 
 void TestNprobeClampedToListCount() {
@@ -245,6 +255,7 @@ int main() {
   TestSearchReturnsIdsMatchingTheIndex();
   TestGetVectorsReturnsRowsInOrder();
   TestSearchIsStableAcrossShuffles();
+  TestDefaultNprobe();
   TestNprobeClampedToListCount();
   TestSelectSingleSharesTheShuffledList();
   TestErrors();

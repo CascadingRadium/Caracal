@@ -44,12 +44,13 @@ struct PendingQuery {
   std::vector<std::uint32_t> labels = {};
   // After SelectClusters: the server's shares of the selected rows'
   // distances and labels (the client holds the other halves and the opened
-  // labels), and how many were selected, which caps SelectSingle.
+  // labels), and how many were selected: FetchLists must ask for exactly
+  // that many lists.
   std::optional<common::mpc::SharedPairs> selected = std::nullopt;
   std::size_t nprobe = 0;
-  // After each SelectSingle, in request order: the server's share of the
-  // list fetched (mod 2^12, laid out as Snapshot::pack_lists). The
-  // server does not know which label each one is.
+  // After FetchLists, in selector order: the server's share of each list
+  // fetched (mod 2^12, laid out as Snapshot::pack_lists). The server does
+  // not know which label each one is.
   std::vector<std::vector<std::uint32_t>> list_shares = {};
 };
 
@@ -104,8 +105,8 @@ class Server {
       const common::protocol::CentroidDistancesRequest& request);
   [[nodiscard]] common::protocol::Response HandleSelectClusters(
       const common::protocol::SelectClustersRequest& request);
-  [[nodiscard]] common::protocol::Response HandleSelectSingle(
-      const common::protocol::SelectSingleRequest& request);
+  [[nodiscard]] common::protocol::Response HandleFetchLists(
+      const common::protocol::FetchListsRequest& request);
   // The open session / query; throw std::runtime_error if there is none.
   ClientSession& OpenSession();
   PendingQuery& OpenQuery();

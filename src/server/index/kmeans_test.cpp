@@ -1,4 +1,5 @@
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
+#include "src/server/index/pack_layout.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -28,8 +29,8 @@ namespace {
 using caracal::common::util::UniformTable;
 using caracal::server::index::Cluster;
 using caracal::server::index::Corpus;
-using caracal::server::offline::KMeans;
-using caracal::server::offline::KMeansOptions;
+using caracal::server::index::KMeans;
+using caracal::server::index::KMeansOptions;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {
@@ -72,6 +73,12 @@ void CheckPartition(const std::vector<Cluster>& clusters, const Corpus& table,
   }
   for (const int count : seen) {
     CHECK(count == 1);
+  }
+  // Balanced: every list has floor(n / m) or ceil(n / m) points.
+  const std::size_t small = table.size() / m;
+  for (const Cluster& cluster : clusters) {
+    CHECK(cluster.size() == small ||
+          (table.size() % m != 0 && cluster.size() == small + 1));
   }
 }
 
@@ -141,6 +148,8 @@ void TestRejectsBadOptions() {
   CHECK(Throws<std::invalid_argument>([] { KMeans({.num_clusters = 0}); }));
   CHECK(Throws<std::invalid_argument>(
       [] { KMeans({.num_clusters = 2, .max_iterations = 0}); }));
+  CHECK(Throws<std::invalid_argument>(
+      [] { KMeans({.num_clusters = 2, .branching = 1}); }));
 
   const auto table_values = UniformTable(4, 10);
 
@@ -149,17 +158,31 @@ void TestRejectsBadOptions() {
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
 
-// The proof-of-concept size: 100,000 x 128, M = 316 (about sqrt(N)).
+void TestDefaultNumLists() {
+  using caracal::server::index::DefaultNumLists;
+  using caracal::server::index::PointsPerPlaintext;
+  CHECK(PointsPerPlaintext(128) == 30);  // SIFT: 30 x 134 = 4020 <= 4096
+  CHECK(PointsPerPlaintext(96) == 40);   // Deep1B
+  CHECK(PointsPerPlaintext(50) == 73);   // Amazon
+  CHECK(PointsPerPlaintext(5000) == 1);  // wider than a plaintext
+  CHECK(DefaultNumLists(1'000'000, 128) == 33'334);
+  CHECK(DefaultNumLists(100'000, 128) == 3'334);
+  CHECK(DefaultNumLists(100, 96) == 3);
+  CHECK(DefaultNumLists(1, 128) == 1);
+  CHECK(DefaultNumLists(0, 128) == 1);
+}
+
+// The proof-of-concept size with the default list count: 100,000 x 128,
+// M = 3,334 lists of 29 or 30 (one PIR plaintext each).
 void TestHundredThousandVectors() {
   const auto table_values = UniformTable(128, 100'000);
   const Corpus table = Corpus::CreateTemp(128, table_values);
   const auto start = std::chrono::steady_clock::now();
-  const auto clusters =
-      KMeans({.num_clusters = 316, .max_iterations = 10}).fit(table);
+  const auto clusters = KMeans({.max_iterations = 10}).fit(table);
   const auto seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
           .count();
-  CheckPartition(clusters, table, 316);
+  CheckPartition(clusters, table, 3'334);
 
   std::size_t smallest = table.size();
   std::size_t largest = 0;
@@ -168,13 +191,14 @@ void TestHundredThousandVectors() {
     largest = std::max(largest, cluster.size());
   }
   std::printf(
-      "100k x 128, M=316, 10 iterations: %.2f s, cluster sizes %zu..%zu\n",
+      "100k x 128, M=3334, 10 iterations: %.2f s, cluster sizes %zu..%zu\n",
       seconds, smallest, largest);
 }
 
 }  // namespace
 
 int main() {
+  TestDefaultNumLists();
   TestRecoversSeparatedBlobs();
   TestPartitionOnRandomData();
   TestOneClusterPerVector();

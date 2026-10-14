@@ -47,3 +47,17 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [":distance"],
 )
+
+cc_library(
+    name = "parallel",
+    srcs = ["parallel.cpp"],
+    hdrs = ["parallel.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_test(
+    name = "parallel_test",
+    srcs = ["parallel_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":parallel"],
+)

@@ -29,13 +29,13 @@ using demo::Log;
 
 constexpr std::size_t kK = 10;
 constexpr std::size_t kNumQueries = 5;
-constexpr std::size_t kNprobe = 32;
-constexpr std::size_t kNumBins = 64;
-constexpr std::size_t kPirFetches = 4;
 struct Outcome {
   std::optional<client::CentroidShareTable> client_half;
+  // Default selection: the server's nprobe, one bin per centroid.
+  std::size_t nprobe = 0;
+  std::size_t num_bins = 0;
   std::vector<std::uint32_t> selected_labels;
-  std::vector<client::ListShare> fetched;
+  std::optional<client::FetchedLists> fetched;
   std::size_t pir_element_size = 0;
   std::optional<server::PendingQuery> server_half;
 };
@@ -45,8 +45,8 @@ void ServerMain(common::protocol::Channel& channel,
                 const std::filesystem::path& path, Outcome& outcome) {
   try {
     demo::Stopwatch open_time;
-    server::Server server(server::QueryService::Open(path, {.nprobe = 32}),
-                          channel, std::move(mpc_link));
+    server::Server server(server::QueryService::Open(path), channel,
+                          std::move(mpc_link));
     Log("server", "opened %s in %.3f s serving\n", path.c_str(),
         open_time.Seconds());
 
@@ -137,32 +137,32 @@ void ClientMain(common::protocol::Channel& channel,
 
     // ---- Private step 2 (Panther steps 3-4): secure approximate top-k.
     demo::Stopwatch select_time;
-    outcome.selected_labels = client.SelectClusters(table, kNprobe, kNumBins);
+    outcome.nprobe = info.nprobe;
+    outcome.num_bins = table.labels.size();
+    outcome.selected_labels = client.SelectClusters(table);
     std::string labels;
-    for (std::size_t i = 0; i < 8; ++i) {
+    for (std::size_t i = 0;
+         i < std::min<std::size_t>(8, outcome.selected_labels.size()); ++i) {
       labels += ' ' + std::to_string(outcome.selected_labels[i]);
     }
     Log("client",
         "SelectClusters(nprobe=%zu, bins=%zu) -> %zu shuffled labels "
         "in %.3f s:%s ...\n",
-        kNprobe, kNumBins, outcome.selected_labels.size(),
+        outcome.nprobe, outcome.num_bins, outcome.selected_labels.size(),
         select_time.Seconds(), labels.c_str());
     outcome.client_half = std::move(table);
 
-    // ---- Private step 3 (Panther step 5): fetch selected lists by PIR.
-    for (std::size_t i = 0; i < kPirFetches; ++i) {
-      demo::Stopwatch pir_time;
-      outcome.fetched.push_back(
-          client.SelectSingle(outcome.selected_labels[i]));
-      const client::ListShare& got = outcome.fetched.back();
-      Log("client",
-          "SelectSingle(label %u) -> my share of the list in %.3f s%s, "
-          "sent %.2f MB, received %.2f MB\n",
-          outcome.selected_labels[i], pir_time.Seconds(),
-          i == 0 ? " (incl. building the PIR database)" : "",
-          static_cast<double>(got.bytes_sent) / 1e6,
-          static_cast<double>(got.bytes_received) / 1e6);
-    }
+    // ---- Private step 3 (Panther step 5): fetch all selected lists by PIR.
+    demo::Stopwatch pir_time;
+    outcome.fetched = client.FetchLists(outcome.selected_labels,
+                                        client::kDefaultFetchParallelism);
+    Log("client",
+        "FetchLists(%zu labels, %zu workers) -> my shares of the lists in "
+        "%.3f s, sent %.2f MB, received %.2f MB\n",
+        outcome.selected_labels.size(), client::kDefaultFetchParallelism,
+        pir_time.Seconds(),
+        static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
+        static_cast<double>(outcome.fetched->bytes_received) / 1e6);
     client.EndQuery();
     Log("client", "EndQuery -> the server destroyed the snapshot and shares\n");
 
@@ -185,7 +185,7 @@ void ClientMain(common::protocol::Channel& channel,
 }
 
 void Verify(const Outcome& outcome, const std::filesystem::path& path) {
-  if (!outcome.client_half || !outcome.server_half) {
+  if (!outcome.client_half || !outcome.server_half || !outcome.fetched) {
     Log("main", "no private-step output to verify\n");
     return;
   }
@@ -241,36 +241,37 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     }
     return mins;
   };
-  const auto expected = bin_min(bin_min(got, kNumBins), kNprobe);
-  bool exact = outcome.selected_labels.size() == kNprobe;
-  for (std::size_t i = 0; exact && i < kNprobe; ++i) {
+  const std::size_t nprobe = outcome.nprobe;
+  const auto expected = bin_min(bin_min(got, outcome.num_bins), nprobe);
+  bool exact = outcome.selected_labels.size() == nprobe;
+  for (std::size_t i = 0; exact && i < nprobe; ++i) {
     exact = got[outcome.selected_labels[i]] == expected[i];
   }
   std::vector<std::size_t> order(m);
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::partial_sort(
-      order.begin(), order.begin() + kNprobe, order.end(),
+      order.begin(), order.begin() + nprobe, order.end(),
       [&](std::size_t a, std::size_t b) { return want[a] < want[b]; });
   std::size_t overlap = 0;
-  for (std::size_t i = 0; i < kNprobe; ++i) {
+  for (std::size_t i = 0; i < nprobe; ++i) {
     overlap += std::ranges::count(outcome.selected_labels,
                                   static_cast<std::uint32_t>(order[i]));
   }
   Log("main",
       "check: selected labels %s the secure bin minima; %zu of the "
       "true %zu nearest lists selected (approximate top-k)\n",
-      exact ? "are exactly" : "are NOT", overlap, kNprobe);
+      exact ? "are exactly" : "are NOT", overlap, nprobe);
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
   std::uint64_t pir_max_err = 0;
   std::size_t pir_exact = 0;
-  for (std::size_t i = 0; i < outcome.fetched.size(); ++i) {
+  const auto& fetched = outcome.fetched->shares;
+  for (std::size_t i = 0; i < fetched.size(); ++i) {
     const std::size_t real =
         s.snapshot.real_list_id(outcome.selected_labels[i]);
     for (std::size_t v = 0; v < len; ++v) {
-      const std::uint64_t sum =
-          (outcome.fetched[i].shares[v] + s.list_shares[i][v]) % pt;
+      const std::uint64_t sum = (fetched[i][v] + s.list_shares[i][v]) % pt;
       const std::uint64_t err = (sum + pt - lists[real * len + v]) % pt;
       pir_max_err = std::max(pir_max_err, std::min(err, pt - err));
       pir_exact += (err == 0);
@@ -279,7 +280,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   Log("main",
       "check: %zu lists fetched by PIR, client + server = the real "
       "list behind each label in %zu of %zu values, max error %llu\n",
-      outcome.fetched.size(), pir_exact, outcome.fetched.size() * len,
+      fetched.size(), pir_exact, fetched.size() * len,
       static_cast<unsigned long long>(pir_max_err));
 }
 

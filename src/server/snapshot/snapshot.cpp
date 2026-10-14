@@ -8,13 +8,14 @@
 
 #include "src/common/util/distance.hpp"
 #include "src/common/util/quantize.hpp"
+#include "src/server/index/pack_layout.hpp"
 
 namespace caracal::server::snapshot {
 
 namespace {
 
-constexpr std::size_t kIdBytes = 3;
-constexpr std::size_t kNormBytes = 3;
+using index::kIdBytes;
+using index::kNormBytes;
 constexpr std::uint32_t kPaddingId = 0xFFFFFF;
 constexpr std::uint64_t kThreeBytes = std::uint64_t{1} << 24;
 
@@ -116,7 +117,7 @@ std::vector<std::uint32_t> Snapshot::pack_lists() const {
   for (std::size_t l = 0; l < num_lists(); ++l) {
     points = std::max(points, index_->list_size(l));
   }
-  const std::size_t point_values = d + kIdBytes + kNormBytes;
+  const std::size_t point_values = index::PackedPointValues(d);
 
   std::vector<std::uint32_t> out(num_lists() * points * point_values);
   std::uint32_t* point = out.data();

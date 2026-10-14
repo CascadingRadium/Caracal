@@ -7,6 +7,7 @@
 
 #include "src/common/he/bfv.hpp"
 #include "src/common/mpc/secure_topk.hpp"
+#include "src/common/util/parallel.hpp"
 #include "src/common/util/quantize.hpp"
 
 namespace caracal::client {
@@ -20,6 +21,8 @@ using common::protocol::DatabaseInfo;
 using common::protocol::EndQueryRequest;
 using common::protocol::EndQueryResponse;
 using common::protocol::ErrorResponse;
+using common::protocol::FetchListsRequest;
+using common::protocol::FetchListsResponse;
 using common::protocol::GetVectorsRequest;
 using common::protocol::GetVectorsResponse;
 using common::protocol::GoodbyeRequest;
@@ -33,8 +36,6 @@ using common::protocol::SearchRequest;
 using common::protocol::SearchResponse;
 using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
-using common::protocol::SelectSingleRequest;
-using common::protocol::SelectSingleResponse;
 using common::protocol::ShutdownRequest;
 using common::protocol::ShutdownResponse;
 
@@ -99,12 +100,14 @@ DatabaseInfo Client::Hello() {
                                        pir_he_[1]->public_key_bytes()},
                    .pir_galois_keys = {galois[0], galois[1]}});
   pir_ = std::move(pir);
+  info_ = info;
   return info;
 }
 
 void Client::Goodbye() {
   (void)Call<GoodbyeResponse>(GoodbyeRequest{});
   pir_.reset();
+  info_.reset();
 }
 
 void Client::BeginQuery() {
@@ -113,21 +116,42 @@ void Client::BeginQuery() {
 
 void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 
-ListShare Client::SelectSingle(std::uint32_t label) {
+FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels,
+                                std::size_t parallelism) {
   if (pir_ == nullptr) {
-    throw std::logic_error("Client::SelectSingle: call Hello first");
+    throw std::logic_error("Client::FetchLists: call Hello first");
   }
-  ListShare out;
-  SelectSingleRequest request{pir_->EncodeSelector(label).ToBytes()};
-  for (const auto& bytes : request.selector) {
-    out.bytes_sent += bytes.size();
+  if (parallelism == 0) {
+    throw std::invalid_argument("Client::FetchLists: parallelism must be > 0");
   }
-  const SelectSingleResponse response =
-      Call<SelectSingleResponse>(std::move(request));
-  for (const auto& bytes : response.reply) {
-    out.bytes_received += bytes.size();
+  FetchedLists out;
+  FetchListsRequest request{.selectors = {}, .parallelism = parallelism};
+  request.selectors.resize(labels.size());
+  // Encryption and decryption only read the client's keys, so the workers
+  // share pir_; each writes its own slot.
+  common::util::ParallelFor(labels.size(), parallelism, [&](std::size_t i) {
+    request.selectors[i] = pir_->EncodeSelector(labels[i]).ToBytes();
+  });
+  for (const auto& selector : request.selectors) {
+    for (const auto& bytes : selector) {
+      out.bytes_sent += bytes.size();
+    }
   }
-  out.shares = pir_->DecodeReply(pir_->LoadReply(response.reply));
+
+  const FetchListsResponse response =
+      Call<FetchListsResponse>(std::move(request));
+  if (response.replies.size() != labels.size()) {
+    throw std::logic_error("Client: one PIR reply per label expected");
+  }
+  out.shares.resize(labels.size());
+  common::util::ParallelFor(labels.size(), parallelism, [&](std::size_t i) {
+    out.shares[i] = pir_->DecodeReply(pir_->LoadReply(response.replies[i]));
+  });
+  for (const auto& reply : response.replies) {
+    for (const auto& bytes : reply) {
+      out.bytes_received += bytes.size();
+    }
+  }
   return out;
 }
 
@@ -175,6 +199,14 @@ CentroidShareTable Client::CentroidDistanceShares(
   }
   table.bytes_received += table.labels.size() * sizeof(std::uint32_t);
   return table;
+}
+
+std::vector<std::uint32_t> Client::SelectClusters(
+    const CentroidShareTable& table) {
+  if (!info_.has_value()) {
+    throw std::logic_error("Client::SelectClusters: call Hello first");
+  }
+  return SelectClusters(table, info_->nprobe, table.labels.size());
 }
 
 std::vector<std::uint32_t> Client::SelectClusters(

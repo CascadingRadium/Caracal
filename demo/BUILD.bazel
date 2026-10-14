@@ -18,7 +18,7 @@ cc_binary(
         "//src/server/index/io:index_write",
         ":demo_util",
         "//demo/fvecs:fvecs",
-        "//src/server/offline:kmeans",
+        "//src/server/index:kmeans",
         "//demo/random:synthetic_corpus",
         "//src/server/index:corpus",
         "//src/common/io:read_io",

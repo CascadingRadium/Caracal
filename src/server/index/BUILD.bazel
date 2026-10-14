@@ -32,7 +32,7 @@ cc_test(
         "//src/common/util:distance",
         "//src/common/util:random",
         "//src/server/index/io:index_write",
-        "//src/server/offline:kmeans",
+        ":kmeans",
     ],
 )
 
@@ -69,6 +69,43 @@ cc_test(
         ":corpus",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
+        "//src/common/util:random",
+    ],
+)
+
+# How a point is packed into PIR plaintext coefficients (Snapshot::pack_lists),
+# shared with the index build so lists are sized to fill one plaintext.
+cc_library(
+    name = "pack_layout",
+    hdrs = ["pack_layout.hpp"],
+    copts = CARACAL_COPTS,
+    deps = ["//src/common/pir:pir_params"],
+)
+
+# Offline index build, run by the server's operator before serving.
+cc_library(
+    name = "kmeans",
+    srcs = ["kmeans.cpp"],
+    hdrs = ["kmeans.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":corpus",
+        ":pack_layout",
+        "//src/common/util:distance",
+    ],
+)
+
+cc_test(
+    name = "kmeans_test",
+    size = "medium",
+    srcs = ["kmeans_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":corpus",
+        ":kmeans",
+        ":pack_layout",
         "//src/common/util:random",
     ],
 )

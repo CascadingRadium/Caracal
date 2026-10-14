@@ -14,7 +14,6 @@
 namespace {
 
 constexpr std::size_t kK = 10;
-constexpr std::size_t kNprobe = 32;
 constexpr std::size_t kNumQueries = 200;
 
 void PrintVector(const std::vector<std::float32_t>& v) {
@@ -35,8 +34,7 @@ int main(int argc, char** argv) {
 
     // ---- Init: map the file, copy the metadata, start serving.
     demo::Stopwatch open_time;
-    const server::QueryService service =
-        server::QueryService::Open(path, {.nprobe = kNprobe});
+    const server::QueryService service = server::QueryService::Open(path);
     const double open_seconds = open_time.Seconds();
     const double rss_after_open = demo::ResidentMb();
 

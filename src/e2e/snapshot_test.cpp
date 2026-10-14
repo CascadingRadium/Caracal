@@ -22,7 +22,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
 #include "src/server/query/query.hpp"
 #include "src/server/snapshot/index_handle.hpp"
 
@@ -84,7 +84,7 @@ std::filesystem::path BuildIndexFile(std::size_t dims = 16,
   const server::index::Corpus table =
       server::index::Corpus::CreateTemp(dims, table_values);
   server::index::WriteIndex(
-      path, server::offline::KMeans({.num_clusters = num_lists}).fit(table),
+      path, server::index::KMeans({.num_clusters = num_lists}).fit(table),
       table);
   return path;
 }

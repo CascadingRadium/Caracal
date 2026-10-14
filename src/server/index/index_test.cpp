@@ -22,7 +22,7 @@
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
-#include "src/server/offline/kmeans.hpp"
+#include "src/server/index/kmeans.hpp"
 #include "src/server/query/query.hpp"
 
 namespace {
@@ -42,8 +42,8 @@ using caracal::common::util::UniformTable;
 using caracal::server::index::Cluster;
 using caracal::server::index::Corpus;
 using caracal::server::index::Index;
+using caracal::server::index::KMeans;
 using caracal::server::index::Neighbor;
-using caracal::server::offline::KMeans;
 using Bytes = std::vector<std::uint8_t>;
 
 // The one validation step every query passes through (src/server/query).

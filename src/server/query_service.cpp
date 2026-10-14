@@ -1,18 +1,26 @@
 #include "src/server/query_service.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include "src/common/util/parallel.hpp"
 #include "src/server/snapshot/snapshot.hpp"
 
 namespace caracal::server {
 
+std::size_t DefaultNprobe(std::size_t num_vectors) {
+  const auto root = static_cast<std::size_t>(
+      std::lround(std::sqrt(std::sqrt(static_cast<double>(num_vectors)))));
+  return std::max<std::size_t>(root, 1);
+}
+
 QueryService QueryService::Open(const std::filesystem::path& path,
                                 QueryServiceOptions options) {
-  if (options.nprobe == 0) {
+  if (options.nprobe.has_value() && *options.nprobe == 0) {
     throw std::invalid_argument("QueryService: nprobe must be > 0");
   }
   // The handle constructs (and so memory-maps) the index; this layer never
@@ -21,11 +29,13 @@ QueryService QueryService::Open(const std::filesystem::path& path,
   return QueryService(std::move(handle), options.nprobe);
 }
 
-QueryService::QueryService(snapshot::IndexHandle handle, std::size_t nprobe)
+QueryService::QueryService(snapshot::IndexHandle handle,
+                           std::optional<std::size_t> nprobe)
     : handle_(std::move(handle)) {
   const snapshot::Snapshot snap = handle_.NewSnapshot();
   shape_ = snap.shape();
-  nprobe_ = std::min(nprobe, shape_.num_lists);
+  nprobe_ = std::min(nprobe.value_or(DefaultNprobe(shape_.num_vectors)),
+                     shape_.num_lists);
   try {
     // Real list order, so any snapshot packs the same database.
     const std::vector<std::uint32_t> packed = snap.pack_lists();
@@ -80,6 +90,19 @@ Answer QueryService::SelectSingle(
         "QueryService::SelectSingle: PIR server not made with pir_params()");
   }
   return snapshot.pir_select_single(pir, *pir_db_, selector);
+}
+
+std::vector<Answer> QueryService::FetchLists(
+    const PirServer& pir, const snapshot::Snapshot& snapshot,
+    std::span<const common::pir::EncodedSelector> selectors,
+    std::size_t parallelism) const {
+  std::vector<Answer> answers(selectors.size());
+  // Each worker writes only its own slot; PirServer and the snapshot are
+  // read-only here.
+  common::util::ParallelFor(selectors.size(), parallelism, [&](std::size_t i) {
+    answers[i] = SelectSingle(pir, snapshot, selectors[i]);
+  });
+  return answers;
 }
 
 std::vector<std::vector<std::float32_t>> QueryService::GetVectors(

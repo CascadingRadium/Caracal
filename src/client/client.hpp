@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <stdfloat>
@@ -30,15 +31,19 @@ struct CentroidShareTable {
   std::size_t bytes_received = 0;
 };
 
-// The client's half of one list fetched by private step 3 (PIR). Added to
-// the server's half mod 2^12 it gives the list's packed values (laid out as
-// Snapshot::pack_lists), +-1 per value.
-struct ListShare {
-  std::vector<std::uint32_t> shares;
+// The client's halves of the lists fetched by private step 3 (PIR), one per
+// label given to FetchLists, in the same order. shares[i] added to the
+// server's half mod 2^12 gives the packed values of list labels[i] (laid out
+// as Snapshot::pack_lists), +-1 per value.
+struct FetchedLists {
+  std::vector<std::vector<std::uint32_t>> shares;
   // Communication for this step.
   std::size_t bytes_sent = 0;
   std::size_t bytes_received = 0;
 };
+
+// FetchLists' default: lists encoded, answered and decoded at once.
+inline constexpr std::size_t kDefaultFetchParallelism = 4;
 
 // Thrown when the server answers a request with an ErrorResponse.
 class ServerError : public std::runtime_error {
@@ -125,16 +130,30 @@ class Client {
       const CentroidShareTable& table, std::size_t nprobe,
       std::size_t num_bins);
 
-  // Private step 3 (Panther step 5, one list) of the open query: fetches the
-  // list with shuffled label `label` (one SelectClusters returned) by PIR.
-  // Sends only the encoded selector; returns this client's share of the
-  // list. Throws std::logic_error before Hello, std::out_of_range if
-  // label >= num_lists, ServerError before SelectClusters or after nprobe
-  // lists.
-  [[nodiscard]] ListShare SelectSingle(std::uint32_t label);
+  // Private step 2 with the default parameters: the server's nprobe (from
+  // Hello's Info) and one bin per row (num_bins = table.labels.size()), so
+  // the first stage keeps every row. Throws std::logic_error before Hello;
+  // otherwise as above.
+  [[nodiscard]] std::vector<std::uint32_t> SelectClusters(
+      const CentroidShareTable& table);
+
+  // Private step 3 (Panther step 5) of the open query: fetches every list in
+  // `labels` (the nprobe labels SelectClusters returned) by PIR, in one
+  // request. A pool of `parallelism` workers encodes the selectors and later
+  // decodes the replies, and the server answers them `parallelism` at a time
+  // (each side uses at most its hardware threads). Sends only the encoded
+  // selectors; returns this client's shares of the lists, in label order.
+  // Throws std::logic_error before Hello, std::invalid_argument if
+  // parallelism is 0, std::out_of_range if a label >= num_lists, ServerError
+  // before SelectClusters, if labels.size() != nprobe, or if this query
+  // already fetched its lists.
+  [[nodiscard]] FetchedLists FetchLists(
+      std::span<const std::uint32_t> labels,
+      std::size_t parallelism = kDefaultFetchParallelism);
 
   // The PIR parameters of this session's database (element_coeffs is the
-  // length of a ListShare). Throws std::logic_error before Hello.
+  // length of one list in FetchedLists). Throws std::logic_error before
+  // Hello.
   [[nodiscard]] const common::pir::PirParams& pir_params() const;
 
   // The client's HE instance for distances (holds the secret key).
@@ -152,6 +171,8 @@ class Client {
   // for the session's database (set by Hello).
   std::array<std::unique_ptr<HeClient>, 2> pir_he_;
   std::unique_ptr<PirClient> pir_;
+  // The session's database info (set by Hello).
+  std::optional<common::protocol::DatabaseInfo> info_;
   // MPC: the link, and the session over it, created at the first joint step
   // (session setup is itself joint; see common::mpc::Session).
   std::shared_ptr<yacl::link::Context> mpc_link_;

@@ -42,15 +42,18 @@ struct SelectClustersRequest {
   std::size_t nprobe = 0;
   std::size_t num_bins = 0;
 };
-struct SelectSingleRequest {
-  std::vector<std::vector<std::uint8_t>> selector;
+// Every list the query selected, in one request: one encoded PIR selector
+// per list ([list][layer]), and how many lists the server answers at once.
+struct FetchListsRequest {
+  std::vector<std::vector<std::vector<std::uint8_t>>> selectors;
+  std::size_t parallelism = 1;
 };
 
 using Request =
     std::variant<InfoRequest, SearchRequest, GetVectorsRequest, ShutdownRequest,
                  HelloRequest, GoodbyeRequest, BeginQueryRequest,
                  EndQueryRequest, CentroidDistancesRequest,
-                 SelectClustersRequest, SelectSingleRequest>;
+                 SelectClustersRequest, FetchListsRequest>;
 
 struct DatabaseInfo {
   std::size_t dims = 0;
@@ -87,14 +90,15 @@ struct SelectClustersResponse {
   std::size_t rows = 0;
 };
 
-struct SelectSingleResponse {
-  std::vector<std::vector<std::uint8_t>> reply;
+// One PIR reply per selector, in request order ([list][ciphertext]).
+struct FetchListsResponse {
+  std::vector<std::vector<std::vector<std::uint8_t>>> replies;
 };
 
 using Response = std::variant<DatabaseInfo, SearchResponse, GetVectorsResponse,
                               ShutdownResponse, HelloResponse, GoodbyeResponse,
                               BeginQueryResponse, EndQueryResponse,
                               CentroidDistancesResponse, SelectClustersResponse,
-                              SelectSingleResponse, ErrorResponse>;
+                              FetchListsResponse, ErrorResponse>;
 
 }  // namespace caracal::common::protocol

@@ -14,6 +14,7 @@ cc_library(
         "//src/server:pir_server",
         "//src/server/index",
         "//src/server/index:cluster",
+        "//src/server/index:pack_layout",
         "//src/server/query",
         "@seal//:seal",
     ],
