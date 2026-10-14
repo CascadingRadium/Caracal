@@ -51,6 +51,23 @@ void Log(const char* who, const char* format, Args... args) {
   std::fflush(stdout);
 }
 
+inline void Banner(const char* title) {
+  static std::mutex mu;
+  std::lock_guard lock(mu);
+  std::printf("\n==== %s ", title);
+  for (std::size_t i = std::char_traits<char>::length(title); i < 66; ++i) {
+    std::putchar('=');
+  }
+  std::printf("\n");
+  std::fflush(stdout);
+}
+
+template <typename... Args>
+bool Check(bool ok, const char* format, Args... args) {
+  Log(ok ? "PASS" : "FAIL", format, args...);
+  return ok;
+}
+
 class Stopwatch {
  public:
   double Seconds() const {

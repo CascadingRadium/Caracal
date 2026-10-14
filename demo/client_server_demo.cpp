@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -33,7 +34,22 @@ using demo::Log;
 
 constexpr std::size_t kK = 10;
 constexpr std::size_t kNumQueries = 5;
+constexpr double kNone = -1.0;
+
+struct Stage {
+  const char* name;
+  double seconds;
+  double sent_mb;
+  double received_mb;
+};
+
 struct Outcome {
+  std::atomic<bool> capture{false};
+  std::vector<Stage> stages;
+  std::size_t agree = 0;
+  std::size_t compared = 0;
+  double private_seconds = 0;
+  double plain_seconds = 0;
   std::optional<client::CentroidShareTable> client_half;
   std::size_t nprobe = 0;
   std::size_t num_bins = 0;
@@ -56,7 +72,9 @@ void ServerMain(common::protocol::Channel& channel,
         open_time.Seconds());
 
     server.set_query_observer([&outcome](const server::PendingQuery& query) {
-      outcome.server_half = query;
+      if (outcome.capture) {
+        outcome.server_half = query;
+      }
     });
     const std::size_t answered = server.Run();
     Log("server", "shutdown after answering %zu requests\n", answered);
@@ -79,6 +97,7 @@ void ClientMain(common::protocol::Channel& channel,
                 Outcome& outcome) {
   try {
     client::Client client(channel, std::move(mpc_link));
+    demo::Banner("1. Setup");
     Log("client",
         "HE ready: BFV N=%zu, log2 q=%d, t=2^%zu, public key %zu bytes\n",
         client.he().poly_degree(), client.he().coeff_modulus_bits(),
@@ -92,6 +111,7 @@ void ClientMain(common::protocol::Channel& channel,
         common::util::UniformTable(info.dims, kNumQueries, 2026);
     const server::index::Corpus queries =
         server::index::Corpus::CreateTemp(info.dims, query_values);
+    demo::Banner("2. Plaintext APIs (the baseline to compare against)");
     std::vector<std::uint32_t> first;
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto ids = client.Search(queries.vector(q), kK);
@@ -111,6 +131,7 @@ void ClientMain(common::protocol::Channel& channel,
           static_cast<double>(vectors[i][2]));
     }
 
+    demo::Banner("3. Private session");
     demo::Stopwatch hello_time;
     (void)client.Hello();
     outcome.pir_element_size = client.pir_params().element_coeffs;
@@ -119,6 +140,15 @@ void ClientMain(common::protocol::Channel& channel,
         "Galois keys) in %.3f s; PIR element = %zu values\n",
         hello_time.Seconds(), outcome.pir_element_size);
 
+    demo::Stopwatch warm_time;
+    (void)client.PrivateSearch(queries.vector(0), kK);
+    Log("client",
+        "warm-up private query in %.3f s (one-time MPC and OT setup, not "
+        "counted below)\n",
+        warm_time.Seconds());
+
+    demo::Banner("4. One private query, step by step");
+    outcome.capture = true;
     client.BeginQuery();
     Log("client", "BeginQuery -> the server took a fresh snapshot\n");
 
@@ -131,6 +161,10 @@ void ClientMain(common::protocol::Channel& channel,
         table.labels.size(), step_time.Seconds(),
         static_cast<double>(table.bytes_sent) / 1e6, info.dims,
         static_cast<double>(table.bytes_received) / 1e6);
+    outcome.stages.push_back({"2  centroid distances (HE + H2A)",
+                              step_time.Seconds(),
+                              static_cast<double>(table.bytes_sent) / 1e6,
+                              static_cast<double>(table.bytes_received) / 1e6});
     for (std::size_t s = 0; s < 4; ++s) {
       Log("client",
           "  row %zu: label %u, my distance share %u (looks random)\n", s,
@@ -151,6 +185,8 @@ void ClientMain(common::protocol::Channel& channel,
         "in %.3f s:%s ...\n",
         outcome.nprobe, outcome.num_bins, outcome.selected_labels.size(),
         select_time.Seconds(), labels.c_str());
+    outcome.stages.push_back({"3  select clusters (ApproxTopK)",
+                              select_time.Seconds(), kNone, kNone});
     outcome.client_half = std::move(table);
 
     demo::Stopwatch pir_time;
@@ -159,17 +195,49 @@ void ClientMain(common::protocol::Channel& channel,
         "FetchLists(%zu labels) -> by batch PIR, my shares of "
         "the lists in %zu buckets in %.3f s, sent %.2f MB, received %.2f "
         "MB\n",
-        outcome.selected_labels.size(),
-        outcome.fetched->shares.size(), pir_time.Seconds(),
+        outcome.selected_labels.size(), outcome.fetched->shares.size(),
+        pir_time.Seconds(),
         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
         static_cast<double>(outcome.fetched->bytes_received) / 1e6);
+
+    outcome.stages.push_back(
+        {"5  fetch lists (batch PIR)", pir_time.Seconds(),
+         static_cast<double>(outcome.fetched->bytes_sent) / 1e6,
+         static_cast<double>(outcome.fetched->bytes_received) / 1e6});
 
     demo::Stopwatch nearest_time;
     outcome.nearest = client.NearestPoints(*outcome.fetched, kK);
     Log("client", "NearestPoints(k=%zu) -> in %.3f s:%s\n", kK,
         nearest_time.Seconds(), Ids(outcome.nearest).c_str());
+    outcome.stages.push_back({"6-8  distances + top-k + reveal",
+                              nearest_time.Seconds(), kNone, kNone});
     client.EndQuery();
+    outcome.capture = false;
     Log("client", "EndQuery -> the server destroyed the snapshot and shares\n");
+
+    demo::Banner("5. Private search vs plaintext search");
+    for (std::size_t q = 0; q < queries.size(); ++q) {
+      demo::Stopwatch private_time;
+      const auto secure = client.PrivateSearch(queries.vector(q), kK);
+      const double private_s = private_time.Seconds();
+      demo::Stopwatch plain_time;
+      const auto plain = client.Search(queries.vector(q), kK);
+      const double plain_s = plain_time.Seconds();
+      std::size_t same = 0;
+      for (const std::uint32_t id : secure) {
+        same += std::ranges::count(plain, id);
+      }
+      outcome.agree += same;
+      outcome.compared += kK;
+      outcome.private_seconds += private_s;
+      outcome.plain_seconds += plain_s;
+      Log("client",
+          "query %zu: private %.3f s, plaintext %.4f s, %zu of %zu IDs "
+          "agree%s\n",
+          q, private_s, plain_s, same, kK, same == kK ? "" : "  <-- differs");
+    }
+
+    demo::Banner("6. Teardown and error handling");
 
     try {
       const std::vector<std::float32_t> wrong(3, 0.0F32);
@@ -188,11 +256,12 @@ void ClientMain(common::protocol::Channel& channel,
   }
 }
 
-void Verify(const Outcome& outcome, const std::filesystem::path& path) {
+bool Verify(const Outcome& outcome, const std::filesystem::path& path) {
   if (!outcome.client_half || !outcome.server_half || !outcome.fetched) {
-    Log("main", "no private-step output to verify\n");
-    return;
+    demo::Check(false, "no private-step output to verify\n");
+    return false;
   }
+  bool ok = true;
   const client::CentroidShareTable& c = *outcome.client_half;
   const server::PendingQuery& s = *outcome.server_half;
   const server::index::Index index(path);
@@ -231,11 +300,11 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     std::ranges::sort(idx);
     return idx;
   };
-  Log("main",
-      "check (sees both halves): %zu rows, max |client + server - "
-      "plaintext| = %llu, 10 nearest lists %s\n",
-      m, static_cast<unsigned long long>(max_err),
-      nearest(got) == nearest(want) ? "match" : "DIFFER");
+  ok &= demo::Check(
+      max_err <= 2 && nearest(got) == nearest(want),
+      "step 2: %zu centroid distances, client + server share = plaintext "
+      "within H2A's +-2 (max error %llu), same 10 nearest lists\n",
+      m, static_cast<unsigned long long>(max_err));
 
   auto bin_min = [](const std::vector<std::uint64_t>& v, std::size_t bins) {
     std::vector<std::uint64_t> mins(bins, UINT64_MAX);
@@ -262,10 +331,11 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     overlap += std::ranges::count(outcome.selected_labels,
                                   static_cast<std::uint32_t>(order[i]));
   }
-  Log("main",
-      "check: selected labels %s the secure top-k of the bin minima; %zu "
-      "of the true %zu nearest lists selected\n",
-      exact ? "are exactly" : "are NOT", overlap, nprobe);
+  ok &= demo::Check(
+      exact && overlap == nprobe,
+      "step 3: the %zu selected labels are exactly the top-k of the bin "
+      "minima; %zu of the true %zu nearest lists selected\n",
+      nprobe, overlap, nprobe);
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
@@ -293,10 +363,11 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
       pir_exact += (err == 0);
     }
   }
-  Log("main",
-      "check: %zu buckets fetched by batch PIR (%zu padding), client + "
-      "server = the real list behind each label, or the padding list, in "
-      "%zu of %zu values, max error %llu\n",
+  ok &= demo::Check(
+      pir_max_err <= 1,
+      "step 5: %zu buckets by batch PIR (%zu padding), client + server = "
+      "the real list behind each label in %zu of %zu values, max error "
+      "%llu (PIR2A's 1-bit error)\n",
       fetched.size(), padded, pir_exact, fetched.size() * len,
       static_cast<unsigned long long>(pir_max_err));
 
@@ -330,11 +401,34 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   for (const std::uint32_t id : outcome.nearest) {
     in_search += std::ranges::count(outcome.plain_search, id);
   }
-  Log("main",
-      "check: NearestPoints returned %zu IDs; %zu of them are the plaintext "
-      "%zu nearest of the %zu fetched points; %zu are in plaintext "
-      "Search's top %zu\n",
-      outcome.nearest.size(), same, kK, plain.size(), in_search, kK);
+  ok &= demo::Check(
+      same == kK && in_search == kK,
+      "steps 6-8: the %zu revealed IDs are the plaintext %zu nearest of the "
+      "%zu fetched points; %zu are in plaintext Search's top %zu\n",
+      outcome.nearest.size(), kK, plain.size(), in_search, kK);
+  return ok;
+}
+
+void Summary(const Outcome& outcome) {
+  demo::Banner("Per-stage cost of one private query (this machine)");
+  double total = 0;
+  for (const Stage& s : outcome.stages) {
+    total += s.seconds;
+    if (s.sent_mb < 0) {
+      std::printf("  %-36s %8.3f s\n", s.name, s.seconds);
+    } else {
+      std::printf("  %-36s %8.3f s   %7.2f MB up  %7.2f MB down\n", s.name,
+                  s.seconds, s.sent_mb, s.received_mb);
+    }
+  }
+  std::printf("  %-36s %8.3f s\n", "total", total);
+  std::printf(
+      "\n  %zu of %zu returned IDs equal plaintext IVF search (the "
+      "private search ranks by 8-bit quantized distances, plaintext by float "
+      "ones); private %.3f s/query vs plaintext %.4f s/query\n",
+      outcome.agree, outcome.compared,
+      outcome.private_seconds / static_cast<double>(kNumQueries),
+      outcome.plain_seconds / static_cast<double>(kNumQueries));
 }
 
 }  // namespace
@@ -356,6 +450,13 @@ int main(int argc, char** argv) {
   client.join();
   server.join();
   Log("main", "both threads finished\n");
-  Verify(outcome, path);
-  return 0;
+  demo::Banner(
+      "Verification (sees both parties' halves; not part of the protocol)");
+  const bool verified = Verify(outcome, path);
+  Summary(outcome);
+  const bool agreed =
+      outcome.compared > 0 && outcome.agree * 100 >= outcome.compared * 95;
+  std::printf("\n%s\n", verified && agreed ? "RESULT: all checks passed"
+                                           : "RESULT: CHECKS FAILED");
+  return verified && agreed ? 0 : 1;
 }
