@@ -1,0 +1,57 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The client binary's code. Holds the HE secret keys; never visible to
+# src/server (see //src:BUILD.bazel).
+package(default_visibility = ["//src:client_side"])
+
+cc_library(
+    name = "he_client",
+    srcs = ["he_client.cpp"],
+    hdrs = ["he_client.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "pir_client",
+    srcs = ["pir_client.cpp"],
+    hdrs = ["pir_client.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_client",
+        "//src/common/he:bfv",
+        "//src/common/pir:pir_params",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "client",
+    srcs = ["client.cpp"],
+    hdrs = ["client.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_client",
+        ":pir_client",
+        "//src/common/he:bfv",
+        "//src/common/mpc:secure_topk",
+        "//src/common/mpc:session",
+        "//src/common/pir:pir_params",
+        "//src/common/protocol:channel",
+        "//src/common/protocol:messages",
+        "//src/common/util:quantize",
+    ],
+)
+
+cc_test(
+    name = "he_client_test",
+    srcs = ["he_client_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_client",
+        "@seal//:seal",
+    ],
+)

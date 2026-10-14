@@ -1,0 +1,34 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "snapshot",
+    srcs = ["snapshot.cpp"],
+    hdrs = ["snapshot.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/util:distance",
+        "//src/common/util:quantize",
+        "//src/server:he_server",
+        "//src/server:pir_server",
+        "//src/server/index",
+        "//src/server/index:cluster",
+        "//src/server/query",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "index_handle",
+    srcs = ["index_handle.cpp"],
+    hdrs = ["index_handle.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":snapshot",
+        "//src/common/io:read_io",
+        "//src/common/util:quantize",
+        "//src/common/util:random",
+        "//src/server/index",
+    ],
+)

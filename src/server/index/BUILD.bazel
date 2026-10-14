@@ -1,0 +1,74 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "index",
+    srcs = ["index.cpp"],
+    hdrs = ["index.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":corpus",
+        "//src/common/io:bytes",
+        "//src/common/io:read_io",
+        "//src/common/util:distance",
+        "//src/server/index/io:index_read",
+        "//src/server/query",
+    ],
+)
+
+cc_test(
+    name = "index_test",
+    size = "medium",
+    srcs = ["index_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":corpus",
+        ":index",
+        "//src/common/io:read_io",
+        "//src/common/io:write_io",
+        "//src/common/util:distance",
+        "//src/common/util:random",
+        "//src/server/index/io:index_write",
+        "//src/server/offline:kmeans",
+    ],
+)
+
+cc_library(
+    name = "corpus",
+    srcs = ["corpus.cpp"],
+    hdrs = ["corpus.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/io:read_io",
+        "//src/common/io:write_io",
+    ],
+)
+
+cc_library(
+    name = "cluster",
+    srcs = ["cluster.cpp"],
+    hdrs = ["cluster.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_test(
+    name = "cluster_test",
+    srcs = ["cluster_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":cluster"],
+)
+
+cc_test(
+    name = "corpus_test",
+    srcs = ["corpus_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":corpus",
+        "//src/common/io:read_io",
+        "//src/common/io:write_io",
+        "//src/common/util:random",
+    ],
+)

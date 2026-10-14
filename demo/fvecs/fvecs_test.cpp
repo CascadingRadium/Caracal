@@ -9,8 +9,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/index/corpus.hpp"
-#include "src/io/read_io.hpp"
+#include "src/common/io/read_io.hpp"
+#include "src/server/index/corpus.hpp"
 
 namespace {
 
@@ -23,10 +23,10 @@ namespace {
     }                                                                       \
   } while (false)
 
+using caracal::common::io::ReadIO;
+using caracal::common::io::ReadMode;
 using caracal::demo::ImportFvecs;
-using caracal::index::Corpus;
-using caracal::io::ReadIO;
-using caracal::io::ReadMode;
+using caracal::server::index::Corpus;
 
 template <typename ExceptionT, typename Fn>
 bool Throws(Fn&& fn) {

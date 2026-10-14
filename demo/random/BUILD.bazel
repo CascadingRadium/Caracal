@@ -7,8 +7,8 @@ cc_library(
     copts = CARACAL_COPTS,
     visibility = ["//visibility:public"],
     deps = [
-        "//src/io:write_io",
-        "//src/utils:random",
+        "//src/common/io:write_io",
+        "//src/common/util:random",
     ],
 )
 
@@ -19,8 +19,8 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":synthetic_corpus",
-        "//src/index:corpus",
-        "//src/io:read_io",
-        "//src/utils:random",
+        "//src/server/index:corpus",
+        "//src/common/io:read_io",
+        "//src/common/util:random",
     ],
 )

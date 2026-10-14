@@ -7,9 +7,9 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/index/corpus.hpp"
-#include "src/io/read_io.hpp"
-#include "src/utils/random.hpp"
+#include "src/common/io/read_io.hpp"
+#include "src/common/util/random.hpp"
+#include "src/server/index/corpus.hpp"
 
 namespace {
 
@@ -22,10 +22,10 @@ namespace {
     }                                                                       \
   } while (false)
 
+using caracal::common::io::ReadIO;
+using caracal::common::io::ReadMode;
 using caracal::demo::GenerateCorpus;
-using caracal::index::Corpus;
-using caracal::io::ReadIO;
-using caracal::io::ReadMode;
+using caracal::server::index::Corpus;
 
 std::filesystem::path TempPath(const char* name) {
   const char* dir = std::getenv("TEST_TMPDIR");
@@ -44,8 +44,9 @@ bool Throws(Fn&& fn) {
   return false;
 }
 
-Corpus Generate(const char* name, std::size_t dims, std::size_t num_vecs,
-                std::uint64_t seed = caracal::utils::kDefaultRandomSeed) {
+Corpus Generate(
+    const char* name, std::size_t dims, std::size_t num_vecs,
+    std::uint64_t seed = caracal::common::util::kDefaultRandomSeed) {
   const auto path = TempPath(name);
   GenerateCorpus(path, dims, num_vecs, seed);
   return Corpus(ReadIO(path, ReadMode::kMap), dims);
@@ -68,7 +69,7 @@ void TestMatchesUniformTable() {
   constexpr std::size_t kDims = 128;
   constexpr std::size_t kNumVecs = 20'000;  // 2.56 M values
   const Corpus corpus = Generate("synth_match.bin", kDims, kNumVecs, 7);
-  const auto expected = caracal::utils::UniformTable(kDims, kNumVecs, 7);
+  const auto expected = caracal::common::util::UniformTable(kDims, kNumVecs, 7);
   CHECK(corpus.size() == kNumVecs);
   for (std::uint32_t i = 0; i < corpus.size(); ++i) {
     const auto row = corpus.vector(i);

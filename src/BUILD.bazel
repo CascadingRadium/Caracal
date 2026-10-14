@@ -1,0 +1,34 @@
+# Who may depend on what. The product is two binaries, and the source tree
+# follows them:
+#
+#   src/common/  linked by both: public parameters, wire messages, and the
+#                protocols both parties run (MPC). Holds no party's secrets.
+#   src/client/  only the client binary: its HE secret keys, PIR client.
+#   src/server/  only the server binary: the database, the index, the
+#                client's public keys, PIR server; offline/ builds the index.
+#   src/e2e/     tests that run both parties in one process.
+#
+# Client and server code may not depend on each other; Bazel enforces it
+# through the visibility groups below. Only code that plays both parties in
+# one process (e2e tests, demos, benchmarks) may see both sides.
+
+package_group(
+    name = "both_parties",
+    packages = [
+        "//bench/...",
+        "//demo/...",
+        "//src/e2e/...",
+    ],
+)
+
+package_group(
+    name = "client_side",
+    includes = [":both_parties"],
+    packages = ["//src/client/..."],
+)
+
+package_group(
+    name = "server_side",
+    includes = [":both_parties"],
+    packages = ["//src/server/..."],
+)

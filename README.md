@@ -42,6 +42,29 @@ bazel run -c opt //demo:build_index
 bazel run -c opt //demo:client_server_demo
 ```
 
+## Repository layout
+
+The client and the server are separate programs, and `src/` is split the
+same way:
+
+```text
+src/
+├── common/     linked by both: public parameters, wire messages, MPC protocols
+│   ├── he/         BFV parameters and serialization
+│   ├── pir/        PIR parameters and messages
+│   ├── mpc/        two-party sessions and secure top-k
+│   ├── protocol/   request/response messages and the channel
+│   └── io/, util/  file IO, quantization, randomness
+├── client/     client only: HE secret keys, PIR client, Client
+├── server/     server only: database, index, PIR server, QueryService, Server
+│   └── offline/    index build (k-means), run before serving
+└── e2e/        tests that run both parties in one process
+```
+
+Bazel enforces the split: targets in `src/client/` and `src/server/` are not
+visible to each other (`src/BUILD.bazel`). Only `src/e2e/`, `demo/` and
+`bench/` may use both sides.
+
 ## Dependencies
 
 All pinned in `MODULE.bazel` and fetched by Bazel; nothing is vendored.

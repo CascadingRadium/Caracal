@@ -3,7 +3,6 @@ common --registry=https://bcr.bazel.build
 common --registry=https://baidu.github.io/babylon/registry
 common --experimental_repo_remote_exec
 common --experimental_cc_shared_library
-build --nocheck_visibility
 build --incompatible_new_actions_api=false
 build --cxxopt=-std=c++17
 build --host_cxxopt=-std=c++17

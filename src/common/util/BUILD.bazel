@@ -1,0 +1,49 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# Generic helpers with no party-specific state.
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "quantize",
+    srcs = ["quantize.cpp"],
+    hdrs = ["quantize.hpp"],
+    copts = CARACAL_COPTS,
+    # std::round (libm); .bazelrc's static libstdc++ link line does not pull
+    # libm in on its own.
+    linkopts = ["-lm"],
+)
+
+cc_test(
+    name = "quantize_test",
+    srcs = ["quantize_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":quantize"],
+)
+
+cc_library(
+    name = "random",
+    srcs = ["random.cpp"],
+    hdrs = ["random.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_test(
+    name = "random_test",
+    srcs = ["random_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":random"],
+)
+
+cc_library(
+    name = "distance",
+    srcs = ["distance.cpp"],
+    hdrs = ["distance.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_test(
+    name = "distance_test",
+    srcs = ["distance_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":distance"],
+)

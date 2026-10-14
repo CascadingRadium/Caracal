@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "src/io/write_io.hpp"
+#include "src/common/io/write_io.hpp"
 
 namespace caracal::demo {
 
@@ -19,7 +19,7 @@ std::size_t ImportFvecs(const std::filesystem::path& fvecs,
   if (!in) {
     throw std::runtime_error("ImportFvecs: cannot open " + fvecs.string());
   }
-  io::WriteIO corpus(out);
+  common::io::WriteIO corpus(out);
 
   std::size_t dims = 0;
   std::size_t rows = 0;

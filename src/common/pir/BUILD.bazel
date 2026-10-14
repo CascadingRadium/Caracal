@@ -1,0 +1,16 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# PIR parameters and messages both sides agree on. The two halves are
+# //src/client:pir_client and //src/server:pir_server.
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "pir_params",
+    srcs = ["pir_params.cpp"],
+    hdrs = ["pir_params.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "@seal//:seal",
+    ],
+)

@@ -1,0 +1,22 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "query",
+    srcs = ["query.cpp"],
+    hdrs = ["query.hpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"],
+    deps = [
+        "//src/common/util:quantize",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "query_test",
+    srcs = ["query_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":query"],
+)

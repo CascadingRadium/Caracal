@@ -1,0 +1,25 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The wire protocol between client and server: messages and the channel
+# that carries them.
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "messages",
+    hdrs = ["messages.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_library(
+    name = "channel",
+    hdrs = ["channel.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [":messages"],
+)
+
+cc_test(
+    name = "channel_test",
+    srcs = ["channel_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [":channel"],
+)

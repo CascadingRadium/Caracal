@@ -1,0 +1,55 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# Offline index build, run by the server's operator before serving.
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "kmeans",
+    srcs = ["kmeans.cpp"],
+    hdrs = ["kmeans.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/util:distance",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+    ],
+)
+
+cc_library(
+    name = "capped_clusters",
+    srcs = ["capped_clusters.cpp"],
+    hdrs = ["capped_clusters.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/util:distance",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+    ],
+)
+
+cc_test(
+    name = "capped_clusters_test",
+    srcs = ["capped_clusters_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":capped_clusters",
+        ":kmeans",
+        "//src/common/util:distance",
+        "//src/common/util:random",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+    ],
+)
+
+cc_test(
+    name = "kmeans_test",
+    size = "medium",
+    srcs = ["kmeans_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":kmeans",
+        "//src/common/util:random",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+    ],
+)

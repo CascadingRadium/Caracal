@@ -14,10 +14,10 @@
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "src/api/query_service.hpp"
-#include "src/index/corpus.hpp"
-#include "src/utils/distance.hpp"
-#include "src/utils/random.hpp"
+#include "src/common/util/distance.hpp"
+#include "src/common/util/random.hpp"
+#include "src/server/index/corpus.hpp"
+#include "src/server/query_service.hpp"
 
 namespace {
 
@@ -43,8 +43,8 @@ int main(int argc, char** argv) {
 
     // ---- Init: map the file, copy the metadata, start serving.
     demo::Stopwatch open_time;
-    const api::QueryService service =
-        api::QueryService::Open(path, {.nprobe = kNprobe});
+    const server::QueryService service =
+        server::QueryService::Open(path, {.nprobe = kNprobe});
     const double open_seconds = open_time.Seconds();
     const double rss_after_open = demo::ResidentMb();
 
@@ -60,9 +60,9 @@ int main(int argc, char** argv) {
 
     // Queries: random vectors from a different seed than the database.
     const auto query_values =
-        utils::UniformTable(service.dims(), kNumQueries, /*seed=*/2026);
-    const index::Corpus queries =
-        index::Corpus::CreateTemp(service.dims(), query_values);
+        common::util::UniformTable(service.dims(), kNumQueries, /*seed=*/2026);
+    const server::index::Corpus queries =
+        server::index::Corpus::CreateTemp(service.dims(), query_values);
 
     // ---- API 1: search returns IDs only.
     const auto first = service.Search(queries.vector(0), kK);
@@ -80,8 +80,9 @@ int main(int argc, char** argv) {
     for (std::size_t i = 0; i < vectors.size(); ++i) {
       std::printf("  id %6u  ", top3[i]);
       PrintVector(vectors[i]);
-      std::printf("  dist^2 = %.3f\n", static_cast<double>(utils::L2Squared(
-                                           vectors[i], queries.vector(0))));
+      std::printf("  dist^2 = %.3f\n",
+                  static_cast<double>(
+                      common::util::L2Squared(vectors[i], queries.vector(0))));
     }
 
     // ---- Throughput.
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
       std::vector<std::pair<std::float32_t, std::uint32_t>> exact;
       exact.reserve(all.size());
       for (std::size_t i = 0; i < all.size(); ++i) {
-        exact.emplace_back(utils::L2Squared(all[i], queries.vector(q)),
+        exact.emplace_back(common::util::L2Squared(all[i], queries.vector(q)),
                            static_cast<std::uint32_t>(i));
       }
       std::partial_sort(exact.begin(), exact.begin() + kK, exact.end());

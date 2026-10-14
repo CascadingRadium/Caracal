@@ -1,0 +1,100 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# Tests that need both parties in one process: the client's keys and
+# ciphertexts against the server's computation. The only package under src/
+# that may depend on both //src/client and //src/server.
+
+cc_test(
+    name = "he_server_test",
+    srcs = ["he_server_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client:he_client",
+        "//src/common/he:bfv",
+        "//src/server:he_server",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "seal_pir_test",
+    srcs = ["seal_pir_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client:he_client",
+        "//src/client:pir_client",
+        "//src/common/he:bfv",
+        "//src/common/pir:pir_params",
+        "//src/server:he_server",
+        "//src/server:pir_server",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "snapshot_test",
+    srcs = ["snapshot_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client:he_client",
+        "//src/common/io:write_io",
+        "//src/common/util:quantize",
+        "//src/common/util:random",
+        "//src/server:he_server",
+        "//src/server/index",
+        "//src/server/index:corpus",
+        "//src/server/index/io:index_write",
+        "//src/server/offline:kmeans",
+        "//src/server/query",
+        "//src/server/snapshot",
+        "//src/server/snapshot:index_handle",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "query_service_test",
+    srcs = ["query_service_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client:he_client",
+        "//src/client:pir_client",
+        "//src/common/io:write_io",
+        "//src/common/pir:pir_params",
+        "//src/common/util:quantize",
+        "//src/common/util:random",
+        "//src/server:he_server",
+        "//src/server:pir_server",
+        "//src/server:query_service",
+        "//src/server/index",
+        "//src/server/index:corpus",
+        "//src/server/index/io:index_write",
+        "//src/server/offline:kmeans",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "client_server_test",
+    srcs = ["client_server_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client",
+        "//src/client:pir_client",
+        "//src/common/io:read_io",
+        "//src/common/io:write_io",
+        "//src/common/mpc:session",
+        "//src/common/pir:pir_params",
+        "//src/common/protocol:channel",
+        "//src/common/util:quantize",
+        "//src/common/util:random",
+        "//src/server",
+        "//src/server:pir_server",
+        "//src/server:query_service",
+        "//src/server/index",
+        "//src/server/index:corpus",
+        "//src/server/index/io:index_write",
+        "//src/server/offline:kmeans",
+        "//src/server/snapshot",
+    ],
+)

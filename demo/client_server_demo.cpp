@@ -10,16 +10,17 @@
 #include <vector>
 
 #include "demo/demo_util.hpp"
-#include "src/api/query_service.hpp"
-#include "src/index/corpus.hpp"
-#include "src/index/index.hpp"
-#include "src/mpc/session.hpp"
-#include "src/pir/seal_pir.hpp"
-#include "src/rpc/channel.hpp"
-#include "src/rpc/client.hpp"
-#include "src/rpc/server.hpp"
-#include "src/utils/quantize.hpp"
-#include "src/utils/random.hpp"
+#include "src/client/client.hpp"
+#include "src/client/pir_client.hpp"
+#include "src/common/mpc/session.hpp"
+#include "src/common/protocol/channel.hpp"
+#include "src/common/util/quantize.hpp"
+#include "src/common/util/random.hpp"
+#include "src/server/index/corpus.hpp"
+#include "src/server/index/index.hpp"
+#include "src/server/pir_server.hpp"
+#include "src/server/query_service.hpp"
+#include "src/server/server.hpp"
 
 namespace {
 
@@ -38,25 +39,26 @@ constexpr std::size_t kPirFetches = 4;
 // both, after the threads finish, to check the protocol; neither party ever
 // sees the other's half.
 struct Outcome {
-  std::optional<rpc::CentroidShareTable> client_half;  // client thread writes
-  std::vector<std::uint32_t> selected_labels;          // client thread writes
-  std::vector<rpc::ListShare> fetched;                 // client thread writes
-  std::size_t pir_element_size = 0;                    // client thread writes
+  std::optional<client::CentroidShareTable>
+      client_half;                             // client thread writes
+  std::vector<std::uint32_t> selected_labels;  // client thread writes
+  std::vector<client::ListShare> fetched;      // client thread writes
+  std::size_t pir_element_size = 0;            // client thread writes
   // Copied at EndQuery, just before the server destroys it.
-  std::optional<rpc::PendingQuery> server_half;  // server thread writes
+  std::optional<server::PendingQuery> server_half;  // server thread writes
 };
 
-void ServerMain(rpc::Channel& channel,
+void ServerMain(common::protocol::Channel& channel,
                 std::shared_ptr<yacl::link::Context> mpc_link,
                 const std::filesystem::path& path, Outcome& outcome) {
   try {
     demo::Stopwatch open_time;
-    rpc::Server server(api::QueryService::Open(path, {.nprobe = 32}), channel,
-                       std::move(mpc_link));
+    server::Server server(server::QueryService::Open(path, {.nprobe = 32}),
+                          channel, std::move(mpc_link));
     Log("server", "opened %s in %.3f s serving\n", path.c_str(),
         open_time.Seconds());
 
-    server.set_query_observer([&outcome](const rpc::PendingQuery& query) {
+    server.set_query_observer([&outcome](const server::PendingQuery& query) {
       outcome.server_half = query;
     });
     const std::size_t answered = server.Run();
@@ -75,24 +77,25 @@ std::string Ids(const std::vector<std::uint32_t>& ids) {
   return out;
 }
 
-void ClientMain(rpc::Channel& channel,
+void ClientMain(common::protocol::Channel& channel,
                 std::shared_ptr<yacl::link::Context> mpc_link,
                 Outcome& outcome) {
   try {
-    rpc::Client client(channel, std::move(mpc_link));  // makes a BFV key pair
+    client::Client client(channel,
+                          std::move(mpc_link));  // makes a BFV key pair
     Log("client",
         "HE ready: BFV N=%zu, log2 q=%d, t=2^%zu, public key %zu bytes\n",
         client.he().poly_degree(), client.he().coeff_modulus_bits(),
         client.he().params().plain_bits, client.he().public_key_bytes().size());
 
-    const rpc::DatabaseInfo info = client.Info();
+    const common::protocol::DatabaseInfo info = client.Info();
     Log("client", "Info -> %zu vectors x %zu dims, %zu lists, nprobe %zu\n",
         info.num_vectors, info.dims, info.num_lists, info.nprobe);
 
     const auto query_values =
-        utils::UniformTable(info.dims, kNumQueries, /*seed=*/2026);
-    const index::Corpus queries =
-        index::Corpus::CreateTemp(info.dims, query_values);
+        common::util::UniformTable(info.dims, kNumQueries, /*seed=*/2026);
+    const server::index::Corpus queries =
+        server::index::Corpus::CreateTemp(info.dims, query_values);
     std::vector<std::uint32_t> first;
     for (std::size_t q = 0; q < queries.size(); ++q) {
       const auto ids = client.Search(queries.vector(q), kK);
@@ -126,7 +129,7 @@ void ClientMain(rpc::Channel& channel,
 
     // ---- Private step 1 (Panther step 2): secret-shared centroid distances.
     demo::Stopwatch step_time;
-    rpc::CentroidShareTable table =
+    client::CentroidShareTable table =
         client.CentroidDistanceShares(queries.vector(0));
     Log("client",
         "CentroidDistanceShares(query 0) -> %zu rows in %.3f s, sent "
@@ -159,7 +162,7 @@ void ClientMain(rpc::Channel& channel,
       demo::Stopwatch pir_time;
       outcome.fetched.push_back(
           client.SelectSingle(outcome.selected_labels[i]));
-      const rpc::ListShare& got = outcome.fetched.back();
+      const client::ListShare& got = outcome.fetched.back();
       Log("client",
           "SelectSingle(label %u) -> my share of the list in %.3f s%s, "
           "sent %.2f MB, received %.2f MB\n",
@@ -175,7 +178,7 @@ void ClientMain(rpc::Channel& channel,
     try {
       const std::vector<std::float32_t> wrong(3, 0.0F32);
       (void)client.Search(wrong, kK);
-    } catch (const rpc::ServerError& e) {
+    } catch (const client::ServerError& e) {
       Log("client", "Search(wrong dims) -> server error: %s\n", e.what());
     }
 
@@ -196,14 +199,14 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
     Log("main", "no private-step output to verify\n");
     return;
   }
-  const rpc::CentroidShareTable& c = *outcome.client_half;
-  const rpc::PendingQuery& s = *outcome.server_half;
-  const index::Index index(path);
+  const client::CentroidShareTable& c = *outcome.client_half;
+  const server::PendingQuery& s = *outcome.server_half;
+  const server::index::Index index(path);
   const auto query_values =
-      utils::UniformTable(index.dims(), kNumQueries, /*seed=*/2026);
-  const index::Corpus queries =
-      index::Corpus::CreateTemp(index.dims(), query_values);
-  const auto q8 = utils::Quantize8(queries.vector(0));
+      common::util::UniformTable(index.dims(), kNumQueries, /*seed=*/2026);
+  const server::index::Corpus queries =
+      server::index::Corpus::CreateTemp(index.dims(), query_values);
+  const auto q8 = common::util::Quantize8(queries.vector(0));
   const std::uint64_t t = std::uint64_t{1} << 24;
 
   const std::size_t m = c.labels.size();
@@ -214,7 +217,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
                 s.centroid_distance_shares[row]) &
                (t - 1);
     const auto c8 =
-        utils::Quantize8(index.centroid(s.snapshot.real_list_id(row)));
+        common::util::Quantize8(index.centroid(s.snapshot.real_list_id(row)));
     want[row] = 0;
     for (std::size_t j = 0; j < q8.size(); ++j) {
       const std::int64_t diff = std::int64_t{q8[j]} - std::int64_t{c8[j]};
@@ -275,7 +278,7 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   // packed in plaintext.
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;
-  const std::uint64_t pt = std::uint64_t{1} << pir::kPirPlainBits;
+  const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;
   std::uint64_t pir_max_err = 0;
   std::size_t pir_exact = 0;
   for (std::size_t i = 0; i < outcome.fetched.size(); ++i) {
@@ -301,14 +304,17 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
 int main(int argc, char** argv) {
   const auto path = demo::ResolvePath(argc, argv);
 
-  rpc::Channel channel;                          // requests and responses
-  auto mpc_links = mpc::MakeInMemoryLinkPair();  // secure two-party computation
+  common::protocol::Channel channel;  // requests and responses
+  auto mpc_links =
+      common::mpc::MakeInMemoryLinkPair();  // secure two-party computation
   Outcome outcome;
   Log("main", "starting server and client threads\n");
-  std::thread server(
-      [&] { ServerMain(channel, mpc_links[mpc::kServerRank], path, outcome); });
-  std::thread client(
-      [&] { ClientMain(channel, mpc_links[mpc::kClientRank], outcome); });
+  std::thread server([&] {
+    ServerMain(channel, mpc_links[common::mpc::kServerRank], path, outcome);
+  });
+  std::thread client([&] {
+    ClientMain(channel, mpc_links[common::mpc::kClientRank], outcome);
+  });
 
   client.join();
   server.join();

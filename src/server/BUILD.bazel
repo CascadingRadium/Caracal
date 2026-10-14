@@ -1,0 +1,67 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The server binary's code. Holds the database and only the client's public
+# keys; never visible to src/client (see //src:BUILD.bazel).
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "he_server",
+    srcs = ["he_server.cpp"],
+    hdrs = ["he_server.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "pir_server",
+    srcs = ["pir_server.cpp"],
+    hdrs = ["pir_server.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_server",
+        "//src/common/he:bfv",
+        "//src/common/pir:pir_params",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "query_service",
+    srcs = ["query_service.cpp"],
+    hdrs = ["query_service.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_server",
+        ":pir_server",
+        "//src/server/index:cluster",
+        "//src/server/index",
+        "//src/server/query",
+        "//src/server/snapshot",
+        "//src/server/snapshot:index_handle",
+        "@seal//:seal",
+    ],
+)
+
+cc_library(
+    name = "server",
+    srcs = ["server.cpp"],
+    hdrs = ["server.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he_server",
+        ":pir_server",
+        ":query_service",
+        "//src/common/he:bfv",
+        "//src/common/mpc:secure_topk",
+        "//src/common/mpc:session",
+        "//src/common/pir:pir_params",
+        "//src/common/protocol:channel",
+        "//src/common/protocol:messages",
+        "//src/server/query",
+        "//src/server/snapshot",
+        "@seal//:seal",
+    ],
+)

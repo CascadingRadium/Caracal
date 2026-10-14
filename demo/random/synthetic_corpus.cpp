@@ -7,7 +7,7 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/io/write_io.hpp"
+#include "src/common/io/write_io.hpp"
 
 namespace caracal::demo {
 
@@ -27,7 +27,7 @@ void GenerateCorpus(const std::filesystem::path& out, std::size_t dims,
     throw std::length_error("GenerateCorpus: dims * num_vecs overflows size_t");
   }
 
-  io::WriteIO corpus(out);
+  common::io::WriteIO corpus(out);
   std::mt19937_64 rng(seed);
   std::uniform_real_distribution<float> uniform(0.0F, 1.0F);
 
