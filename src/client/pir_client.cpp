@@ -13,7 +13,6 @@ namespace {
 
 using common::pir::kPirPolyDegree;
 
-// Multiplies every coefficient of `ct` by 2^-log2 mod each prime.
 void MultiplyByInversePowerOfTwo(seal::Ciphertext& ct,
                                  const seal::SEALContext& context,
                                  std::size_t log2) {
@@ -84,8 +83,6 @@ std::vector<std::uint32_t> PirClient::DecodeReply(
 
   std::vector<std::uint32_t> share(len);
   for (std::size_t s = 0; s < slices; ++s) {
-    // Layer 1 decrypts to the two polynomials of a layer-0 ciphertext at its
-    // last level (the first one masked by the server).
     seal::Ciphertext inner(context0, last0);
     inner.resize(context0, last0, 2);
     for (std::size_t poly = 0; poly < 2; ++poly) {

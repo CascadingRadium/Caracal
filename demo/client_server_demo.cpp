@@ -29,23 +29,15 @@ using demo::Log;
 
 constexpr std::size_t kK = 10;
 constexpr std::size_t kNumQueries = 5;
-constexpr std::size_t kNprobe = 32;   // lists to select (k of ApproxTopK)
-constexpr std::size_t kNumBins = 64;  // stage-1 bins
-// Lists fetched by PIR. The protocol fetches all kNprobe selected lists; the
-// demo fetches the first few to keep the run short.
+constexpr std::size_t kNprobe = 32;
+constexpr std::size_t kNumBins = 64;
 constexpr std::size_t kPirFetches = 4;
-
-// What each party ends up holding after the private steps. Only main reads
-// both, after the threads finish, to check the protocol; neither party ever
-// sees the other's half.
 struct Outcome {
-  std::optional<client::CentroidShareTable>
-      client_half;                             // client thread writes
-  std::vector<std::uint32_t> selected_labels;  // client thread writes
-  std::vector<client::ListShare> fetched;      // client thread writes
-  std::size_t pir_element_size = 0;            // client thread writes
-  // Copied at EndQuery, just before the server destroys it.
-  std::optional<server::PendingQuery> server_half;  // server thread writes
+  std::optional<client::CentroidShareTable> client_half;
+  std::vector<std::uint32_t> selected_labels;
+  std::vector<client::ListShare> fetched;
+  std::size_t pir_element_size = 0;
+  std::optional<server::PendingQuery> server_half;
 };
 
 void ServerMain(common::protocol::Channel& channel,
@@ -192,8 +184,6 @@ void ClientMain(common::protocol::Channel& channel,
   }
 }
 
-// Combines both halves and compares with plaintext distances on the same
-// 8-bit quantized values. A check of the protocol, not part of it.
 void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   if (!outcome.client_half || !outcome.server_half) {
     Log("main", "no private-step output to verify\n");
@@ -244,8 +234,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
       m, static_cast<unsigned long long>(max_err),
       nearest(got) == nearest(want) ? "match" : "DIFFER");
 
-  // The selection must be exactly ApproxTopK's two-stage bin minimum over the
-  // shared distances (item i -> bin i % bins).
   auto bin_min = [](const std::vector<std::uint64_t>& v, std::size_t bins) {
     std::vector<std::uint64_t> mins(bins, UINT64_MAX);
     for (std::size_t i = 0; i < v.size(); ++i) {
@@ -258,7 +246,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
   for (std::size_t i = 0; exact && i < kNprobe; ++i) {
     exact = got[outcome.selected_labels[i]] == expected[i];
   }
-  // How approximate: overlap with the true nprobe nearest lists.
   std::vector<std::size_t> order(m);
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::partial_sort(
@@ -273,9 +260,6 @@ void Verify(const Outcome& outcome, const std::filesystem::path& path) {
       "check: selected labels %s the secure bin minima; %zu of the "
       "true %zu nearest lists selected (approximate top-k)\n",
       exact ? "are exactly" : "are NOT", overlap, kNprobe);
-
-  // PIR: client share + server share of each fetched list vs. the list
-  // packed in plaintext.
   const auto lists = s.snapshot.pack_lists();
   const std::size_t len = outcome.pir_element_size;
   const std::uint64_t pt = std::uint64_t{1} << common::pir::kPirPlainBits;

@@ -12,9 +12,6 @@
 namespace caracal::demo {
 
 inline constexpr const char* kDefaultIndexPath = "/tmp/caracal_demo/index.bin";
-
-// `bazel run` starts binaries inside the runfiles tree, so a relative path is
-// resolved against the directory `bazel run` was invoked from instead.
 inline std::filesystem::path ResolveRelative(std::filesystem::path path) {
   if (path.is_relative()) {
     if (const char* dir = std::getenv("BUILD_WORKING_DIRECTORY")) {
@@ -24,12 +21,10 @@ inline std::filesystem::path ResolveRelative(std::filesystem::path path) {
   return path;
 }
 
-// The index path: argv[1], or kDefaultIndexPath.
 inline std::filesystem::path ResolvePath(int argc, char** argv) {
   return ResolveRelative(argc > 1 ? argv[1] : kDefaultIndexPath);
 }
 
-// Resident memory of this process in MB, from /proc (Linux), or -1.
 inline double ResidentMb() {
   std::ifstream status("/proc/self/status");
   std::string key;
@@ -44,8 +39,6 @@ inline double ResidentMb() {
   return -1.0;
 }
 
-// printf that prefixes `who` and holds a lock, so lines from different
-// threads never interleave mid-line.
 template <typename... Args>
 void Log(const char* who, const char* format, Args... args) {
   static std::mutex mu;

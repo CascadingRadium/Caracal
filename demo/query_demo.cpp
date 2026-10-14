@@ -1,11 +1,3 @@
-// Online step: spins up the query layer on an index built by build_index and
-// exercises both APIs.
-//
-//   bazel run -c opt //demo:query_demo -- [index_path]
-//
-// Shows that opening the index copies only the metadata (resident memory
-// barely moves) while the vectors are served from the memory-mapped file.
-
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

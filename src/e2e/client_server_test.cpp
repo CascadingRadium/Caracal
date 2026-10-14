@@ -1,5 +1,3 @@
-// Client and Server on separate threads, talking only through a Channel.
-
 #include <algorithm>
 #include <array>
 #include <chrono>
