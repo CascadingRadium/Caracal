@@ -1,5 +1,3 @@
-// Parameters follow OpenPanther's DisClient (experimental/panther/protocol/
-// dist_cmp.cc); this file is written independently, not adapted from it.
 #include "src/utils/he_client.hpp"
 
 #include <algorithm>

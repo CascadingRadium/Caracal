@@ -6,7 +6,6 @@
 namespace caracal::utils {
 
 std::uint32_t Quantize8(std::float32_t x) {
-  // std::clamp passes NaN through, and casting NaN to an integer is UB.
   if (std::isnan(x)) {
     return 0;
   }
