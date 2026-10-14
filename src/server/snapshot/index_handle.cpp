@@ -42,8 +42,8 @@ Snapshot IndexHandle::NewSnapshot() const {
     std::lock_guard lock(seeded_->mu);
     std::shuffle(perm.begin(), perm.end(), seeded_->rng);
   } else {
-    std::random_device device;
-    std::shuffle(perm.begin(), perm.end(), device);
+    common::util::AesCtrRng rng;
+    std::shuffle(perm.begin(), perm.end(), rng);
   }
   return Snapshot(index_, quantized_, std::move(perm));
 }

@@ -1,4 +1,4 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 # Generic helpers with no party-specific state.
 package(default_visibility = ["//visibility:public"])
@@ -25,6 +25,13 @@ cc_library(
     srcs = ["random.cpp"],
     hdrs = ["random.hpp"],
     copts = CARACAL_COPTS,
+    # yacl's crypto pulls in libm symbols; .bazelrc's static libstdc++ link
+    # line does not pull libm in on its own.
+    linkopts = ["-lm"],
+    deps = [
+        "@yacl//yacl/crypto/block_cipher:symmetric_crypto",
+        "@yacl//yacl/crypto/rand",
+    ],
 )
 
 cc_test(
@@ -53,6 +60,7 @@ cc_library(
     srcs = ["parallel.cpp"],
     hdrs = ["parallel.hpp"],
     copts = CARACAL_COPTS,
+    linkopts = CARACAL_OPENMP_LINKOPTS,
 )
 
 cc_test(

@@ -2,9 +2,11 @@
 
 #include <array>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <random>
 #include <stdfloat>
 #include <type_traits>
 #include <variant>
@@ -18,6 +20,11 @@
 #include "src/common/pir/pir_params.hpp"
 #include "src/common/protocol/messages.hpp"
 #include "src/common/util/quantize.hpp"
+#include "src/common/util/random.hpp"
+
+#ifndef _OPENMP
+#error "Caracal requires OpenMP: build with -fopenmp (CARACAL_COPTS)"
+#endif
 
 namespace caracal::asserts {
 
@@ -107,5 +114,6 @@ static_assert(
             protocol::FetchListsRequest, protocol::NearestPointsRequest>>);
 
 static_assert(client::kDefaultFetchParallelism >= 1);
+static_assert(std::uniform_random_bit_generator<common::util::AesCtrRng>);
 
 }  // namespace caracal::asserts

@@ -51,6 +51,7 @@ cc_library(
         "//src/common/pir:pir_params",
         "//src/common/protocol:messages",
         "//src/common/util:quantize",
+        "//src/common/util:random",
         "//src/common/pir:pack_layout",
         "@seal",
     ],

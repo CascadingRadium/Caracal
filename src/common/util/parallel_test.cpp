@@ -21,7 +21,6 @@ namespace {
     }                                                                       \
   } while (false)
 
-using caracal::common::util::EffectiveWorkers;
 using caracal::common::util::ParallelFor;
 
 void TestRunsEveryIndexOnce() {
@@ -39,7 +38,7 @@ void TestUsesSeveralThreads() {
   std::mutex mu;
   std::set<std::thread::id> seen;
   std::atomic<int> waiting{0};
-  const std::size_t n = EffectiveWorkers(2, 2);
+  const std::size_t n = std::thread::hardware_concurrency() == 1 ? 1 : 2;
   ParallelFor(2, 2, [&](std::size_t) {
     {
       std::lock_guard lock(mu);
@@ -54,11 +53,20 @@ void TestUsesSeveralThreads() {
   CHECK(seen.size() == n);
 }
 
+std::size_t ThreadsUsed(std::size_t count, std::size_t workers) {
+  std::mutex mu;
+  std::set<std::thread::id> seen;
+  ParallelFor(count, workers, [&](std::size_t) {
+    std::lock_guard lock(mu);
+    seen.insert(std::this_thread::get_id());
+  });
+  return seen.size();
+}
+
 void TestWorkerCount() {
-  CHECK(EffectiveWorkers(10, 4) <= 4);
-  CHECK(EffectiveWorkers(3, 8) <= 3);
-  CHECK(EffectiveWorkers(0, 4) == 1);
-  CHECK(EffectiveWorkers(10, 1) == 1);
+  CHECK(ThreadsUsed(10, 4) <= 4);
+  CHECK(ThreadsUsed(3, 8) <= 3);
+  CHECK(ThreadsUsed(10, 1) == 1);
 }
 
 void TestRethrowsFirstError() {

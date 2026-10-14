@@ -1,4 +1,4 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 package(default_visibility = ["//src:server_side"])
 
@@ -79,6 +79,7 @@ cc_library(
     srcs = ["kmeans.cpp"],
     hdrs = ["kmeans.hpp"],
     copts = CARACAL_COPTS,
+    linkopts = CARACAL_OPENMP_LINKOPTS,
     deps = [
         ":cluster",
         ":corpus",

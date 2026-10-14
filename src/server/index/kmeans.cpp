@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <span>
 #include <stdexcept>
@@ -226,49 +227,70 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
     std::size_t first_list;
     std::size_t num_lists;
   };
-  std::vector<Node> pending;
-  pending.push_back(
+  std::vector<Node> level;
+  level.push_back(
       {.ids = std::vector<std::uint32_t>(n), .first_list = 0, .num_lists = t});
-  std::iota(pending.back().ids.begin(), pending.back().ids.end(),
-            std::uint32_t{0});
+  std::iota(level.back().ids.begin(), level.back().ids.end(), std::uint32_t{0});
 
-  std::mt19937_64 rng(options_.seed);
+  // One level of the hierarchy at a time. Sibling nodes are independent and
+  // split in parallel; each has its own generator, seeded from the seed and
+  // the lists it owns, so the result does not depend on the thread count. A
+  // level with one node leaves its threads to SplitBalanced's loops.
   std::vector<std::vector<std::uint32_t>> members(t);
-  while (!pending.empty()) {
-    Node node = std::move(pending.back());
-    pending.pop_back();
-    if (node.num_lists == 1) {
-      members[node.first_list] = std::move(node.ids);
-      continue;
-    }
-    // Child c owns a contiguous range of the node's lists; its size is
-    // theirs.
-    const std::size_t k = std::min(options_.branching, node.num_lists);
-    std::vector<std::size_t> child_first(k);
-    std::vector<std::size_t> child_lists(k);
-    std::vector<std::size_t> child_size(k, 0);
-    std::size_t next = node.first_list;
-    for (std::size_t c = 0; c < k; ++c) {
-      child_first[c] = next;
-      child_lists[c] = node.num_lists / k + (c < node.num_lists % k ? 1 : 0);
-      for (std::size_t j = 0; j < child_lists[c]; ++j) {
-        child_size[c] += list_size[next + j];
+  while (!level.empty()) {
+    std::vector<std::vector<Node>> next(level.size());
+#pragma omp parallel for schedule(dynamic, 1) if (level.size() > 1)
+    for (std::size_t x = 0; x < level.size(); ++x) {
+      Node& node = level[x];
+      if (node.num_lists == 1) {
+        members[node.first_list] = std::move(node.ids);
+        continue;
       }
-      next += child_lists[c];
+      // Child c owns a contiguous range of the node's lists; its size is
+      // theirs.
+      const std::size_t k = std::min(options_.branching, node.num_lists);
+      std::vector<std::size_t> child_first(k);
+      std::vector<std::size_t> child_lists(k);
+      std::vector<std::size_t> child_size(k, 0);
+      std::size_t list = node.first_list;
+      for (std::size_t c = 0; c < k; ++c) {
+        child_first[c] = list;
+        child_lists[c] = node.num_lists / k + (c < node.num_lists % k ? 1 : 0);
+        for (std::size_t j = 0; j < child_lists[c]; ++j) {
+          child_size[c] += list_size[list + j];
+        }
+        list += child_lists[c];
+      }
+      std::seed_seq seq{static_cast<std::uint32_t>(options_.seed),
+                        static_cast<std::uint32_t>(options_.seed >> 32),
+                        static_cast<std::uint32_t>(node.first_list),
+                        static_cast<std::uint32_t>(node.num_lists)};
+      std::mt19937_64 rng(seq);
+      std::vector<std::vector<std::uint32_t>> children = SplitBalanced(
+          corpus, node.ids, child_size, options_.max_iterations, rng);
+      for (std::size_t c = 0; c < k; ++c) {
+        next[x].push_back({.ids = std::move(children[c]),
+                           .first_list = child_first[c],
+                           .num_lists = child_lists[c]});
+      }
     }
-    std::vector<std::vector<std::uint32_t>> children = SplitBalanced(
-        corpus, node.ids, child_size, options_.max_iterations, rng);
-    for (std::size_t c = k; c-- > 0;) {
-      pending.push_back({.ids = std::move(children[c]),
-                         .first_list = child_first[c],
-                         .num_lists = child_lists[c]});
+    level.clear();
+    for (std::vector<Node>& nodes : next) {
+      for (Node& node : nodes) {
+        level.push_back(std::move(node));
+      }
     }
   }
 
+  std::vector<std::optional<Cluster>> built(t);
+#pragma omp parallel for schedule(dynamic, 64)
+  for (std::size_t j = 0; j < t; ++j) {
+    built[j].emplace(MakeCluster(std::move(members[j]), corpus));
+  }
   std::vector<Cluster> clusters;
   clusters.reserve(t);
-  for (std::vector<std::uint32_t>& list : members) {
-    clusters.push_back(MakeCluster(std::move(list), corpus));
+  for (std::optional<Cluster>& cluster : built) {
+    clusters.push_back(std::move(*cluster));
   }
   return clusters;
 }
