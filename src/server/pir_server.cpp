@@ -1,10 +1,16 @@
 #include "src/server/pir_server.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "seal/util/polyarithsmallmod.h"
+#include "seal/util/uintarithsmallmod.h"
 
 namespace caracal::server {
 
@@ -47,51 +53,102 @@ seal::Plaintext PolyToPlaintext(const seal::Ciphertext& ct, std::size_t poly,
   return pt;
 }
 
+using Uint128 = unsigned __int128;
+
+template <typename Acc>
+std::size_t TermsBeforeFold(std::uint64_t q) {
+  const Uint128 max = std::numeric_limits<Acc>::max();
+  const Uint128 square = Uint128{q - 1} * (q - 1);
+  return static_cast<std::size_t>(
+      std::min<Uint128>((max - (q - 1)) / square, Uint128{SIZE_MAX}));
+}
+
+std::uint64_t Reduce(std::uint64_t value, const seal::Modulus& modulus) {
+  return seal::util::barrett_reduce_64(value, modulus);
+}
+
+std::uint64_t Reduce(Uint128 value, const seal::Modulus& modulus) {
+  const std::uint64_t words[2] = {static_cast<std::uint64_t>(value),
+                                  static_cast<std::uint64_t>(value >> 64)};
+  return seal::util::barrett_reduce_128(words, modulus);
+}
+
+template <typename Acc>
+void MultiplyAccumulate(std::span<const std::uint64_t* const> lhs,
+                        std::span<const std::uint64_t* const> rhs,
+                        const seal::Modulus& modulus, std::span<Acc> acc,
+                        std::uint64_t* out) {
+  const std::size_t n = acc.size();
+  const std::size_t fold = TermsBeforeFold<Acc>(modulus.value());
+  std::fill(acc.begin(), acc.end(), Acc{0});
+  std::size_t pending = 0;
+  for (std::size_t t = 0; t < lhs.size(); ++t) {
+    if (pending == fold) {
+      for (std::size_t i = 0; i < n; ++i) {
+        acc[i] = Reduce(acc[i], modulus);
+      }
+      pending = 0;
+    }
+    const std::uint64_t* a = lhs[t];
+    const std::uint64_t* b = rhs[t];
+    if constexpr (std::is_same_v<Acc, std::uint64_t>) {
+      for (std::size_t i = 0; i < n; ++i) {
+        acc[i] += static_cast<std::uint64_t>(static_cast<std::uint32_t>(a[i])) *
+                  static_cast<std::uint32_t>(b[i]);
+      }
+    } else {
+      for (std::size_t i = 0; i < n; ++i) {
+        acc[i] += static_cast<Uint128>(a[i]) * b[i];
+      }
+    }
+    ++pending;
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    out[i] = Reduce(acc[i], modulus);
+  }
+}
+
 seal::Ciphertext DotProductWords(std::span<const seal::Ciphertext> cts,
                                  std::span<const std::uint64_t* const> pts,
                                  const seal::Evaluator& evaluator,
                                  const HeServer& he) {
+  const seal::parms_id_type parms_id = cts.front().parms_id();
   const std::vector<seal::Modulus>& moduli =
-      he.context()
-          .get_context_data(cts.front().parms_id())
-          ->parms()
-          .coeff_modulus();
+      he.context().get_context_data(parms_id)->parms().coeff_modulus();
   const std::size_t n = kPirPolyDegree;
-  const auto multiply = [&](const seal::Ciphertext& ct, const std::uint64_t* pt,
-                            seal::Ciphertext& destination) {
-    for (std::size_t k = 0; k < ct.size(); ++k) {
-      for (std::size_t l = 0; l < moduli.size(); ++l) {
-        seal::util::dyadic_product_coeffmod(ct.data(k) + l * n, pt + l * n, n,
-                                            moduli[l],
-                                            destination.data(k) + l * n);
-      }
-    }
-  };
-  seal::Ciphertext acc;
-  seal::Ciphertext term;
-  bool have = false;
+  std::vector<std::size_t> terms;
+  terms.reserve(cts.size());
   for (std::size_t i = 0; i < cts.size(); ++i) {
-    if (pts[i] == nullptr) {
-      continue;
+    if (pts[i] != nullptr) {
+      terms.push_back(i);
     }
-    if (!have) {
-      acc = cts[i];
-      multiply(acc, pts[i], acc);
-      have = true;
-      continue;
-    }
-    if (term.size() == 0) {
-      term = cts[i];
-    }
-    multiply(cts[i], pts[i], term);
-    for (std::size_t k = 0; k < acc.size(); ++k) {
-      for (std::size_t l = 0; l < moduli.size(); ++l) {
-        seal::util::add_poly_coeffmod(acc.data(k) + l * n, term.data(k) + l * n,
-                                      n, moduli[l], acc.data(k) + l * n);
+  }
+  if (terms.empty()) {
+    return he.EncryptZero(he.context().first_parms_id());
+  }
+  const std::size_t polys = cts[terms.front()].size();
+  seal::Ciphertext acc(he.context(), parms_id);
+  acc.resize(he.context(), parms_id, polys);
+  acc.is_ntt_form() = true;
+  std::vector<const std::uint64_t*> lhs(terms.size());
+  std::vector<const std::uint64_t*> rhs(terms.size());
+  std::vector<std::uint64_t> narrow(n);
+  std::vector<Uint128> wide(n);
+  for (std::size_t k = 0; k < polys; ++k) {
+    for (std::size_t l = 0; l < moduli.size(); ++l) {
+      for (std::size_t t = 0; t < terms.size(); ++t) {
+        lhs[t] = cts[terms[t]].data(k) + l * n;
+        rhs[t] = pts[terms[t]] + l * n;
+      }
+      std::uint64_t* out = acc.data(k) + l * n;
+      if (moduli[l].bit_count() <= 32) {
+        MultiplyAccumulate<std::uint64_t>(lhs, rhs, moduli[l], narrow, out);
+      } else {
+        MultiplyAccumulate<Uint128>(lhs, rhs, moduli[l], wide, out);
       }
     }
   }
-  if (!have || acc.is_transparent()) {
+  if (acc.is_transparent()) {
     return he.EncryptZero(he.context().first_parms_id());
   }
   evaluator.transform_from_ntt_inplace(acc);
