@@ -28,7 +28,7 @@ privately against the server. The server's directory is `/opt/caracal`.
 docker compose up
 ```
 
-### Build an index (server)
+#### Build an index (server)
 
 ```bash
 curl -X POST caracal-server:8081/api/index/create -d '{"index": "demo"}' # Create an index named "demo"
@@ -37,7 +37,7 @@ curl -X POST caracal-server:8081/api/index/ingest \
 curl -X POST localhost:8081/api/index/rebuild -d '{"index": "demo"}' # Rebuild the index after ingest
 ```
 
-### Search an index (client)
+#### Search an index (client)
 
 ```bash
 curl -X POST caracal-client:8080/api/index/search \
