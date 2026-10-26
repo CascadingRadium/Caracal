@@ -9,6 +9,9 @@ load("//bazel:copts.bzl", "CARACAL_COPTS")
 #   src/server/  only the server binary: the database, the index, the
 #                client's public keys, PIR server, k-means index build.
 #   src/e2e/     tests that run both parties in one process.
+#   */grpc/      the deployment transport: wire formats and the MPC link
+#                over gRPC in common/grpc, each binary's side (and the two
+#                deployable binaries) in client/grpc and server/grpc.
 #
 # Client and server code may not depend on each other; Bazel enforces it
 # through the visibility groups below. Only code that plays both parties in

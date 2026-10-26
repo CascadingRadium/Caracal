@@ -1,0 +1,58 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
+
+# The deployable client: connects to the server over gRPC and serves
+# POST /search (JSON {"vector": [...], "k": n} -> {"ids": [...]}) over HTTP.
+package(default_visibility = ["//src:client_side"])
+
+cc_library(
+    name = "remote_server",
+    srcs = ["remote_server.cpp"],
+    hdrs = ["remote_server.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/grpc:caracal_cc_grpc",
+        "//src/common/grpc:convert",
+        "//src/common/grpc:mpc_channel",
+        "//src/common/mpc:session",
+        "//src/common/protocol:channel",
+        "@com_github_grpc_grpc//:grpc++",
+        "@yacl//yacl/link:context",
+    ],
+)
+
+cc_library(
+    name = "private_searcher",
+    srcs = ["private_searcher.cpp"],
+    hdrs = ["private_searcher.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":remote_server",
+        "//src/client",
+        "//src/common/protocol:messages",
+    ],
+)
+
+cc_library(
+    name = "http_service",
+    srcs = ["http_service.cpp"],
+    hdrs = ["http_service.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":private_searcher",
+        "//src/common/grpc:http_cc_proto",
+        "@brpc",
+    ],
+)
+
+cc_binary(
+    name = "caracal_client",
+    srcs = ["main.cpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        ":http_service",
+        ":private_searcher",
+        "//src/common/grpc:flags",
+        "@brpc",
+    ],
+)

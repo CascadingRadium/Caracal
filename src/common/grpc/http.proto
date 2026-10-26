@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package caracal.common.grpc.pb;
+
+option cc_generic_services = true;
+
+message SearchRequest {
+  repeated float vector = 1;
+  uint32 k = 2;
+}
+
+message SearchResponse {
+  repeated uint32 ids = 1;
+}
+
+service Http {
+  rpc Search(SearchRequest) returns (SearchResponse);
+}

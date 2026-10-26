@@ -112,3 +112,24 @@ cc_test(
         "//src/server/snapshot",
     ],
 )
+
+# The deployment transport end to end: the gRPC server on a localhost port,
+# the client's PrivateSearcher and RemoteServer against it.
+cc_test(
+    name = "grpc_test",
+    size = "medium",
+    srcs = ["grpc_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client",
+        "//src/client/grpc:private_searcher",
+        "//src/client/grpc:remote_server",
+        "//src/common/util:random",
+        "//src/server/grpc:caracal_service",
+        "//src/server/index:corpus",
+        "//src/server/index:kmeans",
+        "//src/server/index/io:index_write",
+        "//src/testing:check",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)

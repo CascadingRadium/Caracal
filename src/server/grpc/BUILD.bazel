@@ -1,0 +1,35 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
+
+# The deployable server: serves the private-search protocol over gRPC to one
+# client at a time.
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "caracal_service",
+    srcs = ["caracal_service.cpp"],
+    hdrs = ["caracal_service.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/grpc:caracal_cc_grpc",
+        "//src/common/grpc:convert",
+        "//src/common/grpc:mpc_channel",
+        "//src/common/mpc:session",
+        "//src/common/protocol:channel",
+        "//src/server",
+        "//src/server:query_service",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_binary(
+    name = "caracal_server",
+    srcs = ["main.cpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        ":caracal_service",
+        "//src/common/grpc:flags",
+        "//src/server:query_service",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)

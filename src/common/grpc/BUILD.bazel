@@ -1,0 +1,79 @@
+load("@com_github_grpc_grpc//bazel:cc_grpc_library.bzl", "cc_grpc_library")
+load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The deployment transport, shared by both binaries: the client-server
+# protocol and the MPC link's messages over one gRPC stream (caracal.proto),
+# and the client's HTTP search endpoint (http.proto, served by brpc).
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "caracal_proto",
+    srcs = ["caracal.proto"],
+)
+
+cc_proto_library(
+    name = "caracal_cc_proto",
+    deps = [":caracal_proto"],
+)
+
+cc_grpc_library(
+    name = "caracal_cc_grpc",
+    srcs = [":caracal_proto"],
+    grpc_only = True,
+    deps = [":caracal_cc_proto"],
+)
+
+proto_library(
+    name = "http_proto",
+    srcs = ["http.proto"],
+)
+
+cc_proto_library(
+    name = "http_cc_proto",
+    deps = [":http_proto"],
+)
+
+cc_library(
+    name = "convert",
+    srcs = ["convert.cpp"],
+    hdrs = ["convert.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":caracal_cc_proto",
+        "//src/common/protocol:messages",
+    ],
+)
+
+cc_test(
+    name = "convert_test",
+    srcs = ["convert_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":convert",
+        "//src/common/protocol:messages",
+        "//src/testing:check",
+    ],
+)
+
+cc_library(
+    name = "mpc_channel",
+    srcs = ["mpc_channel.cpp"],
+    hdrs = ["mpc_channel.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "@yacl//yacl/base:buffer",
+        "@yacl//yacl/base:byte_container_view",
+        "@yacl//yacl/base:exception",
+        "@yacl//yacl/link:context",
+        "@yacl//yacl/link/transport:channel",
+    ],
+)
+
+cc_library(
+    name = "flags",
+    srcs = ["flags.cpp"],
+    hdrs = ["flags.hpp"],
+    copts = CARACAL_COPTS,
+)
