@@ -32,18 +32,21 @@ curl -X POST localhost:8080/search -H 'Content-Type: application/json' \
 
 ### Remote deployment
 
-Build both images once, then copy each one to its host:
+Build both images and push them to your registry.
 
 ```bash
 docker compose build
-docker save caracal-server | ssh <server host> docker load
-docker save caracal-client | ssh <client host> docker load
+for image in caracal-server caracal-client; do
+  docker tag $image <registry>/$image
+  docker push <registry>/$image
+done
 ```
 
 On the server host, mount the index and publish the RPC port:
 
 ```bash
-docker run -d -p 50051:50051 -v /path/to/index.bin:/data/index.bin:ro caracal-server
+docker run -d -p 50051:50051 -v /path/to/index.bin:/data/index.bin:ro \
+  <registry>/caracal-server
 ```
 
 On the client host, point the client at the server and pick a REST port:
@@ -51,7 +54,7 @@ On the client host, point the client at the server and pick a REST port:
 ```bash
 docker run -d -p 8080:8080 \
   -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 \
-  caracal-client
+  <registry>/caracal-client
 ```
 
 ## Dependencies
