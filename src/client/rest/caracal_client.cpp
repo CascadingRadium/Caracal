@@ -14,6 +14,7 @@
 #include "brpc/controller.h"
 #include "brpc/http_status_code.h"
 #include "bthread/countdown_event.h"
+#include "src/client/client.hpp"
 #include "src/client/rpc/remote_server.hpp"
 
 namespace caracal::client::rest {
@@ -28,7 +29,7 @@ void Fail(brpc::Controller& cntl, int status, int error,
 
 }  // namespace
 
-CaracalClient::CaracalClient(const rpc::SearchClient& search_client)
+CaracalClient::CaracalClient(rpc::SearchClient& search_client)
     : search_client_(search_client) {}
 
 void CaracalClient::Search(google::protobuf::RpcController* controller,
@@ -63,6 +64,8 @@ void CaracalClient::Search(google::protobuf::RpcController* controller,
       std::rethrow_exception(error);
     }
     response->mutable_ids()->Add(ids.begin(), ids.end());
+  } catch (const rpc::QueueTimeout& e) {
+    Fail(cntl, brpc::HTTP_STATUS_SERVICE_UNAVAILABLE, brpc::ELIMIT, e.what());
   } catch (const rpc::IndexNotFound& e) {
     Fail(cntl, brpc::HTTP_STATUS_NOT_FOUND, brpc::EREQUEST, e.what());
   } catch (const std::invalid_argument& e) {

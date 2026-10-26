@@ -1,6 +1,7 @@
 #include "src/server/rest/index_admin.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <stdexcept>
@@ -27,6 +28,7 @@ void Fail(brpc::Controller& cntl, int status, int error,
 template <typename Fn>
 void Serve(google::protobuf::RpcController* controller, const char* what,
            const std::string& index, Fn&& fn) {
+  std::string detail;
   auto& cntl = *static_cast<brpc::Controller*>(controller);
   if (cntl.http_request().method() != brpc::HTTP_METHOD_POST) {
     Fail(cntl, brpc::HTTP_STATUS_METHOD_NOT_ALLOWED, brpc::EREQUEST,
@@ -38,7 +40,7 @@ void Serve(google::protobuf::RpcController* controller, const char* what,
   bthread::CountdownEvent finished;
   std::thread worker([&] {
     try {
-      fn();
+      detail = fn();
     } catch (...) {
       error = std::current_exception();
     }
@@ -62,8 +64,12 @@ void Serve(google::protobuf::RpcController* controller, const char* what,
   }
   const std::chrono::duration<double> took =
       std::chrono::steady_clock::now() - start;
+  if (!cntl.Failed()) {
+    cntl.response_attachment().clear();
+  }
   std::fprintf(stderr, "caracal: %s %s -> %s in %.2f s\n", what, index.c_str(),
-               cntl.Failed() ? cntl.ErrorText().c_str() : "ok", took.count());
+               cntl.Failed() ? cntl.ErrorText().c_str() : detail.c_str(),
+               took.count());
 }
 
 }  // namespace
@@ -74,32 +80,33 @@ void IndexAdmin::Create(google::protobuf::RpcController* controller,
                         const pb::IndexRequest* request, pb::Empty*,
                         google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
-  Serve(controller, "create", request->index(),
-        [&] { store_.Create(request->index()); });
+  Serve(controller, "create", request->index(), [&] {
+    store_.Create(request->index());
+    return std::string("created");
+  });
 }
 
 void IndexAdmin::Ingest(google::protobuf::RpcController* controller,
-                        const pb::IngestRequest* request,
-                        pb::IngestResponse* response,
+                        const pb::IngestRequest* request, pb::Empty*,
                         google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
   Serve(controller, "ingest", request->index(), [&] {
     const std::vector<std::float32_t> vectors(request->vectors().begin(),
                                               request->vectors().end());
-    response->set_num_vectors(
-        store_.Ingest(request->index(), vectors, request->dims()));
+    const std::size_t total =
+        store_.Ingest(request->index(), vectors, request->dims());
+    return std::to_string(total) + " vectors";
   });
 }
 
 void IndexAdmin::Rebuild(google::protobuf::RpcController* controller,
-                         const pb::IndexRequest* request,
-                         pb::RebuildResponse* response,
+                         const pb::IndexRequest* request, pb::Empty*,
                          google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
   Serve(controller, "rebuild", request->index(), [&] {
     const store::RebuildResult result = store_.Rebuild(request->index());
-    response->set_num_vectors(result.num_vectors);
-    response->set_num_lists(result.num_lists);
+    return std::to_string(result.num_vectors) + " vectors in " +
+           std::to_string(result.num_lists) + " lists";
   });
 }
 
@@ -107,8 +114,10 @@ void IndexAdmin::Delete(google::protobuf::RpcController* controller,
                         const pb::IndexRequest* request, pb::Empty*,
                         google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
-  Serve(controller, "delete", request->index(),
-        [&] { store_.Delete(request->index()); });
+  Serve(controller, "delete", request->index(), [&] {
+    store_.Delete(request->index());
+    return std::string("deleted");
+  });
 }
 
 }  // namespace caracal::server::rest

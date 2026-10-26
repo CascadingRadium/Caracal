@@ -1,7 +1,10 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 # The server's side of the RPC layer (brpc): serves Caracal.Connect, one
-# session per stream, one stream at a time, each on the index it names.
+# session per stream, each on the index it names. One client session at a time,
+# plus one replacement that presents the live session's token (the client
+# swapping sessions after a rebuild); sessions are told when their index is
+# rebuilt or deleted (IndexChanged).
 package(default_visibility = ["//src:server_side"])
 
 cc_library(
@@ -20,5 +23,6 @@ cc_library(
         "//src/server/query:service",
         "//src/server/store:index_store",
         "@brpc",
+        "@yacl//yacl/crypto/rand",
     ],
 )

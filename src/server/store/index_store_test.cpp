@@ -194,6 +194,28 @@ void TestDelete() {
   EXPECT(store.Ingest("v", Rows(1, 11), kDims) == 1);
 }
 
+void TestWatch() {
+  IndexStore store(FreshRoot());
+  store.Create("v");
+  store.Create("w");
+  (void)store.Ingest("v", Rows(2000, 12), kDims);
+  (void)store.Ingest("w", Rows(2000, 13), kDims);
+  int v_changes = 0;
+  int w_changes = 0;
+  const auto v_token = store.Watch("v", [&] { ++v_changes; });
+  const auto w_token = store.Watch("w", [&] { ++w_changes; });
+  (void)store.Rebuild("v");
+  EXPECT(v_changes == 1 && w_changes == 0);
+  (void)store.Rebuild("v");
+  EXPECT(v_changes == 2 && w_changes == 0);
+  store.Unwatch(v_token);
+  (void)store.Rebuild("v");
+  EXPECT(v_changes == 2);
+  store.Delete("w");
+  EXPECT(w_changes == 1);
+  store.Unwatch(w_token);
+}
+
 }  // namespace
 
 int main() {
@@ -204,6 +226,7 @@ int main() {
   TestConcurrentRebuilds();
   TestRecovery();
   TestDelete();
+  TestWatch();
   std::puts("index_store_test: all checks passed");
   return 0;
 }

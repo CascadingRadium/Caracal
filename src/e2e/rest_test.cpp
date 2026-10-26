@@ -100,7 +100,8 @@ std::string SearchJson(const std::string& index,
 void TestAdminAndSearch(const std::string& admin, const std::string& search) {
   const auto values = common::util::UniformTable(kDims, kVectors);
 
-  EXPECT(Call(admin, "/api/index/create", IndexJson("v")).status == kOk);
+  const Reply created = Call(admin, "/api/index/create", IndexJson("v"));
+  EXPECT(created.status == kOk && created.body.empty());
   EXPECT(Call(admin, "/api/index/create", IndexJson("v")).status == 409);
   EXPECT(Call(admin, "/api/index/create", IndexJson("../x")).status == 400);
   EXPECT(Call(admin, "/api/index/create", IndexJson("w"), brpc::HTTP_METHOD_GET)
@@ -112,12 +113,10 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
 
   const Reply first =
       Call(admin, "/api/index/ingest", IngestJson("v", values, 0, 1000, kDims));
-  EXPECT(first.status == kOk);
-  EXPECT(Parse<server::rest::pb::IngestResponse>(first).num_vectors() == 1000);
+  EXPECT(first.status == kOk && first.body.empty());
   const Reply second = Call(admin, "/api/index/ingest",
                             IngestJson("v", values, 1000, 1000, kDims));
-  EXPECT(Parse<server::rest::pb::IngestResponse>(second).num_vectors() ==
-         kVectors);
+  EXPECT(second.status == kOk && second.body.empty());
   EXPECT(Call(admin, "/api/index/ingest", IngestJson("v", values, 0, 2, 8))
              .status == 400);
   EXPECT(
@@ -125,9 +124,7 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
           .status == 404);
 
   const Reply rebuilt = Call(admin, "/api/index/rebuild", IndexJson("v"));
-  EXPECT(rebuilt.status == kOk);
-  const auto result = Parse<server::rest::pb::RebuildResponse>(rebuilt);
-  EXPECT(result.num_vectors() == kVectors && result.num_lists() > 0);
+  EXPECT(rebuilt.status == kOk && rebuilt.body.empty());
   EXPECT(Call(admin, "/api/index/rebuild", IndexJson("nope")).status == 404);
 
   const Reply found =
@@ -141,10 +138,17 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
               brpc::HTTP_METHOD_GET)
              .status == 405);
 
-  EXPECT(Call(admin, "/api/index/delete", IndexJson("v")).status == kOk);
+  const Reply deleted = Call(admin, "/api/index/delete", IndexJson("v"));
+  EXPECT(deleted.status == kOk && deleted.body.empty());
   EXPECT(Call(admin, "/api/index/delete", IndexJson("v")).status == 404);
-  EXPECT(Call(search, "/api/index/search", SearchJson("v", values, 5, 10))
-             .status == 404);
+  int status = kOk;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (status == kOk && std::chrono::steady_clock::now() < deadline) {
+    status = Call(search, "/api/index/search", SearchJson("v", values, 5, 10))
+                 .status;
+  }
+  EXPECT(status == 404);
 }
 
 std::string Start(brpc::Server& server) {
@@ -176,7 +180,8 @@ int main() {
                           "/api/index/delete => Delete") == 0);
   const std::string admin_address = Start(admin);
 
-  const client::rpc::SearchClient search_client(rpc_address);
+  client::rpc::SearchClient search_client(rpc_address,
+                                          std::chrono::seconds(120));
   client::rest::CaracalClient caracal_client(search_client);
   brpc::Server search;
   EXPECT(search.AddService(&caracal_client, brpc::SERVER_DOESNT_OWN_SERVICE,

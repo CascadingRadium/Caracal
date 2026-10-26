@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdio>
 #include <exception>
 #include <span>
@@ -17,7 +18,9 @@ int Run(std::span<char* const> args) {
   const std::string server = RequiredFlag(args, "server");
   const std::string listen = FlagValue(args, "listen").value_or("0.0.0.0:8080");
 
-  const caracal::client::rpc::SearchClient search_client(server);
+  const auto queue_timeout = std::chrono::seconds(
+      std::stoul(FlagValue(args, "queue_timeout").value_or("120")));
+  caracal::client::rpc::SearchClient search_client(server, queue_timeout);
 
   caracal::client::rest::CaracalClient caracal_client(search_client);
   brpc::Server http;

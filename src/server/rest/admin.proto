@@ -14,21 +14,12 @@ message IngestRequest {
   uint32 dims = 3;
 }
 
-message IngestResponse {
-  uint64 num_vectors = 1;
-}
-
-message RebuildResponse {
-  uint64 num_vectors = 1;
-  uint64 num_lists = 2;
-}
-
 message Empty {
 }
 
 service Admin {
   rpc Create(IndexRequest) returns (Empty);
-  rpc Ingest(IngestRequest) returns (IngestResponse);
-  rpc Rebuild(IndexRequest) returns (RebuildResponse);
+  rpc Ingest(IngestRequest) returns (Empty);
+  rpc Rebuild(IndexRequest) returns (Empty);
   rpc Delete(IndexRequest) returns (Empty);
 }

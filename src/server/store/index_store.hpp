@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -44,14 +46,25 @@ class IndexStore {
   RebuildResult Rebuild(const std::string& name);
   void Delete(const std::string& name);
   [[nodiscard]] std::filesystem::path IndexFile(const std::string& name) const;
+  [[nodiscard]] std::uint64_t Watch(const std::string& name,
+                                    std::function<void()> on_change);
+  void Unwatch(std::uint64_t token);
 
  private:
   struct Entry;
+  struct Watcher {
+    std::string name;
+    std::function<void()> on_change;
+  };
   [[nodiscard]] std::shared_ptr<Entry> Find(const std::string& name) const;
+  void Notify(const std::string& name);
   std::filesystem::path root_;
   std::unique_ptr<const common::quant::Quantizer> quantizer_;
   mutable std::mutex mu_;
   std::map<std::string, std::shared_ptr<Entry>> entries_;
+  std::mutex watch_mu_;
+  std::uint64_t next_watch_ = 0;
+  std::map<std::uint64_t, Watcher> watchers_;
 };
 
 }  // namespace caracal::server::store

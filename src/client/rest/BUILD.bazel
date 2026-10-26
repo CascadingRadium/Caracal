@@ -26,6 +26,7 @@ cc_library(
     copts = CARACAL_COPTS,
     deps = [
         ":http_cc_proto",
+        "//src/client",
         "//src/client/rpc:remote_server",
         "//src/client/rpc:search_client",
         "@brpc",

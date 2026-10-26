@@ -14,10 +14,10 @@ class IndexAdmin final : public pb::Admin {
               const pb::IndexRequest* request, pb::Empty* response,
               google::protobuf::Closure* done) override;
   void Ingest(google::protobuf::RpcController* controller,
-              const pb::IngestRequest* request, pb::IngestResponse* response,
+              const pb::IngestRequest* request, pb::Empty* response,
               google::protobuf::Closure* done) override;
   void Rebuild(google::protobuf::RpcController* controller,
-               const pb::IndexRequest* request, pb::RebuildResponse* response,
+               const pb::IndexRequest* request, pb::Empty* response,
                google::protobuf::Closure* done) override;
   void Delete(google::protobuf::RpcController* controller,
               const pb::IndexRequest* request, pb::Empty* response,

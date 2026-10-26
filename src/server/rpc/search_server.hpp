@@ -1,9 +1,14 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "bthread/condition_variable.h"
 #include "bthread/mutex.h"
@@ -18,7 +23,7 @@ class Session;
 
 class SearchServer final : public common::rpc::pb::Caracal {
  public:
-  SearchServer(const store::IndexStore& store,
+  SearchServer(store::IndexStore& store,
                caracal::server::query::QueryServiceOptions options,
                std::chrono::milliseconds slot_wait);
   ~SearchServer() override;
@@ -29,16 +34,23 @@ class SearchServer final : public common::rpc::pb::Caracal {
                google::protobuf::Closure* done) override;
 
  private:
-  bool AcquireSlot();
-  void ReleaseSlot();
-  void Serve(std::unique_ptr<Session> session, std::string peer);
-  const store::IndexStore& store_;
+  struct Running {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  bool AcquireSlot(const std::string& replaces, const std::string& token);
+  void ReleaseSlot(const std::string& token);
+  void Serve(std::unique_ptr<Session> session, std::uint64_t watch,
+             std::string token, std::string peer,
+             std::shared_ptr<std::atomic<bool>> done);
+  store::IndexStore& store_;
   caracal::server::query::QueryServiceOptions options_;
   std::chrono::milliseconds slot_wait_;
   bthread::Mutex slot_mu_;
   bthread::ConditionVariable slot_cv_;
-  bool busy_ = false;
-  std::thread session_thread_;
+  std::set<std::string> live_;
+  std::mutex threads_mu_;
+  std::vector<Running> threads_;
 };
 
 }  // namespace caracal::server::rpc

@@ -121,19 +121,25 @@ message MpcMessage {
   bytes value = 2;
 }
 
+message IndexChanged {
+}
+
 message Frame {
   oneof kind {
     Request request = 1;
     Response response = 2;
     MpcMessage mpc = 3;
+    IndexChanged index_changed = 4;
   }
 }
 
 message ConnectRequest {
   string index = 1;
+  bytes replaces = 2;
 }
 
 message ConnectResponse {
+  bytes session_token = 1;
 }
 
 service Caracal {

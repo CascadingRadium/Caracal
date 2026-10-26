@@ -256,6 +256,7 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
   Sync(temp, O_RDONLY);
   std::filesystem::rename(temp, entry->dir / kIndexFile);
   Sync(entry->dir / "index", O_RDONLY | O_DIRECTORY);
+  Notify(name);
   return {.num_vectors = corpus.size(), .num_lists = clusters.size()};
 }
 
@@ -277,6 +278,7 @@ void IndexStore::Delete(const std::string& name) {
     entries_.erase(it);
   }
   std::filesystem::remove_all(entry->dir);
+  Notify(name);
 }
 
 std::filesystem::path IndexStore::IndexFile(const std::string& name) const {
@@ -286,6 +288,28 @@ std::filesystem::path IndexStore::IndexFile(const std::string& name) const {
     throw IndexNotFound("index " + name + " has not been built yet");
   }
   return path;
+}
+
+std::uint64_t IndexStore::Watch(const std::string& name,
+                                std::function<void()> on_change) {
+  const std::lock_guard lock(watch_mu_);
+  const std::uint64_t token = next_watch_++;
+  watchers_.emplace(token, Watcher{name, std::move(on_change)});
+  return token;
+}
+
+void IndexStore::Unwatch(std::uint64_t token) {
+  const std::lock_guard lock(watch_mu_);
+  watchers_.erase(token);
+}
+
+void IndexStore::Notify(const std::string& name) {
+  const std::lock_guard lock(watch_mu_);
+  for (const auto& [token, watcher] : watchers_) {
+    if (watcher.name == name) {
+      watcher.on_change();
+    }
+  }
 }
 
 std::shared_ptr<IndexStore::Entry> IndexStore::Find(

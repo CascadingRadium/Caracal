@@ -1,3 +1,4 @@
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <stdexcept>
 #include <stdfloat>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "brpc/server.h"
@@ -25,6 +27,7 @@ using namespace caracal;
 constexpr std::size_t kDims = 16;
 constexpr std::size_t kVectors = 2000;
 constexpr std::size_t kK = 10;
+constexpr auto kQueueTimeout = std::chrono::seconds(120);
 
 constexpr const char* kIndex = "vectors";
 
@@ -43,7 +46,7 @@ std::vector<std::float32_t> Row(const std::vector<std::float32_t>& values,
 
 void TestPrivateSearch(const std::string& address,
                        const std::vector<std::float32_t>& values) {
-  const client::rpc::SearchClient searcher(address);
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
   for (const std::size_t row : {5, 7, 1999}) {
     const std::vector<std::uint32_t> ids =
         searcher.Search(kIndex, Row(values, row), kK);
@@ -65,7 +68,7 @@ void TestPrivateSearch(const std::string& address,
 void TestOneSessionAtATime(const std::string& address,
                            const std::vector<std::float32_t>& values) {
   const client::rpc::RemoteServer holder(address, kIndex);
-  const client::rpc::SearchClient searcher(address);
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
   EXPECT(testing::Throws<std::exception>(
       [&] { (void)searcher.Search(kIndex, Row(values, 5), kK); }));
 }
@@ -73,7 +76,7 @@ void TestOneSessionAtATime(const std::string& address,
 void TestUnknownIndexes(const std::string& address,
                         server::store::IndexStore& store,
                         const std::vector<std::float32_t>& values) {
-  const client::rpc::SearchClient searcher(address);
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
   EXPECT(testing::Throws<client::rpc::IndexNotFound>(
       [&] { (void)searcher.Search("missing", Row(values, 5), kK); }));
   EXPECT(testing::Throws<std::invalid_argument>(
@@ -119,6 +122,129 @@ void TestPlaintextApisAreRefused(const std::string& address,
   EXPECT(testing::Throws<client::ServerError>([&] { client.EndQuery(); }));
 }
 
+void TestConcurrentSearches(const std::string& address,
+                            const std::vector<std::float32_t>& values) {
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
+  EXPECT(searcher.Search(kIndex, Row(values, 9), kK)[0] == 9);
+  const std::vector<std::size_t> rows = {11, 222, 333, 1444};
+  std::vector<std::uint32_t> first(rows.size());
+  std::vector<std::thread> threads;
+  for (std::size_t i = 0; i < rows.size(); ++i) {
+    threads.emplace_back([&, i] {
+      first[i] = searcher.Search(kIndex, Row(values, rows[i]), kK)[0];
+    });
+  }
+  for (auto& t : threads) {
+    t.join();
+  }
+  for (std::size_t i = 0; i < rows.size(); ++i) {
+    EXPECT(first[i] == rows[i]);
+  }
+}
+
+void TestQueueTimeout(const std::string& address,
+                      const std::vector<std::float32_t>& values) {
+  client::rpc::SearchClient searcher(address, std::chrono::milliseconds(50));
+  EXPECT(searcher.Search(kIndex, Row(values, 9), kK)[0] == 9);
+  std::atomic<int> ok = 0;
+  std::atomic<int> timeouts = 0;
+  std::vector<std::thread> threads;
+  for (std::size_t i = 0; i < 6; ++i) {
+    threads.emplace_back([&, i] {
+      try {
+        ok += searcher.Search(kIndex, Row(values, 20 + i), kK)[0] == 20 + i;
+      } catch (const client::rpc::QueueTimeout&) {
+        ++timeouts;
+      }
+    });
+  }
+  for (auto& t : threads) {
+    t.join();
+  }
+  EXPECT(ok >= 1 && timeouts >= 1 && ok + timeouts == 6);
+}
+
+void TestWarmSessionHoldsSlot(const std::string& address,
+                              const std::vector<std::float32_t>& values) {
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
+  EXPECT(searcher.Search(kIndex, Row(values, 9), kK)[0] == 9);
+  EXPECT(testing::Throws<std::runtime_error>(
+      [&] { client::rpc::RemoteServer other(address, kIndex); }));
+  EXPECT(testing::Throws<std::runtime_error>(
+      [&] { client::rpc::RemoteServer other(address, kIndex, "bogus"); }));
+  EXPECT(searcher.Search(kIndex, Row(values, 10), kK)[0] == 10);
+}
+
+void TestSwapOnRebuild(const std::string& address,
+                       server::store::IndexStore& store,
+                       const std::vector<std::float32_t>& values) {
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
+  EXPECT(searcher.Search(kIndex, Row(values, 5), kK)[0] == 5);
+  std::atomic<bool> stop = false;
+  std::atomic<int> served = 0;
+  std::atomic<int> failed = 0;
+  std::thread load([&] {
+    while (!stop) {
+      try {
+        served += searcher.Search(kIndex, Row(values, 5), kK)[0] == 5;
+      } catch (const std::exception&) {
+        ++failed;
+      }
+    }
+  });
+  const auto more = common::util::UniformTable(kDims, 50, 9);
+  const std::size_t total = store.Ingest(kIndex, more, kDims);
+  (void)store.Rebuild(kIndex);
+  const std::vector<std::float32_t> fresh(more.begin() + 7 * kDims,
+                                          more.begin() + 8 * kDims);
+  const std::uint32_t fresh_id = total - 50 + 7;
+  bool found = false;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(90);
+  while (!found && std::chrono::steady_clock::now() < deadline) {
+    found = searcher.Search(kIndex, fresh, kK)[0] == fresh_id;
+  }
+  stop = true;
+  load.join();
+  EXPECT(found);
+  EXPECT(failed == 0 && served > 0);
+}
+
+void TestIndexSwitch(const std::string& address,
+                     server::store::IndexStore& store,
+                     const std::vector<std::float32_t>& values) {
+  const auto other = common::util::UniformTable(kDims, 500, 21);
+  store.Create("other");
+  (void)store.Ingest("other", other, kDims);
+  (void)store.Rebuild("other");
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
+  EXPECT(searcher.Search(kIndex, Row(values, 5), kK)[0] == 5);
+  EXPECT(searcher.Search("other", Row(other, 3), kK)[0] == 3);
+  EXPECT(searcher.Search(kIndex, Row(values, 7), kK)[0] == 7);
+}
+
+void TestDeletedIndex(const std::string& address,
+                      server::store::IndexStore& store) {
+  const auto doomed = common::util::UniformTable(kDims, 500, 31);
+  store.Create("doomed");
+  (void)store.Ingest("doomed", doomed, kDims);
+  (void)store.Rebuild("doomed");
+  client::rpc::SearchClient searcher(address, kQueueTimeout);
+  EXPECT(searcher.Search("doomed", Row(doomed, 4), kK)[0] == 4);
+  store.Delete("doomed");
+  bool gone = false;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (!gone && std::chrono::steady_clock::now() < deadline) {
+    try {
+      (void)searcher.Search("doomed", Row(doomed, 4), kK);
+    } catch (const client::rpc::IndexNotFound&) {
+      gone = true;
+    }
+  }
+  EXPECT(gone);
+}
+
 void TestUnreachableServer() {
   EXPECT(testing::Throws<std::runtime_error>(
       [] { client::rpc::RemoteServer remote("127.0.0.1:1", kIndex); }));
@@ -132,7 +258,7 @@ int main() {
   server::store::IndexStore store(root);
   const std::vector<std::float32_t> values = BuildIndex(store);
   server::rpc::SearchServer search_server(store, {.nprobe = 4},
-                                          std::chrono::seconds(2));
+                                          std::chrono::seconds(5));
   brpc::Server server;
   EXPECT(server.AddService(&search_server, brpc::SERVER_DOESNT_OWN_SERVICE) ==
          0);
@@ -147,6 +273,12 @@ int main() {
   TestPlaintextApisAreRefused(address, values);
   TestUnknownIndexes(address, store, values);
   TestRebuildDuringSession(address, store);
+  TestConcurrentSearches(address, values);
+  TestQueueTimeout(address, values);
+  TestWarmSessionHoldsSlot(address, values);
+  TestSwapOnRebuild(address, store, values);
+  TestIndexSwitch(address, store, values);
+  TestDeletedIndex(address, store);
   TestUnreachableServer();
   server.Stop(0);
   server.Join();

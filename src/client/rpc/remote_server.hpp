@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -20,7 +21,9 @@ class IndexNotFound : public std::runtime_error {
 
 class RemoteServer {
  public:
-  RemoteServer(const std::string& address, const std::string& index);
+  RemoteServer(const std::string& address, const std::string& index,
+               const std::string& replaces = {},
+               std::function<void()> on_index_changed = {});
   ~RemoteServer();
   RemoteServer(const RemoteServer&) = delete;
   RemoteServer& operator=(const RemoteServer&) = delete;
@@ -31,12 +34,17 @@ class RemoteServer {
   [[nodiscard]] std::shared_ptr<yacl::link::Context> mpc_link() const {
     return mpc_link_;
   }
+  [[nodiscard]] const std::string& session_token() const noexcept {
+    return session_token_;
+  }
 
  private:
   void OnFrame(common::rpc::pb::Frame& frame);
   void WriteRequests();
   void Stop();
   common::protocol::Channel channel_;
+  std::function<void()> on_index_changed_;
+  std::string session_token_;
   std::shared_ptr<common::rpc::MpcChannel> mpc_;
   common::rpc::FrameStream stream_;
   brpc::Channel rpc_channel_;
