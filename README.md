@@ -20,50 +20,29 @@ can't see its data.
 
 Two images: `caracal-server` holds the indexes and serves an admin REST API,
 and `caracal-client` serves the search REST API and runs each search
-privately against the server.
+privately against the server. The server's directory is `/opt/caracal`.
 
 ### Local deployment
 
 ```bash
-docker compose up --build
+docker compose up
 ```
 
-The server keeps everything under `/opt/caracal` (the `caracal-data` volume),
-one directory per index: `<index>/data/vectors.fvecs` holds every vector
-ever ingested (append-only) and `<index>/index/index.bin` the index built
-from them.
-
-### Build an index (server, port 8081)
+### Build an index (server)
 
 ```bash
-curl -X POST localhost:8081/api/index/create -d '{"index": "demo"}'
-curl -X POST localhost:8081/api/index/ingest \
-  -d '{"index": "demo", "dims": 3, "vectors": [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]}'
-# {"num_vectors":2}
-curl -X POST localhost:8081/api/index/rebuild -d '{"index": "demo"}'
-# {"num_vectors":2,"num_lists":1}
+curl -X POST caracal-server:8081/api/index/create -d '{"index": "demo"}' # Create an index named "demo"
+curl -X POST caracal-server:8081/api/index/ingest \
+  -d '{"index": "demo", "dims": 3, "vectors": [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]}' # Add two vectors of dims 3 to the demo index
+curl -X POST localhost:8081/api/index/rebuild -d '{"index": "demo"}' # Rebuild the index after ingest
 ```
 
-- `ingest` appends `dims`-long rows (fp32, row-major); vector IDs are their
-  ingest order, from 0. Vectors can't be updated or deleted.
-- `rebuild` indexes every vector ingested before it started and swaps the
-  new index in; searches started afterwards use it. Ingests may run during a
-  rebuild; they land in the next one.
-- `delete` removes the index and its vectors.
-
-### Search (client, port 8080)
+### Search an index (client)
 
 ```bash
-curl -X POST localhost:8080/api/index/search \
-  -d '{"index": "demo", "vector": [0.12, 0.53, 0.12], "k": 1}'
-# {"ids":[0]}
+curl -X POST caracal-client:8080/api/index/search \
+  -d '{"index": "demo", "vector": [0.12, 0.53, 0.12], "k": 1}' # {"ids":[0]}
 ```
-
-Every endpoint takes `POST` with a JSON body. Errors: 400 bad input, 404
-unknown (or not yet rebuilt) index, 405 not `POST`, 409 index exists or is
-being rebuilt.
-
-The admin API has no authentication: keep port 8081 off untrusted networks.
 
 ### Remote deployment
 
