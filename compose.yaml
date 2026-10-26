@@ -1,0 +1,21 @@
+services:
+  caracal-server:
+    image: caracal-server
+    build:
+      context: .
+      dockerfile: src/server/Dockerfile
+    volumes:
+      - ${CARACAL_INDEX:-./data/index.bin}:/data/index.bin:ro
+
+  caracal-client:
+    image: caracal-client
+    build:
+      context: .
+      dockerfile: src/client/Dockerfile
+    environment:
+      CARACAL_SERVER_IP: caracal-server
+      CARACAL_REST_PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - caracal-server

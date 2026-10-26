@@ -1,4 +1,4 @@
-common --registry=https://raw.githubusercontent.com/secretflow/bazel-registry/main
+common --registry=https://raw.githubusercontent.com/secretflow/bazel-registry/e87282f4e3a4e2eefd1f11495abb303a8956e01f
 common --registry=https://bcr.bazel.build
 common --registry=https://baidu.github.io/babylon/registry
 common --experimental_repo_remote_exec
