@@ -5,8 +5,8 @@
 ![Bazel](https://img.shields.io/badge/build-Bazel-43A047?logo=bazel&logoColor=white)
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 
-A vector database with private search: query a database you can't see,
-with a query it can't read.
+A vector database with private search: it can't read your query, and you
+can't see its data.
 
 ## Features
 
