@@ -5,79 +5,64 @@
 ![Bazel](https://img.shields.io/badge/build-Bazel-43A047)
 ![Status](https://img.shields.io/badge/status-research%20prototype-orange)
 
-A static vector database with private search. The client gets its *k*
-nearest neighbors back; the server never sees the query, and the client
-never sees the rest of the database.
+A vector database with private search: query a database you can't see,
+with a query it can't read.
 
 ## Features
 
-- **Private vector search:** query a database you can't see, with a query it can't read
-- **Query privacy:** the server never sees the query or the results
-- **Database privacy:** the client learns only its top-*k* IDs, nothing
-  else about the stored vectors
-- **Single server:** no second server or trusted third party needed
-- **Disk-backed:** the index is memory-mapped, so it loads instantly
-
-## Roadmap
-
-- [ ] IVF-PQ: product-quantized vectors for smaller, faster retrieval
-- [ ] Vector updates: insert and delete without rebuilding the index
-- [ ] Benchmarks on SIFT-1M and Deep1B over emulated LAN and WAN
+- **Private queries:** the server never sees your query or its results
+- **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
+- **Two-process design:** the server holds the index; the client serves REST
+  and searches over streaming RPC
+- **No accuracy tax:** private search, plain-search results
 
 ## Quick start
 
-You need Linux, GCC 11+, and
-[Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`.
+Two images: `caracal-server` holds the index, and `caracal-client` serves a
+REST endpoint and runs each search privately against the server.
+
+### Local deployment
 
 ```bash
-bazel build -c opt //...
-bazel test -c opt //...
+docker compose up --build        # server reads ./data/index.bin
+curl -X POST localhost:8080/search -H 'Content-Type: application/json' \
+  -d '{"vector": [0.12, 0.53, ...], "k": 10}'
+# {"ids":[61376,30051,75728,...]}
 ```
 
-Run the demo: it builds a 100k-vector index, then starts a client and a
-server that talk over a channel.
+### Remote deployment
+
+Build both images once, then copy each one to its host:
 
 ```bash
-bazel run -c opt //demo:build_index
-bazel run -c opt //demo:client_server_demo
+docker compose build
+docker save caracal-server | ssh <server host> docker load
+docker save caracal-client | ssh <client host> docker load
 ```
 
-## Repository layout
+On the server host, mount the index and publish the RPC port:
 
-The client and the server are separate programs, and `src/` is split the
-same way:
-
-```text
-src/
-├── common/     linked by both: public parameters, wire messages, MPC protocols
-│   ├── he/         BFV parameters and serialization
-│   ├── pir/        PIR parameters and messages
-│   ├── mpc/        two-party sessions and secure top-k
-│   ├── protocol/   request/response messages and the channel
-│   └── io/, util/  file IO, quantization, randomness
-├── client/     client only: HE secret keys, PIR client, Client
-├── server/     server only: database, index (incl. k-means), PIR server, QueryService, Server
-└── e2e/        tests that run both parties in one process
+```bash
+docker run -d -p 50051:50051 -v /path/to/index.bin:/data/index.bin:ro caracal-server
 ```
 
-Bazel enforces the split: targets in `src/client/` and `src/server/` are not
-visible to each other (`src/BUILD.bazel`). Only `src/e2e/`, `demo/` and
-`bench/` may use both sides.
+On the client host, point the client at the server and pick a REST port:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 \
+  caracal-client
+```
 
 ## Dependencies
 
-All pinned in `MODULE.bazel` and fetched by Bazel; nothing is vendored.
-
-- [SecretFlow SPU](https://github.com/secretflow/spu): Cheetah two-party
-  protocols (secure comparison, oblivious selection)
-- [SecretFlow PSI](https://github.com/secretflow/psi): cuckoo hashing for
-  batch PIR
-- [YACL](https://github.com/secretflow/yacl): SecretFlow's crypto and
-  networking library, used for links between parties
-- [Microsoft SEAL](https://github.com/microsoft/SEAL): BFV homomorphic
-  encryption
-- [EMP-toolkit](https://github.com/emp-toolkit): garbled circuits and
-  oblivious transfer
+- [SecretFlow SPU](https://github.com/secretflow/spu)
+- [SecretFlow PSI](https://github.com/secretflow/psi)
+- [YACL](https://github.com/secretflow/yacl)
+- [Microsoft SEAL](https://github.com/microsoft/SEAL)
+- [EMP-toolkit](https://github.com/emp-toolkit)
+- [Apache brpc](https://github.com/apache/brpc)
+- [Protocol Buffers](https://github.com/protocolbuffers/protobuf)
 
 ## License
 
