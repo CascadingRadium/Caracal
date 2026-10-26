@@ -1,0 +1,209 @@
+#include "src/server/store/index_store.hpp"
+
+#include <cstddef>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <mutex>
+#include <stdexcept>
+#include <stdfloat>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "src/common/util/random.hpp"
+#include "src/server/index/index.hpp"
+#include "src/testing/check.hpp"
+
+namespace {
+
+using caracal::server::index::Index;
+using caracal::server::store::IndexConflict;
+using caracal::server::store::IndexNotFound;
+using caracal::server::store::IndexStore;
+using caracal::testing::TempDir;
+using caracal::testing::Throws;
+
+constexpr std::size_t kDims = 16;
+
+std::filesystem::path FreshRoot() {
+  static int next = 0;
+  const auto root = TempDir() / ("store_" + std::to_string(next++));
+  std::filesystem::remove_all(root);
+  return root;
+}
+
+std::vector<std::float32_t> Rows(std::size_t rows, std::uint64_t seed) {
+  return caracal::common::util::UniformTable(kDims, rows, seed);
+}
+
+void TestNames() {
+  IndexStore store(FreshRoot());
+  const std::vector<std::string> bad_names = {
+      "", "../x", "a/b", "a b", ".", std::string(65, 'a')};
+  for (const std::string& bad : bad_names) {
+    EXPECT(Throws<std::invalid_argument>([&] { store.Create(bad); }));
+  }
+  store.Create("ok_Name-1");
+  store.Create(std::string(64, 'z'));
+  EXPECT(Throws<IndexConflict>([&] { store.Create("ok_Name-1"); }));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.IndexFile("missing"); }));
+  EXPECT(Throws<IndexNotFound>([&] { store.Delete("missing"); }));
+  EXPECT(Throws<IndexNotFound>(
+      [&] { (void)store.Ingest("missing", Rows(1, 1), kDims); }));
+}
+
+void TestIngestChecks() {
+  const auto root = FreshRoot();
+  IndexStore store(root);
+  store.Create("v");
+  EXPECT(std::filesystem::is_directory(root / "v" / "data"));
+  EXPECT(std::filesystem::is_directory(root / "v" / "index"));
+  const auto rows = Rows(3, 2);
+  EXPECT(
+      Throws<std::invalid_argument>([&] { (void)store.Ingest("v", rows, 0); }));
+  EXPECT(
+      Throws<std::invalid_argument>([&] { (void)store.Ingest("v", rows, 5); }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Ingest("v", std::vector<std::float32_t>{}, kDims); }));
+  auto bad = rows;
+  bad[7] = std::numeric_limits<std::float32_t>::quiet_NaN();
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Ingest("v", bad, kDims); }));
+  bad[7] = std::numeric_limits<std::float32_t>::infinity();
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Ingest("v", bad, kDims); }));
+  EXPECT(store.Ingest("v", rows, kDims) == 3);
+  EXPECT(store.Ingest("v", Rows(2, 3), kDims) == 5);
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Ingest("v", std::vector<std::float32_t>(8), 8); }));
+  EXPECT(std::filesystem::file_size(root / "v" / "data" / "vectors.fvecs") ==
+         5 * (4 + 4 * kDims));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.IndexFile("v"); }));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.Rebuild("w"); }));
+}
+
+void TestRebuildAndSwap() {
+  const auto root = FreshRoot();
+  IndexStore store(root);
+  store.Create("v");
+  EXPECT(Throws<std::invalid_argument>([&] { (void)store.Rebuild("v"); }));
+  (void)store.Ingest("v", Rows(2000, 4), kDims);
+  const auto first = store.Rebuild("v");
+  EXPECT(first.num_vectors == 2000 && first.num_lists > 0);
+  const Index old_index(store.IndexFile("v"));
+  EXPECT(old_index.num_vectors() == 2000);
+
+  (void)store.Ingest("v", Rows(500, 5), kDims);
+  const auto second = store.Rebuild("v");
+  EXPECT(second.num_vectors == 2500);
+  EXPECT(old_index.num_vectors() == 2000);
+  EXPECT(old_index.centroid(0).size() == kDims);
+  EXPECT(Index(store.IndexFile("v")).num_vectors() == 2500);
+  std::size_t files = 0;
+  for (const auto& f :
+       std::filesystem::directory_iterator(root / "v" / "index")) {
+    EXPECT(f.path().filename() == "index.bin");
+    ++files;
+  }
+  EXPECT(files == 1);
+}
+
+void TestIngestDuringRebuild() {
+  IndexStore store(FreshRoot());
+  store.Create("v");
+  (void)store.Ingest("v", Rows(4000, 6), kDims);
+  std::size_t rebuilt = 0;
+  std::thread rebuild([&] { rebuilt = store.Rebuild("v").num_vectors; });
+  std::size_t total = 0;
+  for (std::uint64_t i = 0; i < 20; ++i) {
+    total = store.Ingest("v", Rows(10, 100 + i), kDims);
+  }
+  rebuild.join();
+  EXPECT(total == 4200);
+  EXPECT(rebuilt >= 4000 && rebuilt <= 4200 && rebuilt % 10 == 0);
+  EXPECT(store.Rebuild("v").num_vectors == 4200);
+}
+
+void TestConcurrentRebuilds() {
+  IndexStore store(FreshRoot());
+  store.Create("v");
+  (void)store.Ingest("v", Rows(3000, 7), kDims);
+  int ok = 0;
+  int conflict = 0;
+  std::vector<std::thread> threads;
+  std::mutex mu;
+  for (int t = 0; t < 2; ++t) {
+    threads.emplace_back([&] {
+      try {
+        (void)store.Rebuild("v");
+        const std::lock_guard lock(mu);
+        ++ok;
+      } catch (const IndexConflict&) {
+        const std::lock_guard lock(mu);
+        ++conflict;
+      }
+    });
+  }
+  for (auto& t : threads) {
+    t.join();
+  }
+  EXPECT(ok >= 1 && ok + conflict == 2);
+}
+
+void TestRecovery() {
+  const auto root = FreshRoot();
+  {
+    IndexStore store(root);
+    store.Create("v");
+    store.Create("empty");
+    (void)store.Ingest("v", Rows(3, 8), kDims);
+  }
+  {
+    std::ofstream data(root / "v" / "data" / "vectors.fvecs",
+                       std::ios::binary | std::ios::app);
+    data.write("torn!!!", 7);
+    std::ofstream(root / "v" / "index" / "index.bin.tmp") << "stale";
+    std::ofstream(root / "v" / "index" / "corpus.tmp") << "stale";
+  }
+  std::filesystem::create_directories(root / "not a name");
+  IndexStore store(root);
+  EXPECT(!std::filesystem::exists(root / "v" / "index" / "index.bin.tmp"));
+  EXPECT(!std::filesystem::exists(root / "v" / "index" / "corpus.tmp"));
+  EXPECT(store.Ingest("v", Rows(1, 9), kDims) == 4);
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Ingest("v", std::vector<std::float32_t>(4), 4); }));
+  EXPECT(store.Ingest("empty", std::vector<std::float32_t>(4), 4) == 1);
+  EXPECT(Throws<IndexConflict>([&] { store.Create("v"); }));
+}
+
+void TestDelete() {
+  const auto root = FreshRoot();
+  IndexStore store(root);
+  store.Create("v");
+  (void)store.Ingest("v", Rows(2000, 10), kDims);
+  (void)store.Rebuild("v");
+  const Index open_index(store.IndexFile("v"));
+  store.Delete("v");
+  EXPECT(!std::filesystem::exists(root / "v"));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.IndexFile("v"); }));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.Rebuild("v"); }));
+  EXPECT(open_index.num_vectors() == 2000);
+  store.Create("v");
+  EXPECT(store.Ingest("v", Rows(1, 11), kDims) == 1);
+}
+
+}  // namespace
+
+int main() {
+  TestNames();
+  TestIngestChecks();
+  TestRebuildAndSwap();
+  TestIngestDuringRebuild();
+  TestConcurrentRebuilds();
+  TestRecovery();
+  TestDelete();
+  std::puts("index_store_test: all checks passed");
+  return 0;
+}

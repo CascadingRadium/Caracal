@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 
 namespace caracal::server::snapshot {
 
@@ -27,9 +27,9 @@ IndexHandle::IndexHandle(const std::filesystem::path& path,
   quantized->values.reserve(index_->num_lists() * index_->dims());
   for (std::size_t j = 0; j < index_->num_lists(); ++j) {
     const std::vector<std::uint32_t> q =
-        common::util::Quantize8(index_->centroid(j));
+        index_->quantizer().Quantize(index_->centroid(j));
     quantized->values.insert(quantized->values.end(), q.begin(), q.end());
-    quantized->norms.push_back(common::util::SquaredNorm(q));
+    quantized->norms.push_back(common::quant::SquaredNorm(q));
   }
   quantized_ = std::move(quantized);
 }

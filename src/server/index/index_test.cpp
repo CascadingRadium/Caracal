@@ -20,6 +20,7 @@
 #include "src/common/io/read_io.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/pir/pir_params.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/common/util/distance.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/index/cluster.hpp"
@@ -90,7 +91,8 @@ std::filesystem::path WriteBytes(const Bytes& bytes) {
 Bytes SerializeBytes(std::span<const Cluster> clusters, const Corpus& table) {
   static int next = 0;
   const auto path = TempDir() / ("written_" + std::to_string(next++) + ".bin");
-  caracal::server::index::WriteIndex(path, clusters, table);
+  caracal::server::index::WriteIndex(path, clusters, table,
+                                     *caracal::common::quant::MakeQuantizer());
   const ReadIO file(path, caracal::common::io::ReadMode::kCopy);
   return Bytes(file.bytes().begin(), file.bytes().end());
 }
@@ -291,8 +293,8 @@ void TestPirDatabaseIsThePackedLists() {
   EXPECT(db->params().num_elements == 3);
   EXPECT(db->params().element_coeffs == 16);
 
-  const std::vector<std::uint32_t> packed =
-      caracal::server::index::PackLists(clusters, table);
+  const std::vector<std::uint32_t> packed = caracal::server::index::PackLists(
+      clusters, table, *caracal::common::quant::MakeQuantizer());
   EXPECT(packed.size() == 3 * 16);
   const seal::SEALContext context = caracal::common::he::MakeBfvContext(
       caracal::common::pir::PirHeParams()[0]);
@@ -362,7 +364,8 @@ void TestRoundTrip() {
 
 void TestVectorsViewTheMapping() {
   const auto path = TempDir() / "index_small.bin";
-  caracal::server::index::WriteIndex(path, SmallClusters(), SmallTable());
+  caracal::server::index::WriteIndex(path, SmallClusters(), SmallTable(),
+                                     *caracal::common::quant::MakeQuantizer());
   const Index index(path);
 
   const std::size_t dims = index.dims();

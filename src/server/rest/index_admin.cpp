@@ -1,0 +1,114 @@
+#include "src/server/rest/index_admin.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <exception>
+#include <stdexcept>
+#include <stdfloat>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "brpc/closure_guard.h"
+#include "brpc/controller.h"
+#include "brpc/http_status_code.h"
+#include "bthread/countdown_event.h"
+
+namespace caracal::server::rest {
+
+namespace {
+
+void Fail(brpc::Controller& cntl, int status, int error,
+          const std::string& message) {
+  cntl.SetFailed(error, "%s", message.c_str());
+  cntl.http_response().set_status_code(status);
+}
+
+template <typename Fn>
+void Serve(google::protobuf::RpcController* controller, const char* what,
+           const std::string& index, Fn&& fn) {
+  auto& cntl = *static_cast<brpc::Controller*>(controller);
+  if (cntl.http_request().method() != brpc::HTTP_METHOD_POST) {
+    Fail(cntl, brpc::HTTP_STATUS_METHOD_NOT_ALLOWED, brpc::EREQUEST,
+         "use POST");
+    return;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  std::exception_ptr error;
+  bthread::CountdownEvent finished;
+  std::thread worker([&] {
+    try {
+      fn();
+    } catch (...) {
+      error = std::current_exception();
+    }
+    finished.signal();
+  });
+  finished.wait();
+  worker.join();
+  try {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  } catch (const store::IndexNotFound& e) {
+    Fail(cntl, brpc::HTTP_STATUS_NOT_FOUND, brpc::EREQUEST, e.what());
+  } catch (const store::IndexConflict& e) {
+    Fail(cntl, brpc::HTTP_STATUS_CONFLICT, brpc::EREQUEST, e.what());
+  } catch (const std::invalid_argument& e) {
+    Fail(cntl, brpc::HTTP_STATUS_BAD_REQUEST, brpc::EREQUEST, e.what());
+  } catch (const std::exception& e) {
+    Fail(cntl, brpc::HTTP_STATUS_INTERNAL_SERVER_ERROR, brpc::EINTERNAL,
+         e.what());
+  }
+  const std::chrono::duration<double> took =
+      std::chrono::steady_clock::now() - start;
+  std::fprintf(stderr, "caracal: %s %s -> %s in %.2f s\n", what, index.c_str(),
+               cntl.Failed() ? cntl.ErrorText().c_str() : "ok", took.count());
+}
+
+}  // namespace
+
+IndexAdmin::IndexAdmin(store::IndexStore& store) : store_(store) {}
+
+void IndexAdmin::Create(google::protobuf::RpcController* controller,
+                        const pb::IndexRequest* request, pb::Empty*,
+                        google::protobuf::Closure* done) {
+  brpc::ClosureGuard guard(done);
+  Serve(controller, "create", request->index(),
+        [&] { store_.Create(request->index()); });
+}
+
+void IndexAdmin::Ingest(google::protobuf::RpcController* controller,
+                        const pb::IngestRequest* request,
+                        pb::IngestResponse* response,
+                        google::protobuf::Closure* done) {
+  brpc::ClosureGuard guard(done);
+  Serve(controller, "ingest", request->index(), [&] {
+    const std::vector<std::float32_t> vectors(request->vectors().begin(),
+                                              request->vectors().end());
+    response->set_num_vectors(
+        store_.Ingest(request->index(), vectors, request->dims()));
+  });
+}
+
+void IndexAdmin::Rebuild(google::protobuf::RpcController* controller,
+                         const pb::IndexRequest* request,
+                         pb::RebuildResponse* response,
+                         google::protobuf::Closure* done) {
+  brpc::ClosureGuard guard(done);
+  Serve(controller, "rebuild", request->index(), [&] {
+    const store::RebuildResult result = store_.Rebuild(request->index());
+    response->set_num_vectors(result.num_vectors);
+    response->set_num_lists(result.num_lists);
+  });
+}
+
+void IndexAdmin::Delete(google::protobuf::RpcController* controller,
+                        const pb::IndexRequest* request, pb::Empty*,
+                        google::protobuf::Closure* done) {
+  brpc::ClosureGuard guard(done);
+  Serve(controller, "delete", request->index(),
+        [&] { store_.Delete(request->index()); });
+}
+
+}  // namespace caracal::server::rest

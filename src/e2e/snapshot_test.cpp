@@ -16,7 +16,7 @@
 
 #include "src/client/he/he.hpp"
 #include "src/common/io/write_io.hpp"
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/he/he.hpp"
 #include "src/server/index/corpus.hpp"
@@ -29,6 +29,10 @@
 #include "src/testing/check.hpp"
 
 namespace {
+
+std::vector<std::uint32_t> Quantize(std::span<const std::float32_t> values) {
+  return caracal::common::quant::MakeQuantizer()->Quantize(values);
+}
 
 using caracal::server::index::ReferenceSearch;
 
@@ -66,7 +70,7 @@ std::filesystem::path BuildIndexFile(std::size_t dims = 16,
       server::index::Corpus::CreateTemp(dims, table_values);
   server::index::WriteIndex(
       path, server::index::KMeans({.num_clusters = num_lists}).fit(table),
-      table);
+      table, *common::quant::MakeQuantizer());
   return path;
 }
 
@@ -216,7 +220,7 @@ void TestEncryptedCentroidDistancesReconstruct() {
   const server::index::Corpus queries =
       server::index::Corpus::CreateTemp(16, queries_values);
   for (std::size_t qi = 0; qi < queries.size(); ++qi) {
-    const auto q8 = common::util::Quantize8(queries.vector(qi));
+    const auto q8 = Quantize(queries.vector(qi));
     std::vector<seal::Ciphertext> enc_query;
     for (const auto v : q8) {
       enc_query.push_back(client.Encrypt(std::vector<std::uint64_t>{v}));
@@ -230,14 +234,13 @@ void TestEncryptedCentroidDistancesReconstruct() {
     EXPECT(result.labels.size() == 20 && result.server_shares.size() == 20);
 
     const auto ip_client = client.Decrypt(result.for_client[0]);
-    const std::uint64_t q2 = common::util::SquaredNorm(q8);
+    const std::uint64_t q2 = common::quant::SquaredNorm(q8);
     for (std::size_t s = 0; s < 20; ++s) {
       EXPECT(result.labels[s] == s);
       const std::uint64_t d_client = (q2 - 2 * ip_client[s]) & (t - 1);
       const std::uint64_t got = (d_client + result.server_shares[s]) & (t - 1);
 
-      const auto c8 =
-          common::util::Quantize8(reference.centroid(snap.real_list_id(s)));
+      const auto c8 = Quantize(reference.centroid(snap.real_list_id(s)));
       std::uint64_t want = 0;
       for (std::size_t j = 0; j < q8.size(); ++j) {
         const std::int64_t diff = std::int64_t{q8[j]} - std::int64_t{c8[j]};
@@ -272,17 +275,16 @@ void TestPackListsRoundTrip() {
     for (std::size_t i = 0; i < longest; ++i) {
       const PackedPoint p = UnpackPoint(element, 16, i);
       if (i < members.size()) {
-        const auto q =
-            common::util::Quantize8(index.corpus().vector(members[i]));
+        const auto q = Quantize(index.corpus().vector(members[i]));
         EXPECT(p.id == members[i]);
         EXPECT(p.coords == q);
-        EXPECT(p.norm == common::util::SquaredNorm(q));
+        EXPECT(p.norm == common::quant::SquaredNorm(q));
       } else {
         ++padding;
         EXPECT(p.id == 0xFFFFFF);
         EXPECT(std::ranges::all_of(p.coords,
                                    [](std::uint32_t c) { return c == 0; }));
-        EXPECT(p.norm == common::util::MaxQuantizedDistance(16));
+        EXPECT(p.norm == common::quant::MaxQuantizedDistance(16));
       }
     }
   }

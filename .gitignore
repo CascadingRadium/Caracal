@@ -77,8 +77,3 @@ tools/
 # MD files
 CLAUDE.md
 AGENTS.md
-
-# Benchmark datasets
-/bench/dataset
-
-/data

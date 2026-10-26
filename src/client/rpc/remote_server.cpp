@@ -1,10 +1,12 @@
 #include "src/client/rpc/remote_server.hpp"
 
+#include <cerrno>
 #include <chrono>
 #include <stdexcept>
 #include <utility>
 
 #include "brpc/controller.h"
+#include "brpc/errno.pb.h"
 #include "src/common/mpc/session.hpp"
 #include "src/common/rpc/convert.hpp"
 
@@ -27,7 +29,7 @@ constexpr int kSessionGrantTimeoutMs = 60 * 1000;
 
 }  // namespace
 
-RemoteServer::RemoteServer(const std::string& address)
+RemoteServer::RemoteServer(const std::string& address, const std::string& index)
     : mpc_(std::make_shared<MpcChannel>(
           [this](const std::string& key, yacl::ByteContainerView value) {
             pb::Frame frame;
@@ -56,11 +58,18 @@ RemoteServer::RemoteServer(const std::string& address)
   }
   stream_.Attach(id);
   pb::Caracal_Stub stub(&rpc_channel_);
-  const pb::ConnectRequest request;
+  pb::ConnectRequest request;
+  request.set_index(index);
   pb::ConnectResponse response;
   stub.Connect(&cntl, &request, &response, nullptr);
   if (cntl.Failed()) {
     Stop();
+    if (cntl.ErrorCode() == ENOENT) {
+      throw IndexNotFound(cntl.ErrorText());
+    }
+    if (cntl.ErrorCode() == brpc::EREQUEST) {
+      throw std::invalid_argument(cntl.ErrorText());
+    }
     throw std::runtime_error("cannot connect to the Caracal server at " +
                              address + ": " + cntl.ErrorText());
   }

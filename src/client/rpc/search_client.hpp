@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "src/client/client.hpp"
-#include "src/common/protocol/messages.hpp"
 
 namespace caracal::client::rpc {
 
@@ -16,9 +15,9 @@ class SearchClient {
  public:
   explicit SearchClient(std::string server_address);
 
-  [[nodiscard]] common::protocol::DatabaseInfo Info() const;
   [[nodiscard]] std::vector<std::uint32_t> Search(
-      std::span<const std::float32_t> vector, std::size_t k) const;
+      const std::string& index, std::span<const std::float32_t> vector,
+      std::size_t k) const;
 
  private:
   std::string address_;

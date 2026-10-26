@@ -1,0 +1,33 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# How float vectors become the small integer codes the private search runs on
+# (HE distances, PIR records). Both parties quantize: the client its query,
+# the server its centroids and points. Quantizer is the interface;
+# MakeQuantizer picks the implementation (ScalarQuantizer, 8-bit over [0, 1]).
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "quant",
+    srcs = [
+        "quantizer.cpp",
+        "scalar_quantizer.cpp",
+    ],
+    hdrs = [
+        "quantizer.hpp",
+        "scalar_quantizer.hpp",
+    ],
+    copts = CARACAL_COPTS,
+    # std::round (libm); .bazelrc's static libstdc++ link line does not pull
+    # libm in on its own.
+    linkopts = ["-lm"],
+)
+
+cc_test(
+    name = "quantizer_test",
+    srcs = ["quantizer_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":quant",
+        "//src/testing:check",
+    ],
+)

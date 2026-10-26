@@ -9,7 +9,7 @@ cc_library(
     copts = CARACAL_COPTS,
     linkopts = ["-lm"],
     deps = [
-        "//src/common/util:quantize",
+        "//src/common/quant",
         "@seal//:seal",
     ],
 )

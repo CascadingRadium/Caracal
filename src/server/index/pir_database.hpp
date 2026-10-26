@@ -8,6 +8,7 @@
 
 #include "seal/seal.h"
 #include "src/common/pir/pir_params.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
 
@@ -18,11 +19,13 @@ namespace caracal::server::index {
 [[nodiscard]] std::optional<common::pir::PirParams> PirParamsFor(
     std::span<const Cluster> clusters, const Corpus& corpus);
 
-void PackList(const Cluster& cluster, const Corpus& corpus, std::size_t points,
+void PackList(const Cluster& cluster, const Corpus& corpus,
+              const common::quant::Quantizer& quantizer, std::size_t points,
               std::span<std::uint32_t> out);
 
 [[nodiscard]] std::vector<std::uint32_t> PackLists(
-    std::span<const Cluster> clusters, const Corpus& corpus);
+    std::span<const Cluster> clusters, const Corpus& corpus,
+    const common::quant::Quantizer& quantizer);
 
 class PirEncoder {
  public:

@@ -102,7 +102,8 @@ Answer Snapshot::pir_select_bucket(
 }
 
 std::vector<std::uint32_t> Snapshot::pack_lists() const {
-  return index::PackLists(index_->clusters(), index_->corpus());
+  return index::PackLists(index_->clusters(), index_->corpus(),
+                          index_->quantizer());
 }
 
 std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {

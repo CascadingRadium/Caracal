@@ -2,41 +2,40 @@
 #include <cstddef>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <span>
 #include <string>
 
 #include "brpc/server.h"
 #include "src/common/util/flags.hpp"
 #include "src/server/query/service.hpp"
+#include "src/server/rest/index_admin.hpp"
 #include "src/server/rpc/search_server.hpp"
+#include "src/server/store/index_store.hpp"
 
 namespace {
 
 using caracal::common::util::FlagValue;
-using caracal::common::util::RequiredFlag;
 
 constexpr auto kSlotWait = std::chrono::seconds(30);
 
 int Run(std::span<char* const> args) {
-  const std::string index = RequiredFlag(args, "index");
+  const std::filesystem::path data_dir =
+      FlagValue(args, "data_dir").value_or("/opt/caracal");
+  std::filesystem::create_directories(data_dir);
   const std::string listen =
       FlagValue(args, "listen").value_or("0.0.0.0:50051");
+  const std::string rest_listen =
+      FlagValue(args, "rest_listen").value_or("0.0.0.0:8081");
   caracal::server::query::QueryServiceOptions options;
   if (const auto nprobe = FlagValue(args, "nprobe")) {
     options.nprobe = std::stoul(*nprobe);
   }
 
-  {
-    const auto service =
-        caracal::server::query::QueryService::Open(index, options);
-    std::fprintf(stderr,
-                 "caracal: index %s: %zu vectors, %zu dims, %zu lists, "
-                 "nprobe %zu\n",
-                 index.c_str(), service.num_vectors(), service.dims(),
-                 service.num_lists(), service.nprobe());
-  }
+  caracal::server::store::IndexStore store(data_dir);
+  std::fprintf(stderr, "caracal: data directory %s\n", data_dir.c_str());
 
-  caracal::server::rpc::SearchServer search_server(index, options, kSlotWait);
+  caracal::server::rpc::SearchServer search_server(store, options, kSlotWait);
   brpc::Server server;
   if (server.AddService(&search_server, brpc::SERVER_DOESNT_OWN_SERVICE) != 0) {
     std::fprintf(stderr, "caracal: cannot register the search service\n");
@@ -49,7 +48,30 @@ int Run(std::span<char* const> args) {
     return 1;
   }
   std::fprintf(stderr, "caracal: serving brpc on %s\n", listen.c_str());
+
+  caracal::server::rest::IndexAdmin admin(store);
+  brpc::Server http;
+  if (http.AddService(&admin, brpc::SERVER_DOESNT_OWN_SERVICE,
+                      "/api/index/create => Create,"
+                      "/api/index/ingest => Ingest,"
+                      "/api/index/rebuild => Rebuild,"
+                      "/api/index/delete => Delete") != 0) {
+    std::fprintf(stderr, "caracal: cannot register the admin endpoints\n");
+    return 1;
+  }
+  brpc::ServerOptions http_options;
+  http_options.has_builtin_services = false;
+  if (http.Start(rest_listen.c_str(), &http_options) != 0) {
+    std::fprintf(stderr, "caracal: cannot listen on %s\n", rest_listen.c_str());
+    return 1;
+  }
+  std::fprintf(
+      stderr,
+      "caracal: POST http://%s/api/index/{create,ingest,rebuild,delete}\n",
+      rest_listen.c_str());
   server.RunUntilAskedToQuit();
+  http.Stop(0);
+  http.Join();
   return 0;
 }
 

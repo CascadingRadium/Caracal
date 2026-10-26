@@ -130,6 +130,7 @@ message Frame {
 }
 
 message ConnectRequest {
+  string index = 1;
 }
 
 message ConnectResponse {

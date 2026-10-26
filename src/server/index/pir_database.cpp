@@ -6,7 +6,6 @@
 
 #include "src/common/he/bfv.hpp"
 #include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/quantize.hpp"
 
 namespace caracal::server::index {
 
@@ -23,7 +22,7 @@ using common::pir::NumSlices;
 using common::pir::PackedPointValues;
 using common::pir::PadValue;
 using common::pir::PirParams;
-using common::util::MaxQuantizedDistance;
+using common::quant::MaxQuantizedDistance;
 
 void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   for (std::size_t b = 0; b < bytes; ++b) {
@@ -67,7 +66,8 @@ std::optional<PirParams> PirParamsFor(std::span<const Cluster> clusters,
   return params;
 }
 
-void PackList(const Cluster& cluster, const Corpus& corpus, std::size_t points,
+void PackList(const Cluster& cluster, const Corpus& corpus,
+              const common::quant::Quantizer& quantizer, std::size_t points,
               std::span<std::uint32_t> out) {
   const std::size_t d = corpus.dims();
   const std::size_t point_values = PackedPointValues(d);
@@ -80,10 +80,10 @@ void PackList(const Cluster& cluster, const Corpus& corpus, std::size_t points,
   for (std::size_t i = 0; i < points; ++i, point += point_values) {
     if (i < members.size()) {
       const std::vector<std::uint32_t> q =
-          common::util::Quantize8(corpus.vector(members[i]));
+          quantizer.Quantize(corpus.vector(members[i]));
       std::ranges::transform(q, point, PadValue);
       PutBytes(members[i], kIdBytes, point + d);
-      PutBytes(common::util::SquaredNorm(q), kNormBytes, point + d + kIdBytes);
+      PutBytes(common::quant::SquaredNorm(q), kNormBytes, point + d + kIdBytes);
     } else {
       std::fill_n(point, d, PadValue(0));
       PutBytes(kPaddingId, kIdBytes, point + d);
@@ -92,8 +92,9 @@ void PackList(const Cluster& cluster, const Corpus& corpus, std::size_t points,
   }
 }
 
-std::vector<std::uint32_t> PackLists(std::span<const Cluster> clusters,
-                                     const Corpus& corpus) {
+std::vector<std::uint32_t> PackLists(
+    std::span<const Cluster> clusters, const Corpus& corpus,
+    const common::quant::Quantizer& quantizer) {
   const std::size_t d = corpus.dims();
   if (corpus.size() >= kPaddingId) {
     throw std::invalid_argument("PackLists: vector IDs do not fit in 3 bytes");
@@ -106,7 +107,7 @@ std::vector<std::uint32_t> PackLists(std::span<const Cluster> clusters,
   const std::size_t element = points * PackedPointValues(d);
   std::vector<std::uint32_t> out(clusters.size() * element);
   for (std::size_t l = 0; l < clusters.size(); ++l) {
-    PackList(clusters[l], corpus, points,
+    PackList(clusters[l], corpus, quantizer, points,
              std::span(out).subspan(l * element, element));
   }
   return out;

@@ -18,6 +18,8 @@ FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /home/ubuntu/caracal_server /usr/local/bin/caracal_server
+RUN mkdir -p /opt/caracal && chown ubuntu:ubuntu /opt/caracal
 USER ubuntu
-EXPOSE 50051
-ENTRYPOINT ["/usr/local/bin/caracal_server", "--index=/data/index.bin", "--listen=0.0.0.0:50051"]
+VOLUME /opt/caracal
+EXPOSE 50051 8081
+ENTRYPOINT ["/usr/local/bin/caracal_server", "--data_dir=/opt/caracal", "--listen=0.0.0.0:50051", "--rest_listen=0.0.0.0:8081"]

@@ -17,6 +17,6 @@ cc_library(
     copts = CARACAL_COPTS,
     deps = [
         "//src/common/pir:pack_layout",
-        "//src/common/util:quantize",
+        "//src/common/quant",
     ],
 )

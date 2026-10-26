@@ -5,7 +5,9 @@ services:
       context: .
       dockerfile: src/server/Dockerfile
     volumes:
-      - ${CARACAL_INDEX:-./data/index.bin}:/data/index.bin:ro
+      - caracal-data:/opt/caracal
+    ports:
+      - "8081:8081"
 
   caracal-client:
     image: caracal-client
@@ -19,3 +21,6 @@ services:
       - "8080:8080"
     depends_on:
       - caracal-server
+
+volumes:
+  caracal-data:

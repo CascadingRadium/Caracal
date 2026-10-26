@@ -10,15 +10,10 @@ namespace caracal::client::rpc {
 SearchClient::SearchClient(std::string server_address)
     : address_(std::move(server_address)) {}
 
-common::protocol::DatabaseInfo SearchClient::Info() const {
-  RemoteServer remote(address_);
-  caracal::client::Client client(remote.channel(), remote.mpc_link());
-  return client.Info();
-}
-
 std::vector<std::uint32_t> SearchClient::Search(
-    std::span<const std::float32_t> vector, std::size_t k) const {
-  RemoteServer remote(address_);
+    const std::string& index, std::span<const std::float32_t> vector,
+    std::size_t k) const {
+  RemoteServer remote(address_, index);
   caracal::client::Client client(remote.channel(), remote.mpc_link());
   const common::protocol::DatabaseInfo info = client.Info();
   if (vector.size() != info.dims) {

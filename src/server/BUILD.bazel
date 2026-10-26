@@ -30,7 +30,8 @@ cc_library(
     ],
 )
 
-# The deployable server: the RPC layer only (//src/server/rpc).
+# The deployable server: the search RPC (//src/server/rpc) and the REST admin
+# API (//src/server/rest) on separate ports, over one IndexStore.
 cc_binary(
     name = "caracal_server",
     srcs = ["main.cpp"],
@@ -38,8 +39,10 @@ cc_binary(
     linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
     deps = [
         "//src/common/util:flags",
+        "//src/server/rest:index_admin",
         "//src/server/rpc:search_server",
         "//src/server/query:service",
+        "//src/server/store:index_store",
         "@brpc",
     ],
 )

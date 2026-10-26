@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -12,9 +13,14 @@
 
 namespace caracal::client::rpc {
 
+class IndexNotFound : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
 class RemoteServer {
  public:
-  explicit RemoteServer(const std::string& address);
+  RemoteServer(const std::string& address, const std::string& index);
   ~RemoteServer();
   RemoteServer(const RemoteServer&) = delete;
   RemoteServer& operator=(const RemoteServer&) = delete;

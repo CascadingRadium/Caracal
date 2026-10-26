@@ -22,7 +22,7 @@
 #include "src/common/pir/buckets.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/protocol/channel.hpp"
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
@@ -35,6 +35,10 @@
 #include "src/testing/padding.hpp"
 
 namespace {
+
+std::vector<std::uint32_t> Quantize(std::span<const std::float32_t> values) {
+  return caracal::common::quant::MakeQuantizer()->Quantize(values);
+}
 
 using namespace caracal;
 using namespace caracal::client;
@@ -54,7 +58,7 @@ void WriteIndex() {
       server::index::Corpus::CreateTemp(16, table_values);
   server::index::WriteIndex(
       IndexPath(), server::index::KMeans({.num_clusters = 20}).fit(table),
-      table);
+      table, *common::quant::MakeQuantizer());
 }
 
 std::thread StartServer(Channel& channel, std::size_t& answered,
@@ -196,15 +200,14 @@ void TestPrivateCentroidDistances() {
   const server::index::Index index(IndexPath());
 
   const std::uint64_t t = std::uint64_t{1} << 24;
-  const auto q8 = common::util::Quantize8(queries.vector(0));
+  const auto q8 = Quantize(queries.vector(0));
   std::size_t client_matches_truth = 0;
   for (std::size_t s = 0; s < 20; ++s) {
     EXPECT(table.labels[s] == s);
     const std::uint64_t got = (std::uint64_t{table.distance_shares[s]} +
                                pending.centroid_distance_shares[s]) &
                               (t - 1);
-    const auto c8 = common::util::Quantize8(
-        index.centroid(pending.snapshot.real_list_id(s)));
+    const auto c8 = Quantize(index.centroid(pending.snapshot.real_list_id(s)));
     std::uint64_t want = 0;
     for (std::size_t j = 0; j < 16; ++j) {
       const std::int64_t diff = std::int64_t{q8[j]} - std::int64_t{c8[j]};
@@ -508,7 +511,7 @@ void TestNearestPoints() {
     EXPECT(ended[q].nearest.has_value());
     const auto packed = ended[q].snapshot.pack_lists();
     const std::size_t len = packed.size() / ended[q].snapshot.shape().num_lists;
-    const auto q8 = common::util::Quantize8(queries[q]);
+    const auto q8 = Quantize(queries[q]);
     std::vector<std::pair<std::uint32_t, std::uint32_t>> plain;
     for (const std::uint32_t label : selected[q]) {
       const std::size_t real = ended[q].snapshot.real_list_id(label);

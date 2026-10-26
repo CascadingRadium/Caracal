@@ -14,6 +14,7 @@
 #include "brpc/controller.h"
 #include "brpc/http_status_code.h"
 #include "bthread/countdown_event.h"
+#include "src/client/rpc/remote_server.hpp"
 
 namespace caracal::client::rest {
 
@@ -49,7 +50,7 @@ void CaracalClient::Search(google::protobuf::RpcController* controller,
   bthread::CountdownEvent finished;
   std::thread worker([&] {
     try {
-      ids = search_client_.Search(vector, request->k());
+      ids = search_client_.Search(request->index(), vector, request->k());
     } catch (...) {
       error = std::current_exception();
     }
@@ -62,6 +63,8 @@ void CaracalClient::Search(google::protobuf::RpcController* controller,
       std::rethrow_exception(error);
     }
     response->mutable_ids()->Add(ids.begin(), ids.end());
+  } catch (const rpc::IndexNotFound& e) {
+    Fail(cntl, brpc::HTTP_STATUS_NOT_FOUND, brpc::EREQUEST, e.what());
   } catch (const std::invalid_argument& e) {
     Fail(cntl, brpc::HTTP_STATUS_BAD_REQUEST, brpc::EREQUEST, e.what());
   } catch (const caracal::client::ServerError& e) {
@@ -71,7 +74,8 @@ void CaracalClient::Search(google::protobuf::RpcController* controller,
   }
   const std::chrono::duration<double> took =
       std::chrono::steady_clock::now() - start;
-  std::fprintf(stderr, "caracal: search k=%u -> %s in %.2f s\n", request->k(),
+  std::fprintf(stderr, "caracal: search %s k=%u -> %s in %.2f s\n",
+               request->index().c_str(), request->k(),
                cntl.Failed()
                    ? cntl.ErrorText().c_str()
                    : (std::to_string(response->ids_size()) + " ids").c_str(),

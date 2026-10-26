@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <stdexcept>
+#include <stdfloat>
+#include <string>
+
+#include "src/common/quant/quantizer.hpp"
+
+namespace caracal::server::store {
+
+class IndexNotFound : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+class IndexConflict : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+struct RebuildResult {
+  std::size_t num_vectors;
+  std::size_t num_lists;
+};
+
+class IndexStore {
+ public:
+  explicit IndexStore(std::filesystem::path root);
+  IndexStore(const IndexStore&) = delete;
+  IndexStore& operator=(const IndexStore&) = delete;
+  IndexStore(IndexStore&&) = delete;
+  IndexStore& operator=(IndexStore&&) = delete;
+  ~IndexStore();
+
+  void Create(const std::string& name);
+  std::size_t Ingest(const std::string& name,
+                     std::span<const std::float32_t> values, std::size_t dims);
+  RebuildResult Rebuild(const std::string& name);
+  void Delete(const std::string& name);
+  [[nodiscard]] std::filesystem::path IndexFile(const std::string& name) const;
+
+ private:
+  struct Entry;
+  [[nodiscard]] std::shared_ptr<Entry> Find(const std::string& name) const;
+  std::filesystem::path root_;
+  std::unique_ptr<const common::quant::Quantizer> quantizer_;
+  mutable std::mutex mu_;
+  std::map<std::string, std::shared_ptr<Entry>> entries_;
+};
+
+}  // namespace caracal::server::store

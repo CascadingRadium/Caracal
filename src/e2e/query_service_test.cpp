@@ -15,7 +15,7 @@
 #include "src/common/io/write_io.hpp"
 #include "src/common/pir/buckets.hpp"
 #include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/he/he.hpp"
 #include "src/server/index/corpus.hpp"
@@ -39,7 +39,6 @@ using caracal::common::io::WriteIO;
 using caracal::common::pir::kPirPlainBits;
 using caracal::common::pir::PirHeParams;
 using caracal::common::pir::PirParams;
-using caracal::common::util::Quantize8;
 using caracal::common::util::UniformTable;
 using caracal::server::he::HeServer;
 using caracal::server::index::Corpus;
@@ -54,7 +53,8 @@ std::filesystem::path WriteIndex(const std::filesystem::path& path) {
   const auto table_values = UniformTable(16, 2000);
   const Corpus table = Corpus::CreateTemp(16, table_values);
   caracal::server::index::WriteIndex(
-      path, KMeans({.num_clusters = 20}).fit(table), table);
+      path, KMeans({.num_clusters = 20}).fit(table), table,
+      *caracal::common::quant::MakeQuantizer());
   return path;
 }
 

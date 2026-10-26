@@ -19,7 +19,8 @@
 namespace caracal::server::index {
 
 void WriteIndex(const std::filesystem::path& path,
-                std::span<const Cluster> clusters, const Corpus& corpus) {
+                std::span<const Cluster> clusters, const Corpus& corpus,
+                const common::quant::Quantizer& quantizer) {
   using format::U32;
   using format::U64;
   const std::size_t nc = clusters.size();
@@ -74,7 +75,7 @@ void WriteIndex(const std::filesystem::path& path,
     std::vector<U64> words(common::pir::NumSlices(*pir_params) *
                            encoder->slice_words());
     for (const Cluster& cluster : clusters) {
-      PackList(cluster, corpus, points, values);
+      PackList(cluster, corpus, quantizer, points, values);
       encoder->Encode(values, words);
       out.Write({reinterpret_cast<const std::uint8_t*>(words.data()),
                  words.size() * sizeof(U64)});

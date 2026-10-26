@@ -3,12 +3,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdfloat>
 #include <vector>
 
 #include "src/common/io/read_io.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/pir_database.hpp"
@@ -38,6 +40,9 @@ class Index {
     return corpus_.size();
   }
   [[nodiscard]] const Corpus& corpus() const noexcept { return corpus_; }
+  [[nodiscard]] const common::quant::Quantizer& quantizer() const noexcept {
+    return *quantizer_;
+  }
   [[nodiscard]] std::span<const Cluster> clusters() const noexcept {
     return clusters_;
   }
@@ -60,6 +65,7 @@ class Index {
 
  private:
   const Cluster& at(std::size_t list_id) const;
+  std::unique_ptr<const common::quant::Quantizer> quantizer_;
   std::vector<Cluster> clusters_;
   std::optional<PirDatabase> pir_;
   std::optional<PirDatabase> pir_padding_;

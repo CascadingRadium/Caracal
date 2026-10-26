@@ -1,7 +1,7 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 # The server's side of the RPC layer (brpc): serves Caracal.Connect, one
-# session per stream, one stream at a time. The server has no REST layer.
+# session per stream, one stream at a time, each on the index it names.
 package(default_visibility = ["//src:server_side"])
 
 cc_library(
@@ -18,6 +18,7 @@ cc_library(
         "//src/common/protocol:channel",
         "//src/server",
         "//src/server/query:service",
+        "//src/server/store:index_store",
         "@brpc",
     ],
 )

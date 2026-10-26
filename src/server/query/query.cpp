@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 
 namespace caracal::server::query {
 
@@ -28,7 +28,7 @@ EncryptedQuery ValidateEncryptedQuery(
   if (enc_query.size() != shape.dims) {
     throw std::invalid_argument("need one query ciphertext per dimension");
   }
-  if (plain_bits < 2 || common::util::MaxQuantizedDistance(shape.dims) >=
+  if (plain_bits < 2 || common::quant::MaxQuantizedDistance(shape.dims) >=
                             (std::uint64_t{1} << (plain_bits - 1)) - 1) {
     throw std::invalid_argument("distances too large for secure comparison");
   }

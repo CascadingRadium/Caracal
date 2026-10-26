@@ -18,6 +18,7 @@
 #include "src/common/pir/buckets.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/protocol/messages.hpp"
+#include "src/common/quant/quantizer.hpp"
 
 namespace caracal::client {
 
@@ -80,6 +81,7 @@ class Client {
   T Call(common::protocol::Request request);
   common::protocol::Channel& channel_;
   std::mutex mu_;
+  std::unique_ptr<const common::quant::Quantizer> quantizer_;
   client::he::HeClient he_;
   std::array<std::unique_ptr<client::he::HeClient>, 2> pir_he_;
   std::optional<common::pir::BucketLayout> buckets_;

@@ -12,7 +12,6 @@
 #include "src/common/mpc/point_distances.hpp"
 #include "src/common/mpc/secure_topk.hpp"
 #include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/quantize.hpp"
 
 namespace caracal::client {
 
@@ -51,7 +50,10 @@ using common::protocol::ShutdownResponse;
 
 Client::Client(Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link,
                common::he::BfvParams he_params)
-    : channel_(channel), he_(he_params), mpc_link_(std::move(mpc_link)) {
+    : channel_(channel),
+      quantizer_(common::quant::MakeQuantizer()),
+      he_(he_params),
+      mpc_link_(std::move(mpc_link)) {
   const auto pir_params = common::pir::PirHeParams();
   for (std::size_t layer = 0; layer < 2; ++layer) {
     pir_he_[layer] = std::make_unique<HeClient>(pir_params[layer]);
@@ -208,8 +210,8 @@ const common::pir::PirParams& Client::pir_params() const {
 
 CentroidShareTable Client::CentroidDistanceShares(
     std::span<const std::float32_t> query) {
-  std::vector<std::uint32_t> q8 = common::util::Quantize8(query);
-  const std::uint64_t q2 = common::util::SquaredNorm(q8);
+  std::vector<std::uint32_t> q8 = quantizer_->Quantize(query);
+  const std::uint64_t q2 = common::quant::SquaredNorm(q8);
   const std::uint64_t t = he_.plain_modulus();
   const std::size_t n = he_.poly_degree();
 

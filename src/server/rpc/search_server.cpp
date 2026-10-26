@@ -1,7 +1,9 @@
 #include "src/server/rpc/search_server.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -116,10 +118,10 @@ class Session {
   server::Server server_;
 };
 
-SearchServer::SearchServer(std::filesystem::path index,
+SearchServer::SearchServer(const store::IndexStore& store,
                            query::QueryServiceOptions options,
                            std::chrono::milliseconds slot_wait)
-    : index_(std::move(index)), options_(options), slot_wait_(slot_wait) {}
+    : store_(store), options_(options), slot_wait_(slot_wait) {}
 
 SearchServer::~SearchServer() {
   if (session_thread_.joinable()) {
@@ -128,17 +130,28 @@ SearchServer::~SearchServer() {
 }
 
 void SearchServer::Connect(google::protobuf::RpcController* controller,
-                           const pb::ConnectRequest*, pb::ConnectResponse*,
+                           const pb::ConnectRequest* request,
+                           pb::ConnectResponse*,
                            google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
   auto& cntl = *static_cast<brpc::Controller*>(controller);
+  std::filesystem::path index;
+  try {
+    index = store_.IndexFile(request->index());
+  } catch (const store::IndexNotFound& e) {
+    cntl.SetFailed(ENOENT, "%s", e.what());
+    return;
+  } catch (const std::invalid_argument& e) {
+    cntl.SetFailed(brpc::EREQUEST, "%s", e.what());
+    return;
+  }
   if (!AcquireSlot()) {
     cntl.SetFailed(brpc::ELIMIT, "the server is serving another client");
     return;
   }
   std::unique_ptr<Session> session;
   try {
-    session = std::make_unique<Session>(QueryService::Open(index_, options_));
+    session = std::make_unique<Session>(QueryService::Open(index, options_));
   } catch (const std::exception& e) {
     ReleaseSlot();
     cntl.SetFailed(brpc::EINTERNAL, "%s", e.what());

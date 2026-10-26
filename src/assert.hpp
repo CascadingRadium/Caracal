@@ -17,7 +17,7 @@
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/pir/pir_params.hpp"
-#include "src/common/util/quantize.hpp"
+#include "src/common/quant/quantizer.hpp"
 #include "src/common/util/random.hpp"
 
 #ifndef _OPENMP
@@ -43,8 +43,8 @@ using common::pir::kPirPlainBits;
 using common::pir::kPirPlainModulus;
 using common::pir::kPirPolyDegree;
 using common::pir::kUnpaddedBits;
-using common::util::kQuantMax;
-using common::util::MaxQuantizedDistance;
+using common::quant::kCodeMax;
+using common::quant::MaxQuantizedDistance;
 
 inline constexpr std::uint64_t kCompareLimit =
     (std::uint64_t{1} << (kDefaultShareBits - 1)) - 1;
@@ -63,7 +63,7 @@ static_assert(sizeof(unsigned __int128) == 16);
 
 static_assert(kClientRank + kServerRank == 1);
 
-static_assert(kQuantMax == 255);
+static_assert(kCodeMax == 255);
 static_assert(MaxQuantizedDistance(0) == 0);
 static_assert(MaxQuantizedDistance(1) == 65'025);
 static_assert(MaxQuantizedDistance(128) == 8'323'200);
@@ -88,7 +88,7 @@ static_assert(TotalBits(kPirLayer1ModulusBits) <= kPirMaxModulusBits);
 static_assert(static_cast<int>(kPirPlainBits) < kPirLayer0ModulusBits[0] &&
               kPirLayer0ModulusBits[0] <= 32);
 
-static_assert(kQuantMax < kPirPlainModulus && 0xFF < kPirPlainModulus);
+static_assert(kCodeMax < kPirPlainModulus && 0xFF < kPirPlainModulus);
 static_assert(kIdBytes <= 4);
 static_assert(10'000'000 < kPaddingId);
 static_assert(MaxQuantizedDistance(128) < kNormLimit);

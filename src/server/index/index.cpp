@@ -19,6 +19,7 @@ namespace caracal::server::index {
 namespace {
 
 Corpus OpenCorpus(const std::filesystem::path& path,
+                  const common::quant::Quantizer& quantizer,
                   std::vector<Cluster>& clusters,
                   std::optional<PirDatabase>& pir,
                   std::optional<PirDatabase>& pir_padding) {
@@ -48,8 +49,8 @@ Corpus OpenCorpus(const std::filesystem::path& path,
     }
     const std::size_t points = section.element_coeffs / point_values;
     std::vector<std::uint32_t> values(section.element_coeffs);
-    PackList(Cluster(std::vector<std::float32_t>(dims), {}), corpus, points,
-             values);
+    PackList(Cluster(std::vector<std::float32_t>(dims), {}), corpus, quantizer,
+             points, values);
     pir_padding.emplace(
         common::pir::PirParams{.num_elements = 1,
                                .element_coeffs = section.element_coeffs},
@@ -61,7 +62,8 @@ Corpus OpenCorpus(const std::filesystem::path& path,
 }  // namespace
 
 Index::Index(const std::filesystem::path& path)
-    : corpus_(OpenCorpus(path, clusters_, pir_, pir_padding_)) {}
+    : quantizer_(common::quant::MakeQuantizer()),
+      corpus_(OpenCorpus(path, *quantizer_, clusters_, pir_, pir_padding_)) {}
 
 const Cluster& Index::at(std::size_t list_id) const {
   if (list_id >= clusters_.size()) {

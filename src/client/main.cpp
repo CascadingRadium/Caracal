@@ -1,9 +1,7 @@
-#include <chrono>
 #include <cstdio>
 #include <exception>
 #include <span>
 #include <string>
-#include <thread>
 
 #include "brpc/server.h"
 #include "src/client/rest/caracal_client.hpp"
@@ -15,33 +13,16 @@ namespace {
 using caracal::common::util::FlagValue;
 using caracal::common::util::RequiredFlag;
 
-constexpr auto kRetryInterval = std::chrono::seconds(5);
-
 int Run(std::span<char* const> args) {
   const std::string server = RequiredFlag(args, "server");
   const std::string listen = FlagValue(args, "listen").value_or("0.0.0.0:8080");
 
   const caracal::client::rpc::SearchClient search_client(server);
-  while (true) {
-    try {
-      const caracal::common::protocol::DatabaseInfo info = search_client.Info();
-      std::fprintf(stderr,
-                   "caracal: server %s: %zu vectors, %zu dims, %zu lists, "
-                   "nprobe %zu\n",
-                   server.c_str(), info.num_vectors, info.dims, info.num_lists,
-                   info.nprobe);
-      break;
-    } catch (const std::exception& e) {
-      std::fprintf(stderr, "caracal: cannot reach %s (%s), retrying\n",
-                   server.c_str(), e.what());
-      std::this_thread::sleep_for(kRetryInterval);
-    }
-  }
 
   caracal::client::rest::CaracalClient caracal_client(search_client);
   brpc::Server http;
   if (http.AddService(&caracal_client, brpc::SERVER_DOESNT_OWN_SERVICE,
-                      "/search => Search") != 0) {
+                      "/api/index/search => Search") != 0) {
     std::fprintf(stderr, "caracal: cannot register the search endpoint\n");
     return 1;
   }
@@ -51,7 +32,8 @@ int Run(std::span<char* const> args) {
     std::fprintf(stderr, "caracal: cannot listen on %s\n", listen.c_str());
     return 1;
   }
-  std::fprintf(stderr, "caracal: POST http://%s/search\n", listen.c_str());
+  std::fprintf(stderr, "caracal: POST http://%s/api/index/search (server %s)\n",
+               listen.c_str(), server.c_str());
   http.RunUntilAskedToQuit();
   return 0;
 }

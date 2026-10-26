@@ -1,0 +1,30 @@
+load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The server's REST admin layer: POST /api/index/{create,ingest,rebuild,delete}
+# (JSON) over HTTP, served by brpc on its own port, apart from the search RPC.
+# Each call goes to the IndexStore (//src/server/store). No authentication.
+package(default_visibility = ["//src:server_side"])
+
+proto_library(
+    name = "admin_proto",
+    srcs = ["admin.proto"],
+)
+
+cc_proto_library(
+    name = "admin_cc_proto",
+    deps = [":admin_proto"],
+)
+
+cc_library(
+    name = "index_admin",
+    srcs = ["index_admin.cpp"],
+    hdrs = ["index_admin.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":admin_cc_proto",
+        "//src/server/store:index_store",
+        "@brpc",
+    ],
+)

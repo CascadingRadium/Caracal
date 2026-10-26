@@ -24,7 +24,7 @@ cc_library(
         "//src/common/pir:pir_params",
         "//src/common/protocol:channel",
         "//src/common/protocol:messages",
-        "//src/common/util:quantize",
+        "//src/common/quant",
     ],
 )
 

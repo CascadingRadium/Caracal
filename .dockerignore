@@ -6,9 +6,7 @@ bazel-*
 external
 tools
 compile_commands.json
-bench
 CLAUDE.md
 AGENTS.md
 **/*.log
 **/*.swp
-data

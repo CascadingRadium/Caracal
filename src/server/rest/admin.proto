@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package caracal.server.rest.pb;
+
+option cc_generic_services = true;
+
+message IndexRequest {
+  string index = 1;
+}
+
+message IngestRequest {
+  string index = 1;
+  repeated float vectors = 2;
+  uint32 dims = 3;
+}
+
+message IngestResponse {
+  uint64 num_vectors = 1;
+}
+
+message RebuildResponse {
+  uint64 num_vectors = 1;
+  uint64 num_lists = 2;
+}
+
+message Empty {
+}
+
+service Admin {
+  rpc Create(IndexRequest) returns (Empty);
+  rpc Ingest(IngestRequest) returns (IngestResponse);
+  rpc Rebuild(IndexRequest) returns (RebuildResponse);
+  rpc Delete(IndexRequest) returns (Empty);
+}

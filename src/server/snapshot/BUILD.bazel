@@ -26,7 +26,7 @@ cc_library(
     deps = [
         ":snapshot",
         "//src/common/io:read_io",
-        "//src/common/util:quantize",
+        "//src/common/quant",
         "//src/common/util:random",
         "//src/server/index",
     ],

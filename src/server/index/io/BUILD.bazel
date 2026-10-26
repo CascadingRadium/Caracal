@@ -32,6 +32,7 @@ cc_library(
         "//src/common/io:bytes",
         "//src/common/io:write_io",
         "//src/common/pir:pir_params",
+        "//src/common/quant",
         "//src/server/index:cluster",
         "//src/server/index:corpus",
         "//src/server/index:pir_database",

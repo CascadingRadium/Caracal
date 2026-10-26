@@ -1,7 +1,6 @@
 #pragma once
 
 #include <chrono>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -11,6 +10,7 @@
 #include "google/protobuf/service.h"
 #include "src/common/rpc/caracal.pb.h"
 #include "src/server/query/service.hpp"
+#include "src/server/store/index_store.hpp"
 
 namespace caracal::server::rpc {
 
@@ -18,7 +18,7 @@ class Session;
 
 class SearchServer final : public common::rpc::pb::Caracal {
  public:
-  SearchServer(std::filesystem::path index,
+  SearchServer(const store::IndexStore& store,
                caracal::server::query::QueryServiceOptions options,
                std::chrono::milliseconds slot_wait);
   ~SearchServer() override;
@@ -32,7 +32,7 @@ class SearchServer final : public common::rpc::pb::Caracal {
   bool AcquireSlot();
   void ReleaseSlot();
   void Serve(std::unique_ptr<Session> session, std::string peer);
-  std::filesystem::path index_;
+  const store::IndexStore& store_;
   caracal::server::query::QueryServiceOptions options_;
   std::chrono::milliseconds slot_wait_;
   bthread::Mutex slot_mu_;

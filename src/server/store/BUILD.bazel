@@ -1,0 +1,34 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
+
+# The server's named indexes under its data directory: per index an
+# append-only fvecs file (data/) and the current index file (index/).
+# Ingest appends; rebuild reads the committed prefix and swaps the index file.
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "index_store",
+    srcs = ["index_store.cpp"],
+    hdrs = ["index_store.hpp"],
+    copts = CARACAL_COPTS,
+    linkopts = CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        "//src/common/pir:pack_layout",
+        "//src/common/quant",
+        "//src/server/index:import",
+        "//src/server/index:kmeans",
+        "//src/server/index/io:index_write",
+    ],
+)
+
+cc_test(
+    name = "index_store_test",
+    size = "medium",
+    srcs = ["index_store_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":index_store",
+        "//src/common/util:random",
+        "//src/server/index",
+        "//src/testing:check",
+    ],
+)
