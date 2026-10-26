@@ -6,14 +6,14 @@
 #include <thread>
 
 #include "brpc/server.h"
-#include "src/client/grpc/http_service.hpp"
 #include "src/client/grpc/private_searcher.hpp"
-#include "src/common/grpc/flags.hpp"
+#include "src/client/rest/http_service.hpp"
+#include "src/common/util/flags.hpp"
 
 namespace {
 
-using caracal::common::grpc::FlagValue;
-using caracal::common::grpc::RequiredFlag;
+using caracal::common::util::FlagValue;
+using caracal::common::util::RequiredFlag;
 
 constexpr auto kRetryInterval = std::chrono::seconds(5);
 
@@ -21,28 +21,24 @@ int Run(std::span<char* const> args) {
   const std::string server = RequiredFlag(args, "server");
   const std::string listen = FlagValue(args, "listen").value_or("0.0.0.0:8080");
 
-  caracal::client::grpc::PrivateSearcher searcher(server);
+  const caracal::client::grpc::PrivateSearcher searcher(server);
   while (true) {
     try {
-      const auto start = std::chrono::steady_clock::now();
-      const caracal::common::protocol::DatabaseInfo info = searcher.Connect();
-      const std::chrono::duration<double> took =
-          std::chrono::steady_clock::now() - start;
-      std::fprintf(
-          stderr,
-          "caracal: connected to %s: %zu vectors, %zu dims, %zu lists, "
-          "nprobe %zu (session set up in %.1f s)\n",
-          server.c_str(), info.num_vectors, info.dims, info.num_lists,
-          info.nprobe, took.count());
+      const caracal::common::protocol::DatabaseInfo info = searcher.Info();
+      std::fprintf(stderr,
+                   "caracal: server %s: %zu vectors, %zu dims, %zu lists, "
+                   "nprobe %zu\n",
+                   server.c_str(), info.num_vectors, info.dims, info.num_lists,
+                   info.nprobe);
       break;
     } catch (const std::exception& e) {
-      std::fprintf(stderr, "caracal: cannot connect to %s (%s), retrying\n",
+      std::fprintf(stderr, "caracal: cannot reach %s (%s), retrying\n",
                    server.c_str(), e.what());
       std::this_thread::sleep_for(kRetryInterval);
     }
   }
 
-  caracal::client::grpc::HttpService service(searcher);
+  caracal::client::rest::HttpService service(searcher);
   brpc::Server http;
   if (http.AddService(&service, brpc::SERVER_DOESNT_OWN_SERVICE,
                       "/search => Search") != 0) {

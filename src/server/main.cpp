@@ -7,14 +7,14 @@
 #include <string>
 
 #include "grpcpp/grpcpp.h"
-#include "src/common/grpc/flags.hpp"
+#include "src/common/util/flags.hpp"
 #include "src/server/grpc/caracal_service.hpp"
 #include "src/server/query_service.hpp"
 
 namespace {
 
-using caracal::common::grpc::FlagValue;
-using caracal::common::grpc::RequiredFlag;
+using caracal::common::util::FlagValue;
+using caracal::common::util::RequiredFlag;
 
 constexpr int kMinPingIntervalMs = 30 * 1000;
 constexpr auto kSlotWait = std::chrono::seconds(30);

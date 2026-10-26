@@ -3,9 +3,10 @@ load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
-# The deployment transport, shared by both binaries: the client-server
-# protocol and the MPC link's messages over one gRPC stream (caracal.proto),
-# and the client's HTTP search endpoint (http.proto, served by brpc).
+# The gRPC layer both binaries share: the client-server protocol and the MPC
+# link's messages over one gRPC stream (caracal.proto), the struct <-> proto
+# conversions and the MPC link adapter. The client's REST layer is not here
+# (//src/client/rest).
 package(default_visibility = ["//visibility:public"])
 
 proto_library(
@@ -23,16 +24,6 @@ cc_grpc_library(
     srcs = [":caracal_proto"],
     grpc_only = True,
     deps = [":caracal_cc_proto"],
-)
-
-proto_library(
-    name = "http_proto",
-    srcs = ["http.proto"],
-)
-
-cc_proto_library(
-    name = "http_cc_proto",
-    deps = [":http_proto"],
 )
 
 cc_library(
@@ -69,11 +60,4 @@ cc_library(
         "@yacl//yacl/link:context",
         "@yacl//yacl/link/transport:channel",
     ],
-)
-
-cc_library(
-    name = "flags",
-    srcs = ["flags.cpp"],
-    hdrs = ["flags.hpp"],
-    copts = CARACAL_COPTS,
 )

@@ -73,3 +73,17 @@ cc_library(
         "@seal//:seal",
     ],
 )
+
+# The deployable server: the gRPC layer only (//src/server/grpc).
+cc_binary(
+    name = "caracal_server",
+    srcs = ["main.cpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        ":query_service",
+        "//src/common/util:flags",
+        "//src/server/grpc:caracal_service",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)

@@ -58,3 +58,9 @@ cc_test(
         "//src/testing:check",":distance"],
 )
 
+cc_library(
+    name = "flags",
+    srcs = ["flags.cpp"],
+    hdrs = ["flags.hpp"],
+    copts = CARACAL_COPTS,
+)

@@ -49,8 +49,8 @@ std::vector<std::float32_t> Row(const std::vector<std::float32_t>& values,
 
 void TestPrivateSearch(const std::string& address,
                        const std::vector<std::float32_t>& values) {
-  client::grpc::PrivateSearcher searcher(address);
-  const common::protocol::DatabaseInfo info = searcher.Connect();
+  const client::grpc::PrivateSearcher searcher(address);
+  const common::protocol::DatabaseInfo info = searcher.Info();
   EXPECT(info.dims == kDims && info.num_vectors == kVectors);
   EXPECT(info.num_lists == 20 && info.nprobe == 4);
   for (const std::size_t row : {5, 7, 1999}) {
@@ -63,14 +63,18 @@ void TestPrivateSearch(const std::string& address,
       [&] { (void)searcher.Search(std::vector<std::float32_t>(3), kK); }));
   EXPECT(testing::Throws<std::invalid_argument>(
       [&] { (void)searcher.Search(Row(values, 5), 0); }));
-
-  client::grpc::PrivateSearcher second(address);
-  EXPECT(testing::Throws<std::exception>([&] { (void)second.Connect(); }));
-
   EXPECT(testing::Throws<client::ServerError>(
       [&] { (void)searcher.Search(Row(values, 5), kVectors); }));
   const std::vector<std::uint32_t> again = searcher.Search(Row(values, 42), kK);
   EXPECT(again.size() == kK && again[0] == 42);
+}
+
+void TestOneSessionAtATime(const std::string& address,
+                           const std::vector<std::float32_t>& values) {
+  const client::grpc::RemoteServer holder(address);
+  const client::grpc::PrivateSearcher searcher(address);
+  EXPECT(testing::Throws<std::exception>(
+      [&] { (void)searcher.Search(Row(values, 5), kK); }));
 }
 
 void TestPlaintextApisAreRefused(const std::string& address,
@@ -110,6 +114,7 @@ int main() {
   const std::string address = "127.0.0.1:" + std::to_string(port);
 
   TestPrivateSearch(address, values);
+  TestOneSessionAtATime(address, values);
   TestPlaintextApisAreRefused(address, values);
   TestUnreachableServer();
   server->Shutdown();

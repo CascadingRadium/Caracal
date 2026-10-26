@@ -1,9 +1,9 @@
-#include "src/common/grpc/flags.hpp"
+#include "src/common/util/flags.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-namespace caracal::common::grpc {
+namespace caracal::common::util {
 
 std::optional<std::string> FlagValue(std::span<char* const> args,
                                      std::string_view name) {
@@ -25,4 +25,4 @@ std::string RequiredFlag(std::span<char* const> args, std::string_view name) {
   return *std::move(value);
 }
 
-}  // namespace caracal::common::grpc
+}  // namespace caracal::common::util

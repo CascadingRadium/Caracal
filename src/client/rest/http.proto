@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package caracal.common.grpc.pb;
+package caracal.client.rest.pb;
 
 option cc_generic_services = true;
 

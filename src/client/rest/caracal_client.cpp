@@ -1,4 +1,4 @@
-#include "src/client/grpc/http_service.hpp"
+#include "src/client/rest/http_service.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -13,11 +13,9 @@
 #include "brpc/controller.h"
 #include "brpc/http_status_code.h"
 
-namespace caracal::client::grpc {
+namespace caracal::client::rest {
 
 namespace {
-
-namespace pb = common::grpc::pb;
 
 void Fail(brpc::Controller& cntl, int status, int error,
           const std::string& message) {
@@ -27,7 +25,8 @@ void Fail(brpc::Controller& cntl, int status, int error,
 
 }  // namespace
 
-HttpService::HttpService(PrivateSearcher& searcher) : searcher_(searcher) {}
+HttpService::HttpService(const grpc::PrivateSearcher& searcher)
+    : searcher_(searcher) {}
 
 void HttpService::Search(google::protobuf::RpcController* controller,
                          const pb::SearchRequest* request,
@@ -63,4 +62,4 @@ void HttpService::Search(google::protobuf::RpcController* controller,
                took.count());
 }
 
-}  // namespace caracal::client::grpc
+}  // namespace caracal::client::rest

@@ -1,7 +1,7 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS")
 
-# The deployable client: connects to the server over gRPC and serves
-# POST /search (JSON {"vector": [...], "k": n} -> {"ids": [...]}) over HTTP.
+# The client's side of the gRPC layer: one Caracal.Connect stream to the
+# server per private search, carrying the protocol messages and the MPC link.
 package(default_visibility = ["//src:client_side"])
 
 cc_library(
@@ -29,30 +29,5 @@ cc_library(
         ":remote_server",
         "//src/client",
         "//src/common/protocol:messages",
-    ],
-)
-
-cc_library(
-    name = "http_service",
-    srcs = ["http_service.cpp"],
-    hdrs = ["http_service.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        ":private_searcher",
-        "//src/common/grpc:http_cc_proto",
-        "@brpc",
-    ],
-)
-
-cc_binary(
-    name = "caracal_client",
-    srcs = ["main.cpp"],
-    copts = CARACAL_COPTS,
-    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
-    deps = [
-        ":http_service",
-        ":private_searcher",
-        "//src/common/grpc:flags",
-        "@brpc",
     ],
 )

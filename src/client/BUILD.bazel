@@ -84,3 +84,18 @@ cc_test(
         "@seal//:seal",
     ],
 )
+
+# The deployable client: the REST layer in front (//src/client/rest), the
+# gRPC layer to the server behind it (//src/client/grpc).
+cc_binary(
+    name = "caracal_client",
+    srcs = ["main.cpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        "//src/client/grpc:private_searcher",
+        "//src/client/rest:http_service",
+        "//src/common/util:flags",
+        "@brpc",
+    ],
+)
