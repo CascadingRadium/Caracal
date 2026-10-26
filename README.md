@@ -26,8 +26,8 @@ REST endpoint and runs each search privately against the server.
 The server reads its index from `./data/index.bin`.
 
 ```console
-$ docker compose up --build
-$ curl -X POST localhost:8080/search -d '{"vector": [0.12, 0.53, 0.12], "k": 3}'
+docker compose up --build
+curl -X POST localhost:8080/search -d '{"vector": [0.12, 0.53, 0.12], "k": 3}'
 {"ids":[61376,30051,75728]}
 ```
 
@@ -36,23 +36,23 @@ $ curl -X POST localhost:8080/search -d '{"vector": [0.12, 0.53, 0.12], "k": 3}'
 Build both images and push them to your registry:
 
 ```console
-$ docker compose build
-$ docker tag caracal-server <registry>/caracal-server
-$ docker tag caracal-client <registry>/caracal-client
-$ docker push <registry>/caracal-server
-$ docker push <registry>/caracal-client
+docker compose build
+docker tag caracal-server <registry>/caracal-server
+docker tag caracal-client <registry>/caracal-client
+docker push <registry>/caracal-server
+docker push <registry>/caracal-client
 ```
 
 On the server host, mount the index and publish the RPC port:
 
 ```console
-$ docker run -d -p 50051:50051 -v /path/to/index.bin:/data/index.bin:ro <registry>/caracal-server
+docker run -d -p 50051:50051 -v /path/to/index.bin:/data/index.bin:ro <registry>/caracal-server
 ```
 
 On the client host, point the client at the server and pick a REST port:
 
 ```console
-$ docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 <registry>/caracal-client
+docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 <registry>/caracal-client
 ```
 
 ## Dependencies
