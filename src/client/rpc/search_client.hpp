@@ -10,11 +10,11 @@
 #include "src/client/client.hpp"
 #include "src/common/protocol/messages.hpp"
 
-namespace caracal::client::grpc {
+namespace caracal::client::rpc {
 
-class PrivateSearcher {
+class SearchClient {
  public:
-  explicit PrivateSearcher(std::string server_address);
+  explicit SearchClient(std::string server_address);
 
   [[nodiscard]] common::protocol::DatabaseInfo Info() const;
   [[nodiscard]] std::vector<std::uint32_t> Search(
@@ -24,4 +24,4 @@ class PrivateSearcher {
   std::string address_;
 };
 
-}  // namespace caracal::client::grpc
+}  // namespace caracal::client::rpc

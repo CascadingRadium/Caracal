@@ -1,5 +1,3 @@
-#include "src/server/query_service.hpp"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -12,20 +10,21 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/client/he_client.hpp"
-#include "src/client/pir_client.hpp"
+#include "src/client/he/he.hpp"
+#include "src/client/pir/pir.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/pir/buckets.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
 #include "src/server/index/reference_search.hpp"
-#include "src/server/pir_server.hpp"
+#include "src/server/pir/pir.hpp"
+#include "src/server/query/service.hpp"
 #include "src/testing/check.hpp"
 #include "src/testing/padding.hpp"
 
@@ -34,22 +33,22 @@ namespace {
 using caracal::testing::TempDir;
 using caracal::testing::Throws;
 
-using caracal::client::HeClient;
-using caracal::client::PirClient;
+using caracal::client::he::HeClient;
+using caracal::client::pir::PirClient;
 using caracal::common::io::WriteIO;
 using caracal::common::pir::kPirPlainBits;
 using caracal::common::pir::PirHeParams;
 using caracal::common::pir::PirParams;
 using caracal::common::util::Quantize8;
 using caracal::common::util::UniformTable;
-using caracal::server::Answer;
-using caracal::server::HeServer;
-using caracal::server::PirServer;
-using caracal::server::QueryService;
+using caracal::server::he::HeServer;
 using caracal::server::index::Corpus;
 using caracal::server::index::Index;
 using caracal::server::index::KMeans;
 using caracal::server::index::ReferenceSearch;
+using caracal::server::pir::Answer;
+using caracal::server::pir::PirServer;
+using caracal::server::query::QueryService;
 
 std::filesystem::path WriteIndex(const std::filesystem::path& path) {
   const auto table_values = UniformTable(16, 2000);

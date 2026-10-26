@@ -1,4 +1,4 @@
-#include "src/server/pir_server.hpp"
+#include "src/server/pir/pir.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -12,7 +12,9 @@
 #include "seal/util/polyarithsmallmod.h"
 #include "seal/util/uintarithsmallmod.h"
 
-namespace caracal::server {
+namespace caracal::server::pir {
+
+using server::he::HeServer;
 
 namespace {
 
@@ -399,4 +401,4 @@ EncodedSelector PirServer::LoadSelector(
   return out;
 }
 
-}  // namespace caracal::server
+}  // namespace caracal::server::pir

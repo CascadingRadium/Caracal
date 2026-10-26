@@ -1,22 +1,22 @@
-#include "src/client/grpc/private_searcher.hpp"
+#include "src/client/rpc/search_client.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-#include "src/client/grpc/remote_server.hpp"
+#include "src/client/rpc/remote_server.hpp"
 
-namespace caracal::client::grpc {
+namespace caracal::client::rpc {
 
-PrivateSearcher::PrivateSearcher(std::string server_address)
+SearchClient::SearchClient(std::string server_address)
     : address_(std::move(server_address)) {}
 
-common::protocol::DatabaseInfo PrivateSearcher::Info() const {
+common::protocol::DatabaseInfo SearchClient::Info() const {
   RemoteServer remote(address_);
   caracal::client::Client client(remote.channel(), remote.mpc_link());
   return client.Info();
 }
 
-std::vector<std::uint32_t> PrivateSearcher::Search(
+std::vector<std::uint32_t> SearchClient::Search(
     std::span<const std::float32_t> vector, std::size_t k) const {
   RemoteServer remote(address_);
   caracal::client::Client client(remote.channel(), remote.mpc_link());
@@ -33,4 +33,4 @@ std::vector<std::uint32_t> PrivateSearcher::Search(
   return client.PrivateSearch(vector, k);
 }
 
-}  // namespace caracal::client::grpc
+}  // namespace caracal::client::rpc

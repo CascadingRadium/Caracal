@@ -10,24 +10,24 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/client/he_client.hpp"
-#include "src/client/pir_client.hpp"
+#include "src/client/he/he.hpp"
+#include "src/client/pir/pir.hpp"
 #include "src/common/he/bfv.hpp"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/pir_database.hpp"
-#include "src/server/pir_server.hpp"
+#include "src/server/pir/pir.hpp"
 #include "src/testing/check.hpp"
 
 namespace {
 
 using caracal::testing::Throws;
 
-using namespace caracal::client;
+using namespace caracal::client::pir;
 using namespace caracal::common::pir;
-using namespace caracal::server;
-using caracal::client::HeClient;
+using namespace caracal::server::pir;
+using caracal::client::he::HeClient;
 using caracal::common::he::BfvParams;
-using caracal::server::HeServer;
+using caracal::server::he::HeServer;
 using caracal::server::index::PirDatabase;
 using caracal::server::index::PirEncoder;
 

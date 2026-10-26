@@ -1,0 +1,26 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The client's BFV keys: key generation, encryption and decryption.
+package(default_visibility = ["//src:client_side"])
+
+cc_library(
+    name = "he",
+    srcs = ["he.cpp"],
+    hdrs = ["he.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "@seal//:seal",
+    ],
+)
+
+cc_test(
+    name = "he_test",
+    srcs = ["he_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":he",
+        "//src/testing:check",
+        "@seal//:seal",
+    ],
+)

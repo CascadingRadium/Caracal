@@ -7,7 +7,7 @@
 
 #include "src/common/pir/buckets.hpp"
 
-namespace caracal::client {
+namespace caracal::client::pir {
 
 inline constexpr std::uint32_t kNoLabel =
     std::numeric_limits<std::uint32_t>::max();
@@ -16,4 +16,4 @@ inline constexpr std::uint32_t kNoLabel =
     const common::pir::BucketLayout& layout,
     std::span<const std::uint32_t> labels);
 
-}  // namespace caracal::client
+}  // namespace caracal::client::pir

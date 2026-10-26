@@ -1,4 +1,4 @@
-#include "src/client/bucket_placement.hpp"
+#include "src/client/pir/bucket_placement.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -17,8 +17,8 @@ namespace {
 
 using caracal::testing::Throws;
 
-using caracal::client::kNoLabel;
-using caracal::client::PlaceLabels;
+using caracal::client::pir::kNoLabel;
+using caracal::client::pir::PlaceLabels;
 using caracal::common::pir::BucketLayout;
 
 void CheckPlacements(const BucketLayout& layout, std::size_t count,

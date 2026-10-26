@@ -1,55 +1,69 @@
-#include "src/client/grpc/remote_server.hpp"
+#include "src/client/rpc/remote_server.hpp"
 
 #include <chrono>
-#include <cstdio>
 #include <stdexcept>
 #include <utility>
 
-#include "src/common/grpc/convert.hpp"
+#include "brpc/controller.h"
 #include "src/common/mpc/session.hpp"
+#include "src/common/rpc/convert.hpp"
 
-namespace caracal::client::grpc {
+namespace caracal::client::rpc {
 
 namespace {
 
-namespace pb = common::grpc::pb;
+namespace pb = common::rpc::pb;
 
-using common::grpc::FromProto;
-using common::grpc::MakeMpcLink;
-using common::grpc::MpcChannel;
-using common::grpc::ToProto;
 using common::protocol::ChannelClosed;
 using common::protocol::ErrorResponse;
 using common::protocol::Request;
+using common::rpc::FromProto;
+using common::rpc::MakeMpcLink;
+using common::rpc::MpcChannel;
+using common::rpc::ToProto;
 
-constexpr auto kConnectTimeout = std::chrono::seconds(10);
-constexpr int kKeepaliveMs = 60 * 1000;
-constexpr int kKeepaliveTimeoutMs = 20 * 1000;
+constexpr int kConnectTimeoutMs = 10 * 1000;
+constexpr int kSessionGrantTimeoutMs = 60 * 1000;
 
 }  // namespace
 
-RemoteServer::RemoteServer(const std::string& address) {
-  ::grpc::ChannelArguments args;
-  args.SetMaxReceiveMessageSize(-1);
-  args.SetMaxSendMessageSize(-1);
-  args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, kKeepaliveMs);
-  args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, kKeepaliveTimeoutMs);
-  grpc_channel_ = ::grpc::CreateCustomChannel(
-      address, ::grpc::InsecureChannelCredentials(), args);
-  if (!grpc_channel_->WaitForConnected(std::chrono::system_clock::now() +
-                                       kConnectTimeout)) {
-    throw std::runtime_error("cannot reach the Caracal server at " + address);
+RemoteServer::RemoteServer(const std::string& address)
+    : mpc_(std::make_shared<MpcChannel>(
+          [this](const std::string& key, yacl::ByteContainerView value) {
+            pb::Frame frame;
+            frame.mutable_mpc()->set_key(key);
+            frame.mutable_mpc()->set_value(value.data(), value.size());
+            return stream_.Write(frame);
+          })),
+      stream_([this](pb::Frame& frame) { OnFrame(frame); },
+              [this] {
+                channel_.Close();
+                mpc_->Abort();
+              }) {
+  brpc::ChannelOptions options;
+  options.protocol = brpc::PROTOCOL_BAIDU_STD;
+  options.connect_timeout_ms = kConnectTimeoutMs;
+  options.timeout_ms = kSessionGrantTimeoutMs;
+  options.max_retry = 0;
+  if (rpc_channel_.Init(address.c_str(), &options) != 0) {
+    throw std::runtime_error("bad Caracal server address " + address);
   }
-  stub_ = pb::Caracal::NewStub(grpc_channel_);
-  stream_ = stub_->Connect(&context_);
-  mpc_ = std::make_shared<MpcChannel>(
-      [this](const std::string& key, yacl::ByteContainerView value) {
-        pb::Frame frame;
-        frame.mutable_mpc()->set_key(key);
-        frame.mutable_mpc()->set_value(value.data(), value.size());
-        return Write(frame);
-      });
-  reader_ = std::thread([this] { ReadFrames(); });
+  brpc::Controller cntl;
+  brpc::StreamId id = brpc::INVALID_STREAM_ID;
+  const brpc::StreamOptions stream_options = stream_.Options();
+  if (brpc::StreamCreate(&id, cntl, &stream_options) != 0) {
+    throw std::runtime_error("cannot create a stream to " + address);
+  }
+  stream_.Attach(id);
+  pb::Caracal_Stub stub(&rpc_channel_);
+  const pb::ConnectRequest request;
+  pb::ConnectResponse response;
+  stub.Connect(&cntl, &request, &response, nullptr);
+  if (cntl.Failed()) {
+    Stop();
+    throw std::runtime_error("cannot connect to the Caracal server at " +
+                             address + ": " + cntl.ErrorText());
+  }
   writer_ = std::thread([this] { WriteRequests(); });
   try {
     mpc_link_ = MakeMpcLink(common::mpc::kClientRank, mpc_);
@@ -61,35 +75,25 @@ RemoteServer::RemoteServer(const std::string& address) {
 
 RemoteServer::~RemoteServer() { Stop(); }
 
-bool RemoteServer::Write(const pb::Frame& frame) {
-  std::lock_guard lock(write_mu_);
-  return stream_->Write(frame);
-}
-
-void RemoteServer::ReadFrames() {
-  pb::Frame frame;
-  while (stream_->Read(&frame)) {
-    if (frame.has_mpc()) {
-      const std::string& value = frame.mpc().value();
-      mpc_->OnMessage(frame.mpc().key(),
-                      yacl::ByteContainerView(value.data(), value.size()));
-      continue;
-    }
-    if (!frame.has_response()) {
-      continue;
-    }
+void RemoteServer::OnFrame(pb::Frame& frame) {
+  if (frame.has_mpc()) {
+    const std::string& value = frame.mpc().value();
+    mpc_->OnMessage(frame.mpc().key(),
+                    yacl::ByteContainerView(value.data(), value.size()));
+    return;
+  }
+  if (!frame.has_response()) {
+    return;
+  }
+  try {
+    channel_.SendResponse(FromProto(frame.response()));
+  } catch (const std::invalid_argument& e) {
     try {
-      channel_.SendResponse(FromProto(frame.response()));
-    } catch (const std::invalid_argument& e) {
-      try {
-        channel_.SendResponse(ErrorResponse{e.what()});
-      } catch (const ChannelClosed&) {
-      }
+      channel_.SendResponse(ErrorResponse{e.what()});
     } catch (const ChannelClosed&) {
     }
+  } catch (const ChannelClosed&) {
   }
-  channel_.Close();
-  mpc_->Abort();
 }
 
 void RemoteServer::WriteRequests() {
@@ -98,7 +102,7 @@ void RemoteServer::WriteRequests() {
     try {
       request = channel_.ReceiveRequest();
     } catch (const ChannelClosed&) {
-      break;
+      return;
     }
     pb::Frame frame;
     try {
@@ -107,17 +111,15 @@ void RemoteServer::WriteRequests() {
       try {
         channel_.SendResponse(ErrorResponse{e.what()});
       } catch (const ChannelClosed&) {
-        break;
+        return;
       }
       continue;
     }
-    if (!Write(frame)) {
+    if (!stream_.Write(frame)) {
       channel_.Close();
-      break;
+      return;
     }
   }
-  std::lock_guard lock(write_mu_);
-  (void)stream_->WritesDone();
 }
 
 void RemoteServer::Stop() {
@@ -125,16 +127,9 @@ void RemoteServer::Stop() {
   if (writer_.joinable()) {
     writer_.join();
   }
-  context_.TryCancel();
-  if (reader_.joinable()) {
-    reader_.join();
-  }
+  stream_.Close();
+  stream_.WaitClosed();
   mpc_->Abort();
-  const ::grpc::Status status = stream_->Finish();
-  if (!status.ok() && status.error_code() != ::grpc::StatusCode::CANCELLED) {
-    std::fprintf(stderr, "caracal: server closed the connection: %s\n",
-                 status.error_message().c_str());
-  }
 }
 
-}  // namespace caracal::client::grpc
+}  // namespace caracal::client::rpc

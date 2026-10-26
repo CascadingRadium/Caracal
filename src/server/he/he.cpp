@@ -1,9 +1,9 @@
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-namespace caracal::server {
+namespace caracal::server::he {
 
 using common::he::BfvParams;
 using common::he::LoadPublicKey;
@@ -112,4 +112,4 @@ std::vector<std::uint32_t> HeServer::H2A(std::vector<seal::Ciphertext>& cts,
   return shares;
 }
 
-}  // namespace caracal::server
+}  // namespace caracal::server::he

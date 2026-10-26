@@ -1,4 +1,4 @@
-#include "src/client/bucket_placement.hpp"
+#include "src/client/pir/bucket_placement.hpp"
 
 #include <exception>
 #include <stdexcept>
@@ -7,7 +7,7 @@
 #include "absl/types/span.h"
 #include "psi/utils/cuckoo_index.h"
 
-namespace caracal::client {
+namespace caracal::client::pir {
 
 std::vector<std::uint32_t> PlaceLabels(const common::pir::BucketLayout& layout,
                                        std::span<const std::uint32_t> labels) {
@@ -46,4 +46,4 @@ std::vector<std::uint32_t> PlaceLabels(const common::pir::BucketLayout& layout,
   return placed;
 }
 
-}  // namespace caracal::client
+}  // namespace caracal::client::pir

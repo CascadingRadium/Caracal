@@ -1,0 +1,41 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The client's side of batch PIR: selector encoding and reply decoding, and
+# the cuckoo placement of the selected labels in buckets.
+package(default_visibility = ["//src:client_side"])
+
+cc_library(
+    name = "pir",
+    srcs = ["pir.cpp"],
+    hdrs = ["pir.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/client/he",
+        "//src/common/he:bfv",
+        "//src/common/pir:pir_params",
+        "@seal//:seal",
+    ],
+)
+
+# Places the selected labels in buckets (psi's cuckoo index).
+cc_library(
+    name = "bucket_placement",
+    srcs = ["bucket_placement.cpp"],
+    hdrs = ["bucket_placement.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/pir:buckets",
+        "@psi//psi/utils:cuckoo_index",
+    ],
+)
+
+cc_test(
+    name = "bucket_placement_test",
+    srcs = ["bucket_placement_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":bucket_placement",
+        "//src/common/pir:buckets",
+        "//src/testing:check",
+    ],
+)

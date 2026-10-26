@@ -8,7 +8,7 @@
 #include "seal/seal.h"
 #include "src/common/he/bfv.hpp"
 
-namespace caracal::server {
+namespace caracal::server::he {
 
 class HeServer {
  public:
@@ -45,4 +45,4 @@ class HeServer {
   seal::Evaluator evaluator_;
 };
 
-}  // namespace caracal::server
+}  // namespace caracal::server::he

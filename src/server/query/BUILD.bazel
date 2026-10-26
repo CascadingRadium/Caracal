@@ -1,4 +1,4 @@
-load("//bazel:copts.bzl", "CARACAL_COPTS")
+load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 package(default_visibility = ["//src:server_side"])
 
@@ -20,4 +20,25 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         "//src/testing:check",":query"],
+)
+
+cc_library(
+    name = "service",
+    srcs = ["service.cpp"],
+    hdrs = ["service.hpp"],
+    copts = CARACAL_COPTS,
+    # std::sqrt / std::lround in DefaultNprobe (libm); .bazelrc's static
+    # libstdc++ link line does not pull libm in on its own.
+    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    deps = [
+        ":query",
+        "//src/common/pir:buckets",
+        "//src/server/he",
+        "//src/server/index",
+        "//src/server/index:cluster",
+        "//src/server/pir",
+        "//src/server/snapshot",
+        "//src/server/snapshot:index_handle",
+        "@seal//:seal",
+    ],
 )

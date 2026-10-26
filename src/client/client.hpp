@@ -11,9 +11,9 @@
 #include <stdfloat>
 #include <vector>
 
-#include "src/client/bucket_placement.hpp"
-#include "src/client/he_client.hpp"
-#include "src/client/pir_client.hpp"
+#include "src/client/he/he.hpp"
+#include "src/client/pir/bucket_placement.hpp"
+#include "src/client/pir/pir.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/buckets.hpp"
 #include "src/common/protocol/channel.hpp"
@@ -73,17 +73,17 @@ class Client {
   [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(
       std::span<const std::float32_t> query, std::size_t k);
   [[nodiscard]] const common::pir::PirParams& pir_params() const;
-  [[nodiscard]] HeClient& he() noexcept { return he_; }
+  [[nodiscard]] client::he::HeClient& he() noexcept { return he_; }
 
  private:
   template <typename T>
   T Call(common::protocol::Request request);
   common::protocol::Channel& channel_;
   std::mutex mu_;
-  HeClient he_;
-  std::array<std::unique_ptr<HeClient>, 2> pir_he_;
+  client::he::HeClient he_;
+  std::array<std::unique_ptr<client::he::HeClient>, 2> pir_he_;
   std::optional<common::pir::BucketLayout> buckets_;
-  std::unique_ptr<PirClient> pir_;
+  std::unique_ptr<client::pir::PirClient> pir_;
   std::optional<common::protocol::DatabaseInfo> info_;
   std::vector<std::uint32_t> query8_;
   std::shared_ptr<yacl::link::Context> mpc_link_;

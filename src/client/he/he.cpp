@@ -1,11 +1,11 @@
-#include "src/client/he_client.hpp"
+#include "src/client/he/he.hpp"
 
 #include <algorithm>
 #include <exception>
 #include <stdexcept>
 #include <string>
 
-namespace caracal::client {
+namespace caracal::client::he {
 
 using common::he::BfvParams;
 using common::he::MakeBfvContext;
@@ -75,4 +75,4 @@ std::vector<std::uint64_t> HeClient::Decrypt(const seal::Ciphertext& ct) {
   return coeffs;
 }
 
-}  // namespace caracal::client
+}  // namespace caracal::client::he

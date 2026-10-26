@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "src/client/client.hpp"
-#include "src/client/pir_client.hpp"
+#include "src/client/pir/pir.hpp"
 #include "src/common/io/read_io.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/mpc/session.hpp"
@@ -28,8 +28,8 @@
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
-#include "src/server/pir_server.hpp"
-#include "src/server/query_service.hpp"
+#include "src/server/pir/pir.hpp"
+#include "src/server/query/service.hpp"
 #include "src/server/server.hpp"
 #include "src/testing/check.hpp"
 #include "src/testing/padding.hpp"
@@ -40,7 +40,8 @@ using namespace caracal;
 using namespace caracal::client;
 using namespace caracal::common::protocol;
 using namespace caracal::server;
-using caracal::server::QueryService;
+using caracal::client::pir::kNoLabel;
+using caracal::server::query::QueryService;
 using namespace std::chrono_literals;
 
 std::filesystem::path IndexPath() {

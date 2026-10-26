@@ -1,4 +1,4 @@
-#include "src/common/grpc/convert.hpp"
+#include "src/common/rpc/convert.hpp"
 
 #include <cstdint>
 #include <stdexcept>
@@ -6,7 +6,7 @@
 #include <variant>
 #include <vector>
 
-namespace caracal::common::grpc {
+namespace caracal::common::rpc {
 
 namespace {
 
@@ -277,4 +277,4 @@ Response FromProto(const pb::Response& response) {
   throw std::invalid_argument("empty response");
 }
 
-}  // namespace caracal::common::grpc
+}  // namespace caracal::common::rpc

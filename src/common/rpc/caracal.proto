@@ -1,6 +1,8 @@
 syntax = "proto3";
 
-package caracal.common.grpc.pb;
+package caracal.common.rpc.pb;
+
+option cc_generic_services = true;
 
 message InfoRequest {
 }
@@ -127,6 +129,12 @@ message Frame {
   }
 }
 
+message ConnectRequest {
+}
+
+message ConnectResponse {
+}
+
 service Caracal {
-  rpc Connect(stream Frame) returns (stream Frame);
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
 }

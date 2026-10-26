@@ -9,10 +9,10 @@
 
 #include "seal/seal.h"
 #include "src/common/pir/pir_params.hpp"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/pir_database.hpp"
 
-namespace caracal::server {
+namespace caracal::server::pir {
 
 struct ExpandedSelector {
   std::array<std::vector<seal::Ciphertext>, 2> layers;
@@ -29,8 +29,9 @@ struct Answer {
 
 class PirServer {
  public:
-  PirServer(common::pir::PirParams params, const HeServer& layer0,
-            const HeServer& layer1, std::span<const std::uint8_t> galois_layer0,
+  PirServer(common::pir::PirParams params, const server::he::HeServer& layer0,
+            const server::he::HeServer& layer1,
+            std::span<const std::uint8_t> galois_layer0,
             std::span<const std::uint8_t> galois_layer1);
 
   [[nodiscard]] const common::pir::PirParams& params() const noexcept {
@@ -51,9 +52,9 @@ class PirServer {
       std::size_t layer) const;
   common::pir::PirParams params_;
   std::array<std::size_t, 2> grid_;
-  std::array<const HeServer*, 2> he_;
+  std::array<const server::he::HeServer*, 2> he_;
   std::array<seal::GaloisKeys, 2> galois_;
   std::array<seal::Evaluator, 2> evaluator_;
 };
 
-}  // namespace caracal::server
+}  // namespace caracal::server::pir

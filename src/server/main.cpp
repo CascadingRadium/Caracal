@@ -2,34 +2,33 @@
 #include <cstddef>
 #include <cstdio>
 #include <exception>
-#include <memory>
 #include <span>
 #include <string>
 
-#include "grpcpp/grpcpp.h"
+#include "brpc/server.h"
 #include "src/common/util/flags.hpp"
-#include "src/server/grpc/caracal_service.hpp"
-#include "src/server/query_service.hpp"
+#include "src/server/query/service.hpp"
+#include "src/server/rpc/search_server.hpp"
 
 namespace {
 
 using caracal::common::util::FlagValue;
 using caracal::common::util::RequiredFlag;
 
-constexpr int kMinPingIntervalMs = 30 * 1000;
 constexpr auto kSlotWait = std::chrono::seconds(30);
 
 int Run(std::span<char* const> args) {
   const std::string index = RequiredFlag(args, "index");
   const std::string listen =
       FlagValue(args, "listen").value_or("0.0.0.0:50051");
-  caracal::server::QueryServiceOptions options;
+  caracal::server::query::QueryServiceOptions options;
   if (const auto nprobe = FlagValue(args, "nprobe")) {
     options.nprobe = std::stoul(*nprobe);
   }
 
   {
-    const auto service = caracal::server::QueryService::Open(index, options);
+    const auto service =
+        caracal::server::query::QueryService::Open(index, options);
     std::fprintf(stderr,
                  "caracal: index %s: %zu vectors, %zu dims, %zu lists, "
                  "nprobe %zu\n",
@@ -37,22 +36,20 @@ int Run(std::span<char* const> args) {
                  service.num_lists(), service.nprobe());
   }
 
-  caracal::server::grpc::CaracalService service(index, options, kSlotWait);
-  ::grpc::ServerBuilder builder;
-  builder.AddListeningPort(listen, ::grpc::InsecureServerCredentials());
-  builder.SetMaxReceiveMessageSize(-1);
-  builder.SetMaxSendMessageSize(-1);
-  builder.AddChannelArgument(
-      GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS,
-      kMinPingIntervalMs);
-  builder.RegisterService(&service);
-  const std::unique_ptr<::grpc::Server> server = builder.BuildAndStart();
-  if (server == nullptr) {
+  caracal::server::rpc::SearchServer search_server(index, options, kSlotWait);
+  brpc::Server server;
+  if (server.AddService(&search_server, brpc::SERVER_DOESNT_OWN_SERVICE) != 0) {
+    std::fprintf(stderr, "caracal: cannot register the search service\n");
+    return 1;
+  }
+  brpc::ServerOptions server_options;
+  server_options.has_builtin_services = false;
+  if (server.Start(listen.c_str(), &server_options) != 0) {
     std::fprintf(stderr, "caracal: cannot listen on %s\n", listen.c_str());
     return 1;
   }
-  std::fprintf(stderr, "caracal: serving gRPC on %s\n", listen.c_str());
-  server->Wait();
+  std::fprintf(stderr, "caracal: serving brpc on %s\n", listen.c_str());
+  server.RunUntilAskedToQuit();
   return 0;
 }
 

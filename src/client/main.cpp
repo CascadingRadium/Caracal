@@ -6,8 +6,8 @@
 #include <thread>
 
 #include "brpc/server.h"
-#include "src/client/grpc/private_searcher.hpp"
-#include "src/client/rest/http_service.hpp"
+#include "src/client/rest/caracal_client.hpp"
+#include "src/client/rpc/search_client.hpp"
 #include "src/common/util/flags.hpp"
 
 namespace {
@@ -21,10 +21,10 @@ int Run(std::span<char* const> args) {
   const std::string server = RequiredFlag(args, "server");
   const std::string listen = FlagValue(args, "listen").value_or("0.0.0.0:8080");
 
-  const caracal::client::grpc::PrivateSearcher searcher(server);
+  const caracal::client::rpc::SearchClient search_client(server);
   while (true) {
     try {
-      const caracal::common::protocol::DatabaseInfo info = searcher.Info();
+      const caracal::common::protocol::DatabaseInfo info = search_client.Info();
       std::fprintf(stderr,
                    "caracal: server %s: %zu vectors, %zu dims, %zu lists, "
                    "nprobe %zu\n",
@@ -38,9 +38,9 @@ int Run(std::span<char* const> args) {
     }
   }
 
-  caracal::client::rest::HttpService service(searcher);
+  caracal::client::rest::CaracalClient caracal_client(search_client);
   brpc::Server http;
-  if (http.AddService(&service, brpc::SERVER_DOESNT_OWN_SERVICE,
+  if (http.AddService(&caracal_client, brpc::SERVER_DOESNT_OWN_SERVICE,
                       "/search => Search") != 0) {
     std::fprintf(stderr, "caracal: cannot register the search endpoint\n");
     return 1;

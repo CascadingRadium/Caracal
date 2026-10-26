@@ -1,6 +1,6 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
-# The client's side of the gRPC layer: one Caracal.Connect stream to the
+# The client's side of the RPC layer (brpc): one Caracal.Connect stream to the
 # server per private search, carrying the protocol messages and the MPC link.
 package(default_visibility = ["//src:client_side"])
 
@@ -10,20 +10,21 @@ cc_library(
     hdrs = ["remote_server.hpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/common/grpc:caracal_cc_grpc",
-        "//src/common/grpc:convert",
-        "//src/common/grpc:mpc_channel",
+        "//src/common/rpc:caracal_cc_proto",
+        "//src/common/rpc:convert",
+        "//src/common/rpc:frame_stream",
+        "//src/common/rpc:mpc_channel",
         "//src/common/mpc:session",
         "//src/common/protocol:channel",
-        "@com_github_grpc_grpc//:grpc++",
+        "@brpc",
         "@yacl//yacl/link:context",
     ],
 )
 
 cc_library(
-    name = "private_searcher",
-    srcs = ["private_searcher.cpp"],
-    hdrs = ["private_searcher.hpp"],
+    name = "search_client",
+    srcs = ["search_client.cpp"],
+    hdrs = ["search_client.hpp"],
     copts = CARACAL_COPTS,
     deps = [
         ":remote_server",

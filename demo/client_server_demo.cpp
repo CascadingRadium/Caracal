@@ -13,7 +13,7 @@
 
 #include "demo/demo_util.hpp"
 #include "src/client/client.hpp"
-#include "src/client/pir_client.hpp"
+#include "src/client/pir/pir.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/protocol/channel.hpp"
@@ -23,8 +23,8 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/pir_database.hpp"
-#include "src/server/pir_server.hpp"
-#include "src/server/query_service.hpp"
+#include "src/server/pir/pir.hpp"
+#include "src/server/query/service.hpp"
 #include "src/server/server.hpp"
 
 namespace {
@@ -66,7 +66,7 @@ void ServerMain(common::protocol::Channel& channel,
                 const std::filesystem::path& path, Outcome& outcome) {
   try {
     demo::Stopwatch open_time;
-    server::Server server(server::QueryService::Open(path), channel,
+    server::Server server(server::query::QueryService::Open(path), channel,
                           std::move(mpc_link));
     Log("server", "opened %s in %.3f s serving\n", path.c_str(),
         open_time.Seconds());
@@ -353,7 +353,7 @@ bool Verify(const Outcome& outcome, const std::filesystem::path& path) {
   const auto& fetched_labels = outcome.fetched->labels;
   std::size_t padded = 0;
   for (std::size_t b = 0; b < fetched.size(); ++b) {
-    const bool is_padding = fetched_labels[b] == client::kNoLabel;
+    const bool is_padding = fetched_labels[b] == client::pir::kNoLabel;
     padded += is_padding;
     const std::uint32_t* want =
         is_padding

@@ -10,14 +10,14 @@
 
 #include "seal/seal.h"
 #include "src/common/pir/buckets.hpp"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/cluster.hpp"
-#include "src/server/pir_server.hpp"
+#include "src/server/pir/pir.hpp"
 #include "src/server/query/query.hpp"
 #include "src/server/snapshot/index_handle.hpp"
 #include "src/server/snapshot/snapshot.hpp"
 
-namespace caracal::server {
+namespace caracal::server::query {
 
 struct QueryServiceOptions {
   std::optional<std::size_t> nprobe = std::nullopt;
@@ -42,13 +42,13 @@ class QueryService {
     return handle_.NewSnapshot();
   }
   [[nodiscard]] snapshot::EncryptedCentroidDistances CentroidDistanceShares(
-      const snapshot::Snapshot& snapshot, const HeServer& he,
+      const snapshot::Snapshot& snapshot, const server::he::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
   [[nodiscard]] common::pir::PirParams pir_params() const;
   [[nodiscard]] const common::pir::BucketLayout& buckets() const;
   [[nodiscard]] common::pir::PirParams bucket_pir_params() const;
-  [[nodiscard]] std::vector<Answer> FetchLists(
-      const PirServer& pir, const snapshot::Snapshot& snapshot,
+  [[nodiscard]] std::vector<server::pir::Answer> FetchLists(
+      const server::pir::PirServer& pir, const snapshot::Snapshot& snapshot,
       std::span<const common::pir::EncodedSelector> selectors) const;
   [[nodiscard]] std::size_t dims() const noexcept { return shape_.dims; }
   [[nodiscard]] std::size_t num_vectors() const noexcept {
@@ -69,4 +69,4 @@ class QueryService {
   std::optional<common::pir::BucketLayout> buckets_;
 };
 
-}  // namespace caracal::server
+}  // namespace caracal::server::query

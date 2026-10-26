@@ -1,4 +1,4 @@
-#include "src/client/he_client.hpp"
+#include "src/client/he/he.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace {
 
 using caracal::testing::Throws;
 
-using caracal::client::HeClient;
+using caracal::client::he::HeClient;
 using caracal::common::he::BfvParams;
 
 void TestDefaultsArePantherParameters() {
@@ -148,6 +148,6 @@ int main() {
   TestPublicKeyBytesRoundTrip();
   TestKeysAreFreshPerInstance();
   TestRejectsBadInput();
-  std::puts("he_client_test: all checks passed");
+  std::puts("he_test: all checks passed");
   return 0;
 }

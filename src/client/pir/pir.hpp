@@ -6,14 +6,15 @@
 #include <span>
 #include <vector>
 
-#include "src/client/he_client.hpp"
+#include "src/client/he/he.hpp"
 #include "src/common/pir/pir_params.hpp"
 
-namespace caracal::client {
+namespace caracal::client::pir {
 
 class PirClient {
  public:
-  PirClient(common::pir::PirParams params, HeClient& layer0, HeClient& layer1);
+  PirClient(common::pir::PirParams params, client::he::HeClient& layer0,
+            client::he::HeClient& layer1);
 
   [[nodiscard]] const common::pir::PirParams& params() const noexcept {
     return params_;
@@ -29,7 +30,7 @@ class PirClient {
  private:
   common::pir::PirParams params_;
   std::array<std::size_t, 2> grid_;
-  std::array<HeClient*, 2> he_;
+  std::array<client::he::HeClient*, 2> he_;
 };
 
-}  // namespace caracal::client
+}  // namespace caracal::client::pir

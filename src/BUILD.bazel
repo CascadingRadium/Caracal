@@ -9,13 +9,13 @@ load("//bazel:copts.bzl", "CARACAL_COPTS")
 #   src/server/  only the server binary: the database, the index, the
 #                client's public keys, PIR server, k-means index build.
 #   src/e2e/     tests that run both parties in one process.
-#   */grpc/      the gRPC layer, in both binaries: wire formats and the MPC
-#                link in common/grpc, each binary's side in client/grpc and
-#                server/grpc.
+#   */rpc/       the RPC layer (brpc), in both binaries: wire formats, the
+#                frame stream and the MPC link in common/rpc, each binary's
+#                side in client/rpc and server/rpc.
 #   client/rest/ the REST layer (POST /search), in the client binary only.
 #
 # The deployable binaries are //src/client:caracal_client (REST in front,
-# gRPC behind) and //src/server:caracal_server (gRPC only).
+# RPC behind) and //src/server:caracal_server (RPC only).
 #
 # Client and server code may not depend on each other; Bazel enforces it
 # through the visibility groups below. Only code that plays both parties in

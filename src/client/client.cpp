@@ -16,6 +16,10 @@
 
 namespace caracal::client {
 
+using client::he::HeClient;
+using client::pir::kNoLabel;
+using client::pir::PirClient;
+using client::pir::PlaceLabels;
 using common::protocol::BeginQueryRequest;
 using common::protocol::BeginQueryResponse;
 using common::protocol::CentroidDistancesRequest;

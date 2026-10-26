@@ -8,7 +8,7 @@
 #include "seal/seal.h"
 #include "src/common/he/bfv.hpp"
 
-namespace caracal::client {
+namespace caracal::client::he {
 
 class HeClient {
  public:
@@ -47,4 +47,4 @@ class HeClient {
   seal::Decryptor decryptor_;
 };
 
-}  // namespace caracal::client
+}  // namespace caracal::client::he

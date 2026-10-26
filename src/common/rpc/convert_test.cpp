@@ -1,4 +1,4 @@
-#include "src/common/grpc/convert.hpp"
+#include "src/common/rpc/convert.hpp"
 
 #include <cstdint>
 #include <stdexcept>
@@ -15,20 +15,20 @@ using namespace caracal::common::protocol;
 
 template <typename T>
 T RoundTrip(const Request& request) {
-  common::grpc::pb::Request proto;
-  common::grpc::ToProto(request, proto);
-  common::grpc::pb::Request parsed;
+  common::rpc::pb::Request proto;
+  common::rpc::ToProto(request, proto);
+  common::rpc::pb::Request parsed;
   EXPECT(parsed.ParseFromString(proto.SerializeAsString()));
-  return std::get<T>(common::grpc::FromProto(parsed));
+  return std::get<T>(common::rpc::FromProto(parsed));
 }
 
 template <typename T>
 T RoundTrip(const Response& response) {
-  common::grpc::pb::Response proto;
-  common::grpc::ToProto(response, proto);
-  common::grpc::pb::Response parsed;
+  common::rpc::pb::Response proto;
+  common::rpc::ToProto(response, proto);
+  common::rpc::pb::Response parsed;
   EXPECT(parsed.ParseFromString(proto.SerializeAsString()));
-  return std::get<T>(common::grpc::FromProto(parsed));
+  return std::get<T>(common::rpc::FromProto(parsed));
 }
 
 void TestRequests() {
@@ -93,20 +93,20 @@ void TestResponses() {
 }
 
 void TestPlaintextApisAreNotServed() {
-  common::grpc::pb::Request request;
+  common::rpc::pb::Request request;
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::grpc::ToProto(SearchRequest{{1.0f}, 1}, request); }));
+      [&] { common::rpc::ToProto(SearchRequest{{1.0f}, 1}, request); }));
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::grpc::ToProto(GetVectorsRequest{{1}}, request); }));
+      [&] { common::rpc::ToProto(GetVectorsRequest{{1}}, request); }));
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::grpc::ToProto(ShutdownRequest{}, request); }));
-  common::grpc::pb::Response response;
+      [&] { common::rpc::ToProto(ShutdownRequest{}, request); }));
+  common::rpc::pb::Response response;
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::grpc::ToProto(GetVectorsResponse{}, response); }));
+      [&] { common::rpc::ToProto(GetVectorsResponse{}, response); }));
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { (void)common::grpc::FromProto(common::grpc::pb::Request{}); }));
+      [&] { (void)common::rpc::FromProto(common::rpc::pb::Request{}); }));
   EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { (void)common::grpc::FromProto(common::grpc::pb::Response{}); }));
+      [&] { (void)common::rpc::FromProto(common::rpc::pb::Response{}); }));
 }
 
 }  // namespace

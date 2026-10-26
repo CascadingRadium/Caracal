@@ -9,15 +9,15 @@
 #include <string>
 #include <vector>
 
-#include "grpcpp/grpcpp.h"
+#include "brpc/server.h"
 #include "src/client/client.hpp"
-#include "src/client/grpc/private_searcher.hpp"
-#include "src/client/grpc/remote_server.hpp"
+#include "src/client/rpc/remote_server.hpp"
+#include "src/client/rpc/search_client.hpp"
 #include "src/common/util/random.hpp"
-#include "src/server/grpc/caracal_service.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/rpc/search_server.hpp"
 #include "src/testing/check.hpp"
 
 namespace {
@@ -29,7 +29,7 @@ constexpr std::size_t kVectors = 2000;
 constexpr std::size_t kK = 10;
 
 std::filesystem::path IndexPath() {
-  return caracal::testing::TempDir() / "grpc_test.bin";
+  return caracal::testing::TempDir() / "rpc_test.bin";
 }
 
 std::vector<std::float32_t> WriteIndex() {
@@ -49,7 +49,7 @@ std::vector<std::float32_t> Row(const std::vector<std::float32_t>& values,
 
 void TestPrivateSearch(const std::string& address,
                        const std::vector<std::float32_t>& values) {
-  const client::grpc::PrivateSearcher searcher(address);
+  const client::rpc::SearchClient searcher(address);
   const common::protocol::DatabaseInfo info = searcher.Info();
   EXPECT(info.dims == kDims && info.num_vectors == kVectors);
   EXPECT(info.num_lists == 20 && info.nprobe == 4);
@@ -71,15 +71,15 @@ void TestPrivateSearch(const std::string& address,
 
 void TestOneSessionAtATime(const std::string& address,
                            const std::vector<std::float32_t>& values) {
-  const client::grpc::RemoteServer holder(address);
-  const client::grpc::PrivateSearcher searcher(address);
+  const client::rpc::RemoteServer holder(address);
+  const client::rpc::SearchClient searcher(address);
   EXPECT(testing::Throws<std::exception>(
       [&] { (void)searcher.Search(Row(values, 5), kK); }));
 }
 
 void TestPlaintextApisAreRefused(const std::string& address,
                                  const std::vector<std::float32_t>& values) {
-  client::grpc::RemoteServer remote(address);
+  client::rpc::RemoteServer remote(address);
   client::Client client(remote.channel(), remote.mpc_link());
   EXPECT(client.Info().num_vectors == kVectors);
   const std::vector<std::float32_t> query = Row(values, 5);
@@ -93,30 +93,29 @@ void TestPlaintextApisAreRefused(const std::string& address,
 
 void TestUnreachableServer() {
   EXPECT(testing::Throws<std::runtime_error>(
-      [] { client::grpc::RemoteServer remote("127.0.0.1:1"); }));
+      [] { client::rpc::RemoteServer remote("127.0.0.1:1"); }));
 }
 
 }  // namespace
 
 int main() {
   const std::vector<std::float32_t> values = WriteIndex();
-  server::grpc::CaracalService service(IndexPath(), {.nprobe = 4},
-                                       std::chrono::seconds(2));
-  ::grpc::ServerBuilder builder;
-  int port = 0;
-  builder.AddListeningPort("127.0.0.1:0", ::grpc::InsecureServerCredentials(),
-                           &port);
-  builder.SetMaxReceiveMessageSize(-1);
-  builder.SetMaxSendMessageSize(-1);
-  builder.RegisterService(&service);
-  const std::unique_ptr<::grpc::Server> server = builder.BuildAndStart();
-  EXPECT(server != nullptr && port != 0);
-  const std::string address = "127.0.0.1:" + std::to_string(port);
+  server::rpc::SearchServer search_server(IndexPath(), {.nprobe = 4},
+                                          std::chrono::seconds(2));
+  brpc::Server server;
+  EXPECT(server.AddService(&search_server, brpc::SERVER_DOESNT_OWN_SERVICE) ==
+         0);
+  brpc::ServerOptions options;
+  options.has_builtin_services = false;
+  EXPECT(server.Start("127.0.0.1:0", &options) == 0);
+  const std::string address =
+      "127.0.0.1:" + std::to_string(server.listen_address().port);
 
   TestPrivateSearch(address, values);
   TestOneSessionAtATime(address, values);
   TestPlaintextApisAreRefused(address, values);
   TestUnreachableServer();
-  server->Shutdown();
+  server.Stop(0);
+  server.Join();
   return 0;
 }

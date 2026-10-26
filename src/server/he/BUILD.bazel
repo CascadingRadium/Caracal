@@ -1,0 +1,15 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The server's HE: computes on ciphertexts under the client's public key.
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "he",
+    srcs = ["he.cpp"],
+    hdrs = ["he.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "@seal//:seal",
+    ],
+)

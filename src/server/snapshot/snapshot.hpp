@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/index.hpp"
-#include "src/server/pir_server.hpp"
+#include "src/server/pir/pir.hpp"
 #include "src/server/query/query.hpp"
 
 namespace caracal::server::snapshot {
@@ -40,10 +40,12 @@ class Snapshot {
   }
   [[nodiscard]] std::size_t real_list_id(std::size_t shuffled_id) const;
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
-      const HeServer& he, const query::EncryptedQuery& enc_query) const;
+      const server::he::HeServer& he,
+      const query::EncryptedQuery& enc_query) const;
   [[nodiscard]] std::optional<common::pir::PirParams> pir_params() const;
-  [[nodiscard]] Answer pir_select_bucket(
-      const PirServer& pir, const common::pir::EncodedSelector& selector,
+  [[nodiscard]] server::pir::Answer pir_select_bucket(
+      const server::pir::PirServer& pir,
+      const common::pir::EncodedSelector& selector,
       std::span<const std::uint32_t> bucket_labels) const;
   [[nodiscard]] std::vector<std::uint32_t> pack_lists() const;
   [[nodiscard]] std::vector<index::Neighbor> search(

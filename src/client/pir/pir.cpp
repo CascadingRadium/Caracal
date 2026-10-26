@@ -1,4 +1,4 @@
-#include "src/client/pir_client.hpp"
+#include "src/client/pir/pir.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -7,7 +7,9 @@
 #include "seal/util/polyarithsmallmod.h"
 #include "seal/util/uintarithsmallmod.h"
 
-namespace caracal::client {
+namespace caracal::client::pir {
+
+using client::he::HeClient;
 
 namespace {
 
@@ -110,4 +112,4 @@ common::pir::Reply PirClient::LoadReply(
   return reply;
 }
 
-}  // namespace caracal::client
+}  // namespace caracal::client::pir

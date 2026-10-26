@@ -1,5 +1,3 @@
-#include "src/server/he_server.hpp"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -10,17 +8,18 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/client/he_client.hpp"
+#include "src/client/he/he.hpp"
 #include "src/common/he/bfv.hpp"
+#include "src/server/he/he.hpp"
 #include "src/testing/check.hpp"
 
 namespace {
 
 using caracal::testing::Throws;
 
-using namespace caracal::client;
+using caracal::client::he::HeClient;
 using namespace caracal::common::he;
-using namespace caracal::server;
+using caracal::server::he::HeServer;
 
 std::uint64_t ModDistance(std::uint64_t a, std::uint64_t b, std::uint64_t t) {
   const std::uint64_t d = (a + t - b) % t;

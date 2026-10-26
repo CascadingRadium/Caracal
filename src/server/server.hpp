@@ -13,17 +13,17 @@
 #include "src/common/mpc/session.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/protocol/messages.hpp"
-#include "src/server/he_server.hpp"
-#include "src/server/pir_server.hpp"
-#include "src/server/query_service.hpp"
+#include "src/server/he/he.hpp"
+#include "src/server/pir/pir.hpp"
+#include "src/server/query/service.hpp"
 #include "src/server/snapshot/snapshot.hpp"
 
 namespace caracal::server {
 
 struct ClientSession {
-  std::unique_ptr<HeServer> he;
-  std::array<std::unique_ptr<HeServer>, 2> pir_he;
-  std::unique_ptr<PirServer> pir;
+  std::unique_ptr<server::he::HeServer> he;
+  std::array<std::unique_ptr<server::he::HeServer>, 2> pir_he;
+  std::unique_ptr<server::pir::PirServer> pir;
 };
 
 struct PendingQuery {
@@ -40,7 +40,8 @@ struct PendingQuery {
 
 class Server {
  public:
-  Server(QueryService service, common::protocol::Channel& channel,
+  Server(server::query::QueryService service,
+         common::protocol::Channel& channel,
          std::shared_ptr<yacl::link::Context> mpc_link = nullptr);
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
@@ -80,7 +81,7 @@ class Server {
   ClientSession& OpenSession();
   PendingQuery& OpenQuery();
   common::mpc::Session& Mpc();
-  QueryService service_;
+  server::query::QueryService service_;
   common::protocol::Channel& channel_;
   std::shared_ptr<yacl::link::Context> mpc_link_;
   std::unique_ptr<common::mpc::Session> mpc_;

@@ -14,11 +14,11 @@
 #include <utility>
 #include <vector>
 
-#include "src/client/he_client.hpp"
+#include "src/client/he/he.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/util/quantize.hpp"
 #include "src/common/util/random.hpp"
-#include "src/server/he_server.hpp"
+#include "src/server/he/he.hpp"
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
@@ -207,8 +207,8 @@ void TestEncryptedCentroidDistancesReconstruct() {
   const IndexHandle handle = MakeHandle();
   const auto reference_ptr = BuildIndex();
   const server::index::Index& reference = *reference_ptr;
-  client::HeClient client;
-  const server::HeServer server({}, client.public_key_bytes());
+  client::he::HeClient client;
+  const server::he::HeServer server({}, client.public_key_bytes());
   const std::uint64_t t = client.plain_modulus();
 
   const auto queries_values = common::util::UniformTable(16, 3, 21);

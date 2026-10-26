@@ -1,54 +1,10 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 # The server binary's code. Holds the database and only the client's public
-# keys; never visible to src/client (see //src:BUILD.bazel).
+# keys; never visible to src/client (see //src:BUILD.bazel). Server (one
+# protocol run) and the binary live here; they use the modules below: he/,
+# pir/, index/, query/, snapshot/, rpc/.
 package(default_visibility = ["//src:server_side"])
-
-cc_library(
-    name = "he_server",
-    srcs = ["he_server.cpp"],
-    hdrs = ["he_server.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/common/he:bfv",
-        "@seal//:seal",
-    ],
-)
-
-cc_library(
-    name = "pir_server",
-    srcs = ["pir_server.cpp"],
-    hdrs = ["pir_server.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        ":he_server",
-        "//src/common/he:bfv",
-        "//src/common/pir:pir_params",
-        "//src/server/index:pir_database",
-        "@seal//:seal",
-    ],
-)
-
-cc_library(
-    name = "query_service",
-    srcs = ["query_service.cpp"],
-    hdrs = ["query_service.hpp"],
-    copts = CARACAL_COPTS,
-    # std::sqrt / std::lround in DefaultNprobe (libm); .bazelrc's static
-    # libstdc++ link line does not pull libm in on its own.
-    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
-    deps = [
-        ":he_server",
-        ":pir_server",
-        "//src/common/pir:buckets",
-        "//src/server/index:cluster",
-        "//src/server/index",
-        "//src/server/query",
-        "//src/server/snapshot",
-        "//src/server/snapshot:index_handle",
-        "@seal//:seal",
-    ],
-)
 
 cc_library(
     name = "server",
@@ -56,9 +12,9 @@ cc_library(
     hdrs = ["server.hpp"],
     copts = CARACAL_COPTS,
     deps = [
-        ":he_server",
-        ":pir_server",
-        ":query_service",
+        "//src/server/he",
+        "//src/server/pir",
+        "//src/server/query:service",
         "//src/common/he:bfv",
         "//src/common/mpc:point_distances",
         "//src/common/mpc:secure_topk",
@@ -74,16 +30,16 @@ cc_library(
     ],
 )
 
-# The deployable server: the gRPC layer only (//src/server/grpc).
+# The deployable server: the RPC layer only (//src/server/rpc).
 cc_binary(
     name = "caracal_server",
     srcs = ["main.cpp"],
     copts = CARACAL_COPTS,
     linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
     deps = [
-        ":query_service",
         "//src/common/util:flags",
-        "//src/server/grpc:caracal_service",
-        "@com_github_grpc_grpc//:grpc++",
+        "//src/server/rpc:search_server",
+        "//src/server/query:service",
+        "@brpc",
     ],
 )

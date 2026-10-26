@@ -4,7 +4,7 @@ load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 # The client's public REST layer: POST /search (JSON {"vector": [...], "k": n}
 # -> {"ids": [...]}) over HTTP, served by brpc. Only the client binary has
-# it; each search is handed to the gRPC layer (//src/client/grpc), which runs
+# it; each search is handed to the RPC layer (//src/client/rpc), which runs
 # it as one private search over one stream to the server.
 package(default_visibility = ["//src:client_side"])
 
@@ -19,13 +19,13 @@ cc_proto_library(
 )
 
 cc_library(
-    name = "http_service",
-    srcs = ["http_service.cpp"],
-    hdrs = ["http_service.hpp"],
+    name = "caracal_client",
+    srcs = ["caracal_client.cpp"],
+    hdrs = ["caracal_client.hpp"],
     copts = CARACAL_COPTS,
     deps = [
         ":http_cc_proto",
-        "//src/client/grpc:private_searcher",
+        "//src/client/rpc:search_client",
         "@brpc",
     ],
 )

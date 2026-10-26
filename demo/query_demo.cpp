@@ -9,7 +9,7 @@
 #include "src/common/util/distance.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/index/corpus.hpp"
-#include "src/server/query_service.hpp"
+#include "src/server/query/service.hpp"
 
 namespace {
 
@@ -33,7 +33,8 @@ int main(int argc, char** argv) {
     const double rss_before = demo::ResidentMb();
 
     demo::Stopwatch open_time;
-    const server::QueryService service = server::QueryService::Open(path);
+    const server::query::QueryService service =
+        server::query::QueryService::Open(path);
     const double open_seconds = open_time.Seconds();
     const double rss_after_open = demo::ResidentMb();
 

@@ -1,0 +1,19 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+# The server's side of batch PIR: expands each selector and answers it over
+# the PIR database.
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "pir",
+    srcs = ["pir.cpp"],
+    hdrs = ["pir.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/he:bfv",
+        "//src/common/pir:pir_params",
+        "//src/server/he",
+        "//src/server/index:pir_database",
+        "@seal//:seal",
+    ],
+)

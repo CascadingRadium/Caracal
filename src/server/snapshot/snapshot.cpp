@@ -10,6 +10,12 @@
 
 namespace caracal::server::snapshot {
 
+using server::he::HeServer;
+using server::pir::Answer;
+using server::pir::kEmptyCell;
+using server::pir::kPaddingCell;
+using server::pir::PirServer;
+
 Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
                    std::shared_ptr<const QuantizedCentroids> quantized,
                    std::vector<std::uint32_t> shuffled_to_real)

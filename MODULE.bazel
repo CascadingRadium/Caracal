@@ -11,7 +11,6 @@ bazel_dep(name = "seal", version = "4.1.1")
 bazel_dep(name = "emp-tool", version = "0.2.5.bcr.1")
 bazel_dep(name = "emp-ot", version = "0.2.4.bcr.1")
 bazel_dep(name = "rules_cuda", version = "0.2.3")
-bazel_dep(name = "grpc", version = "1.66.0.bcr.4", repo_name = "com_github_grpc_grpc")
 bazel_dep(name = "protobuf", version = "27.3")
 bazel_dep(name = "brpc", version = "1.11.0-20241212-282bc90")
 

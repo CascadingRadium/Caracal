@@ -1,4 +1,4 @@
-#include "src/server/query_service.hpp"
+#include "src/server/query/service.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,11 @@
 
 #include "src/server/snapshot/snapshot.hpp"
 
-namespace caracal::server {
+namespace caracal::server::query {
+
+using server::he::HeServer;
+using server::pir::Answer;
+using server::pir::PirServer;
 
 namespace {
 
@@ -134,4 +138,4 @@ std::vector<std::vector<std::float32_t>> QueryService::GetVectors(
   return out;
 }
 
-}  // namespace caracal::server
+}  // namespace caracal::server::query

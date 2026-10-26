@@ -8,8 +8,8 @@ cc_library(
     hdrs = ["snapshot.hpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/server:he_server",
-        "//src/server:pir_server",
+        "//src/server/he",
+        "//src/server/pir",
         "//src/server/index",
         "//src/server/index:cluster",
         "//src/server/index:pir_database",

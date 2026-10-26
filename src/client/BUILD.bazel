@@ -1,55 +1,9 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS", "CARACAL_OPENMP_LINKOPTS")
 
 # The client binary's code. Holds the HE secret keys; never visible to
-# src/server (see //src:BUILD.bazel).
+# src/server (see //src:BUILD.bazel). Client (one protocol run) and the
+# binary live here; they use the modules below: he/, pir/, rpc/, rest/.
 package(default_visibility = ["//src:client_side"])
-
-cc_library(
-    name = "he_client",
-    srcs = ["he_client.cpp"],
-    hdrs = ["he_client.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/common/he:bfv",
-        "@seal//:seal",
-    ],
-)
-
-cc_library(
-    name = "pir_client",
-    srcs = ["pir_client.cpp"],
-    hdrs = ["pir_client.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        ":he_client",
-        "//src/common/he:bfv",
-        "//src/common/pir:pir_params",
-        "@seal//:seal",
-    ],
-)
-
-# Batch PIR: places the selected labels in buckets (psi's cuckoo index).
-cc_library(
-    name = "bucket_placement",
-    srcs = ["bucket_placement.cpp"],
-    hdrs = ["bucket_placement.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/common/pir:buckets",
-        "@psi//psi/utils:cuckoo_index",
-    ],
-)
-
-cc_test(
-    name = "bucket_placement_test",
-    srcs = ["bucket_placement_test.cpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/testing:check",
-        ":bucket_placement",
-        "//src/common/pir:buckets",
-    ],
-)
 
 cc_library(
     name = "client",
@@ -58,9 +12,9 @@ cc_library(
     copts = CARACAL_COPTS,
     linkopts = CARACAL_OPENMP_LINKOPTS,
     deps = [
-        ":bucket_placement",
-        ":he_client",
-        ":pir_client",
+        "//src/client/he",
+        "//src/client/pir",
+        "//src/client/pir:bucket_placement",
         "//src/common/he:bfv",
         "//src/common/mpc:point_distances",
         "//src/common/mpc:secure_topk",
@@ -74,27 +28,16 @@ cc_library(
     ],
 )
 
-cc_test(
-    name = "he_client_test",
-    srcs = ["he_client_test.cpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        "//src/testing:check",
-        ":he_client",
-        "@seal//:seal",
-    ],
-)
-
 # The deployable client: the REST layer in front (//src/client/rest), the
-# gRPC layer to the server behind it (//src/client/grpc).
+# RPC layer to the server behind it (//src/client/rpc).
 cc_binary(
     name = "caracal_client",
     srcs = ["main.cpp"],
     copts = CARACAL_COPTS,
     linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
     deps = [
-        "//src/client/grpc:private_searcher",
-        "//src/client/rest:http_service",
+        "//src/client/rpc:search_client",
+        "//src/client/rest:caracal_client",
         "//src/common/util:flags",
         "@brpc",
     ],

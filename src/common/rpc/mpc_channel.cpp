@@ -1,4 +1,4 @@
-#include "src/common/grpc/mpc_channel.hpp"
+#include "src/common/rpc/mpc_channel.hpp"
 
 #include <chrono>
 #include <utility>
@@ -6,7 +6,7 @@
 
 #include "yacl/base/exception.h"
 
-namespace caracal::common::grpc {
+namespace caracal::common::rpc {
 
 namespace {
 
@@ -122,7 +122,7 @@ std::shared_ptr<yacl::link::Context> MakeMpcLink(
   desc.id = "caracal";
   desc.recv_timeout_ms = channel->GetRecvTimeout();
   for (std::size_t party = 0; party < 2; ++party) {
-    desc.parties.push_back({"caracal_party_" + std::to_string(party), "grpc"});
+    desc.parties.push_back({"caracal_party_" + std::to_string(party), "rpc"});
   }
   std::vector<std::shared_ptr<yacl::link::transport::IChannel>> channels(2);
   channels[1 - rank] = std::move(channel);
@@ -132,4 +132,4 @@ std::shared_ptr<yacl::link::Context> MakeMpcLink(
   return link;
 }
 
-}  // namespace caracal::common::grpc
+}  // namespace caracal::common::rpc

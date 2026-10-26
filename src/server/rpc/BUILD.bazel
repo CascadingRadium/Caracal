@@ -1,22 +1,23 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
-# The server's side of the gRPC layer: serves Caracal.Connect, one session per
-# stream, one stream at a time. The server has no REST layer.
+# The server's side of the RPC layer (brpc): serves Caracal.Connect, one
+# session per stream, one stream at a time. The server has no REST layer.
 package(default_visibility = ["//src:server_side"])
 
 cc_library(
-    name = "caracal_service",
-    srcs = ["caracal_service.cpp"],
-    hdrs = ["caracal_service.hpp"],
+    name = "search_server",
+    srcs = ["search_server.cpp"],
+    hdrs = ["search_server.hpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/common/grpc:caracal_cc_grpc",
-        "//src/common/grpc:convert",
-        "//src/common/grpc:mpc_channel",
+        "//src/common/rpc:caracal_cc_proto",
+        "//src/common/rpc:convert",
+        "//src/common/rpc:frame_stream",
+        "//src/common/rpc:mpc_channel",
         "//src/common/mpc:session",
         "//src/common/protocol:channel",
         "//src/server",
-        "//src/server:query_service",
-        "@com_github_grpc_grpc//:grpc++",
+        "//src/server/query:service",
+        "@brpc",
     ],
 )

@@ -14,7 +14,7 @@
 #include "yacl/link/context.h"
 #include "yacl/link/transport/channel.h"
 
-namespace caracal::common::grpc {
+namespace caracal::common::rpc {
 
 class MpcChannel final : public yacl::link::transport::IChannel {
  public:
@@ -56,4 +56,4 @@ class MpcChannel final : public yacl::link::transport::IChannel {
 [[nodiscard]] std::shared_ptr<yacl::link::Context> MakeMpcLink(
     std::size_t rank, std::shared_ptr<MpcChannel> channel);
 
-}  // namespace caracal::common::grpc
+}  // namespace caracal::common::rpc

@@ -42,6 +42,10 @@ using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
 using common::protocol::ShutdownRequest;
 using common::protocol::ShutdownResponse;
+using server::he::HeServer;
+using server::pir::Answer;
+using server::pir::PirServer;
+using server::query::QueryService;
 
 Server::Server(QueryService service, Channel& channel,
                std::shared_ptr<yacl::link::Context> mpc_link)
