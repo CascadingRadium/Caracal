@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "seal/seal.h"
-#include "src/common/mpc/secure_topk.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/protocol/messages.hpp"
@@ -32,24 +31,21 @@ struct PendingQuery {
   std::vector<seal::Ciphertext> encrypted_query = {};
   std::vector<std::uint32_t> centroid_distance_shares = {};
   std::vector<std::uint32_t> labels = {};
-  std::optional<common::mpc::SharedPairs> selected = std::nullopt;
+  bool selected = false;
   std::size_t nprobe = 0;
   std::vector<std::vector<std::uint32_t>> list_shares = {};
-  std::optional<common::mpc::SharedPairs> nearest = std::nullopt;
+  bool nearest_done = false;
 };
 
 class Server {
  public:
   Server(server::query::QueryService service,
          common::protocol::Channel& channel,
-         std::shared_ptr<yacl::link::Context> mpc_link = nullptr);
+         std::shared_ptr<yacl::link::Context> mpc_link);
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
 
-  std::size_t Run();
-  void set_query_observer(std::function<void(const PendingQuery&)> observer) {
-    query_observer_ = std::move(observer);
-  }
+  void Run();
 
  private:
   [[nodiscard]] common::protocol::Response Dispatch(
@@ -57,15 +53,7 @@ class Server {
   [[nodiscard]] common::protocol::Response Handle(
       const common::protocol::InfoRequest& request);
   [[nodiscard]] common::protocol::Response Handle(
-      const common::protocol::SearchRequest& request);
-  [[nodiscard]] common::protocol::Response Handle(
-      const common::protocol::GetVectorsRequest& request);
-  [[nodiscard]] common::protocol::Response Handle(
-      const common::protocol::ShutdownRequest& request);
-  [[nodiscard]] common::protocol::Response Handle(
       const common::protocol::HelloRequest& request);
-  [[nodiscard]] common::protocol::Response Handle(
-      const common::protocol::GoodbyeRequest& request);
   [[nodiscard]] common::protocol::Response Handle(
       const common::protocol::BeginQueryRequest& request);
   [[nodiscard]] common::protocol::Response Handle(
@@ -87,7 +75,6 @@ class Server {
   std::unique_ptr<common::mpc::Session> mpc_;
   std::optional<ClientSession> session_;
   std::optional<PendingQuery> query_;
-  std::function<void(const PendingQuery&)> query_observer_;
   std::function<void()> after_response_;
 };
 

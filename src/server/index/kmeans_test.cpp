@@ -11,20 +11,19 @@
 #include <vector>
 
 #include "src/common/pir/pack_layout.hpp"
-#include "src/common/util/random.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
+#include "src/server/testing/temp_corpus.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 
 namespace {
 
 using caracal::testing::Throws;
 
-using caracal::common::util::UniformTable;
 using caracal::server::index::Cluster;
 using caracal::server::index::Corpus;
 using caracal::server::index::KMeans;
-using caracal::server::index::KMeansOptions;
 
 void CheckPartition(const std::vector<Cluster>& clusters, const Corpus& table,
                     std::size_t m) {
@@ -79,7 +78,7 @@ std::vector<std::float32_t> ThreeBlobs() {
 
 void TestRecoversSeparatedBlobs() {
   const auto table_values = ThreeBlobs();
-  const Corpus table = Corpus::CreateTemp(2, table_values);
+  const Corpus table = caracal::server::testing::TempCorpus(2, table_values);
   const auto clusters = KMeans({.num_clusters = 3}).fit(table);
   CheckPartition(clusters, table, 3);
 
@@ -92,15 +91,15 @@ void TestRecoversSeparatedBlobs() {
 }
 
 void TestPartitionOnRandomData() {
-  const auto table_values = UniformTable(16, 2000);
-  const Corpus table = Corpus::CreateTemp(16, table_values);
+  const auto table_values = caracal::testing::UniformTable(16, 2000);
+  const Corpus table = caracal::server::testing::TempCorpus(16, table_values);
   const auto clusters = KMeans({.num_clusters = 20}).fit(table);
   CheckPartition(clusters, table, 20);
 }
 
 void TestOneClusterPerVector() {
-  const auto table_values = UniformTable(4, 30);
-  const Corpus table = Corpus::CreateTemp(4, table_values);
+  const auto table_values = caracal::testing::UniformTable(4, 30);
+  const Corpus table = caracal::server::testing::TempCorpus(4, table_values);
   const auto clusters = KMeans({.num_clusters = 30}).fit(table);
   CheckPartition(clusters, table, 30);
   for (const Cluster& cluster : clusters) {
@@ -109,8 +108,8 @@ void TestOneClusterPerVector() {
 }
 
 void TestDeterministicPerSeed() {
-  const auto table_values = UniformTable(8, 500);
-  const Corpus table = Corpus::CreateTemp(8, table_values);
+  const auto table_values = caracal::testing::UniformTable(8, 500);
+  const Corpus table = caracal::server::testing::TempCorpus(8, table_values);
   const auto a = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   const auto b = KMeans({.num_clusters = 10, .seed = 3}).fit(table);
   EXPECT(a.size() == b.size());
@@ -130,13 +129,13 @@ void TestRejectsBadOptions() {
       [] { KMeans({.num_clusters = 2, .branching = 1}); }));
 
   const std::vector<std::float32_t> wide(2 * 4091, 0.5F32);
-  const Corpus wide_table = Corpus::CreateTemp(4091, wide);
+  const Corpus wide_table = caracal::server::testing::TempCorpus(4091, wide);
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)KMeans({.num_clusters = 1}).fit(wide_table); }));
 
-  const auto table_values = UniformTable(4, 10);
+  const auto table_values = caracal::testing::UniformTable(4, 10);
 
-  const Corpus table = Corpus::CreateTemp(4, table_values);
+  const Corpus table = caracal::server::testing::TempCorpus(4, table_values);
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)KMeans({.num_clusters = 11}).fit(table); }));
 }
@@ -157,8 +156,8 @@ void TestDefaultNumLists() {
 }
 
 void TestHundredThousandVectors() {
-  const auto table_values = UniformTable(128, 100'000);
-  const Corpus table = Corpus::CreateTemp(128, table_values);
+  const auto table_values = caracal::testing::UniformTable(128, 100'000);
+  const Corpus table = caracal::server::testing::TempCorpus(128, table_values);
   const auto start = std::chrono::steady_clock::now();
   const auto clusters = KMeans({.max_iterations = 10}).fit(table);
   const auto seconds =

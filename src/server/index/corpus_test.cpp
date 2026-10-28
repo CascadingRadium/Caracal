@@ -12,21 +12,21 @@
 
 #include "src/common/io/read_io.hpp"
 #include "src/common/io/write_io.hpp"
-#include "src/common/util/random.hpp"
+#include "src/server/testing/temp_corpus.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 
 namespace {
 
 using caracal::testing::TempDir;
 using caracal::testing::Throws;
 
-using caracal::common::util::UniformTable;
 using caracal::server::index::Corpus;
 
 Corpus SmallTable() {
   static const std::vector<std::float32_t> values = {0.0F32, 0.0F32, 3.0F32,
                                                      4.0F32, 1.0F32, 1.0F32};
-  return Corpus::CreateTemp(2, values);
+  return caracal::server::testing::TempCorpus(2, values);
 }
 
 void TestShape() {
@@ -48,12 +48,12 @@ void TestRejectsBadShapes() {
   const std::vector<std::float32_t> two = {1.0F32, 2.0F32};
   const std::vector<std::float32_t> three = {1.0F32, 2.0F32, 3.0F32};
   const std::vector<std::float32_t> none;
-  EXPECT(
-      Throws<std::invalid_argument>([&] { (void)Corpus::CreateTemp(0, two); }));
   EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)Corpus::CreateTemp(2, none); }));
+      [&] { (void)caracal::server::testing::TempCorpus(0, two); }));
   EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)Corpus::CreateTemp(2, three); }));
+      [&] { (void)caracal::server::testing::TempCorpus(2, none); }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)caracal::server::testing::TempCorpus(2, three); }));
 }
 
 void TestFileBackedWithOffset() {
@@ -69,24 +69,16 @@ void TestFileBackedWithOffset() {
     out.Close();
   }
 
-  const Corpus corpus(
-      caracal::common::io::ReadIO(path, caracal::common::io::ReadMode::kMap), 2,
-      prefix.size());
+  const Corpus corpus(caracal::common::io::ReadIO(path), 2, prefix.size());
   EXPECT(corpus.size() == 2);
   EXPECT(corpus.vector(1)[0] == 2.0F32);
   EXPECT(corpus.offset() == prefix.size());
   EXPECT(corpus.fd() >= 0);
 
-  EXPECT(Throws<std::invalid_argument>([&] {
-    Corpus(
-        caracal::common::io::ReadIO(path, caracal::common::io::ReadMode::kMap),
-        2, 6);
-  }));
-  EXPECT(Throws<std::invalid_argument>([&] {
-    Corpus(
-        caracal::common::io::ReadIO(path, caracal::common::io::ReadMode::kCopy),
-        2, 8);
-  }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { Corpus(caracal::common::io::ReadIO(path), 2, 6); }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { Corpus(caracal::common::io::ReadIO(path), 2, 8); }));
 }
 
 void TestIdsMapVectors() {
@@ -100,9 +92,7 @@ void TestIdsMapVectors() {
     out.Close();
   }
   const auto open = [&](std::span<const std::uint32_t> ids) {
-    return Corpus(
-        caracal::common::io::ReadIO(path, caracal::common::io::ReadMode::kMap),
-        1, 0, ids);
+    return Corpus(caracal::common::io::ReadIO(path), 1, 0, ids);
   };
 
   const std::vector<std::uint32_t> ids = {3, 5, 0, 1, 4, 2};
@@ -127,7 +117,8 @@ void TestMoveKeepsRows() {
 }
 
 void TestHundredThousandVectors() {
-  const Corpus table = Corpus::CreateTemp(128, UniformTable(128, 100'000));
+  const Corpus table = caracal::server::testing::TempCorpus(
+      128, caracal::testing::UniformTable(128, 100'000));
   EXPECT(table.size() == 100'000);
   EXPECT(table.dims() == 128);
 

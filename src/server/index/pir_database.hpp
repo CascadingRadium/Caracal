@@ -23,10 +23,6 @@ void PackList(const Cluster& cluster, const Corpus& corpus,
               const common::quant::Quantizer& quantizer, std::size_t points,
               std::span<std::uint32_t> out);
 
-[[nodiscard]] std::vector<std::uint32_t> PackLists(
-    std::span<const Cluster> clusters, const Corpus& corpus,
-    const common::quant::Quantizer& quantizer);
-
 class PirEncoder {
  public:
   PirEncoder();

@@ -18,6 +18,7 @@
 
 #include "src/common/mpc/session.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/links.hpp"
 #include "yacl/link/context.h"
 
 namespace {
@@ -34,7 +35,8 @@ constexpr std::uint32_t kBelow = (1U << (kBits - 1)) - 1;
 std::size_t RunTwoParty(const std::function<void(Session&)>& client,
                         const std::function<void(Session&)>& server) {
   static int pair_id = 0;
-  auto links = MakeInMemoryLinkPair("secure_topk_" + std::to_string(pair_id++));
+  auto links = caracal::testing::InMemoryLinkPair("secure_topk_" +
+                                                  std::to_string(pair_id++));
   std::thread server_thread([&] {
     Session s(links[kServerRank]);
     server(s);

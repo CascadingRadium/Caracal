@@ -16,16 +16,17 @@
 #include "src/common/pir/buckets.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/quant/quantizer.hpp"
-#include "src/common/util/random.hpp"
 #include "src/server/he/he.hpp"
 #include "src/server/index/corpus.hpp"
-#include "src/server/index/index.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
-#include "src/server/index/reference_search.hpp"
+#include "src/server/index/pir_database.hpp"
 #include "src/server/pir/pir.hpp"
 #include "src/server/query/service.hpp"
+#include "src/server/testing/index_contents.hpp"
+#include "src/server/testing/temp_corpus.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 #include "src/testing/padding.hpp"
 
 namespace {
@@ -39,23 +40,47 @@ using caracal::common::io::WriteIO;
 using caracal::common::pir::kPirPlainBits;
 using caracal::common::pir::PirHeParams;
 using caracal::common::pir::PirParams;
-using caracal::common::util::UniformTable;
 using caracal::server::he::HeServer;
+using caracal::server::index::Cluster;
 using caracal::server::index::Corpus;
-using caracal::server::index::Index;
 using caracal::server::index::KMeans;
-using caracal::server::index::ReferenceSearch;
 using caracal::server::pir::Answer;
 using caracal::server::pir::PirServer;
 using caracal::server::query::QueryService;
+using caracal::server::testing::ReadIndexContents;
 
 std::filesystem::path WriteIndex(const std::filesystem::path& path) {
-  const auto table_values = UniformTable(16, 2000);
-  const Corpus table = Corpus::CreateTemp(16, table_values);
+  const auto table_values = caracal::testing::UniformTable(16, 2000);
+  const Corpus table = caracal::server::testing::TempCorpus(16, table_values);
   caracal::server::index::WriteIndex(
       path, KMeans({.num_clusters = 20}).fit(table), table,
       *caracal::common::quant::MakeQuantizer());
   return path;
+}
+
+std::size_t ListWithMembers(std::span<const Cluster> clusters,
+                            std::span<const std::uint32_t> values) {
+  const std::size_t width = caracal::common::pir::PackedPointValues(16);
+  std::vector<std::uint32_t> ids;
+  for (std::size_t p = 0; p + width <= values.size(); p += width) {
+    std::uint32_t id = 0;
+    for (std::size_t b = 0; b < caracal::common::pir::kIdBytes; ++b) {
+      id = (id << 8) | ((values[p + 16 + b] / 4) & 0xFF);
+    }
+    if (id != caracal::common::pir::kPaddingId) {
+      ids.push_back(id);
+    }
+  }
+  std::ranges::sort(ids);
+  for (std::size_t l = 0; l < clusters.size(); ++l) {
+    const auto members = clusters[l].members();
+    std::vector<std::uint32_t> sorted(members.begin(), members.end());
+    std::ranges::sort(sorted);
+    if (sorted == ids) {
+      return l;
+    }
+  }
+  return clusters.size();
 }
 
 void TestOpen() {
@@ -66,52 +91,6 @@ void TestOpen() {
   EXPECT(service.num_vectors() == 2000);
   EXPECT(service.num_lists() == 20);
   EXPECT(service.nprobe() == 4);
-}
-
-void TestSearchReturnsIdsMatchingTheIndex() {
-  const auto path = TempDir() / "service_search.bin";
-  const Index reference(WriteIndex(path));
-  const QueryService service = QueryService::Open(path, {.nprobe = 4});
-
-  const auto queries_values = UniformTable(16, 10, 5);
-
-  const Corpus queries = Corpus::CreateTemp(16, queries_values);
-  for (std::size_t q = 0; q < queries.size(); ++q) {
-    const auto ids = service.Search(queries.vector(q), 10);
-    const auto expected = ReferenceSearch(
-        reference, caracal::server::query::ValidateQuery(
-                       reference.shape(), queries.vector(q), 4, 10));
-    EXPECT(ids.size() == expected.size());
-    for (std::size_t r = 0; r < ids.size(); ++r) {
-      EXPECT(ids[r] == expected[r].id);
-    }
-  }
-}
-
-void TestGetVectorsReturnsRowsInOrder() {
-  const auto path = TempDir() / "service_vectors.bin";
-  const Index reference(WriteIndex(path));
-  const QueryService service = QueryService::Open(path);
-
-  const std::vector<std::uint32_t> ids = {1999, 0, 7, 7};
-  const auto vectors = service.GetVectors(ids);
-  EXPECT(vectors.size() == ids.size());
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    const auto row = reference.corpus().vector(ids[i]);
-    EXPECT(vectors[i] == std::vector<std::float32_t>(row.begin(), row.end()));
-  }
-  EXPECT(service.GetVectors(std::vector<std::uint32_t>{}).empty());
-}
-
-void TestSearchIsStableAcrossShuffles() {
-  const auto path = TempDir() / "service_stable.bin";
-  (void)WriteIndex(path);
-  const QueryService service = QueryService::Open(path, {.nprobe = 4});
-  const std::vector<std::float32_t> query(16, 0.3F32);
-  const auto first = service.Search(query, 10);
-  for (int i = 0; i < 20; ++i) {
-    EXPECT(service.Search(query, 10) == first);
-  }
 }
 
 void TestDefaultNprobe() {
@@ -129,9 +108,8 @@ void TestNprobeClampedToListCount() {
 
 void TestFetchListsAnswersEveryBucket() {
   const auto path = TempDir() / "service_batch.bin";
-  (void)WriteIndex(path);
-  const QueryService service =
-      QueryService::Open(path, {.nprobe = 4, .shuffle_seed = 11});
+  const auto reference = ReadIndexContents(WriteIndex(path));
+  const QueryService service = QueryService::Open(path, {.nprobe = 4});
   const caracal::common::pir::BucketLayout& layout = service.buckets();
   EXPECT(layout.num_labels() == 20);
   EXPECT(layout.batch_size() == 4);
@@ -163,21 +141,32 @@ void TestFetchListsAnswersEveryBucket() {
       service.FetchLists(server, snapshot, selectors);
   EXPECT(answers.size() == layout.num_buckets());
 
-  const auto lists = snapshot.pack_lists();
   const std::size_t len = params.element_coeffs;
   std::size_t shuffled = 0;
   constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
   for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
     const auto share = client.DecodeReply(answers[b].for_client);
-    const std::size_t real =
-        padded[b] ? 0 : snapshot.real_list_id(layout.bucket(b).back());
-    shuffled += !padded[b] && real != layout.bucket(b).back();
+    std::vector<std::uint32_t> values(len);
     for (std::size_t i = 0; i < len; ++i) {
-      const std::uint64_t sum = (share[i] + answers[b].server_shares[i]) % kT;
-      const std::uint64_t want =
-          padded[b] ? caracal::testing::PaddingValue(i % (16 + 6), 16)
-                    : lists[real * len + i];
-      const std::uint64_t diff = (sum + kT - want) % kT;
+      values[i] = static_cast<std::uint32_t>(
+          (share[i] + answers[b].server_shares[i]) % kT);
+    }
+    std::vector<std::uint32_t> want(len);
+    if (padded[b]) {
+      for (std::size_t i = 0; i < len; ++i) {
+        want[i] = caracal::testing::PaddingValue(i % (16 + 6), 16);
+      }
+    } else {
+      const std::size_t real = ListWithMembers(reference.clusters, values);
+      EXPECT(real < reference.clusters.size());
+      shuffled += real != layout.bucket(b).back();
+      caracal::server::index::PackList(
+          reference.clusters[real], reference.corpus,
+          *caracal::common::quant::MakeQuantizer(),
+          caracal::server::index::PaddedListSize(reference.clusters), want);
+    }
+    for (std::size_t i = 0; i < len; ++i) {
+      const std::uint64_t diff = (values[i] + kT - want[i]) % kT;
       EXPECT(std::min(diff, kT - diff) <= 1);
     }
   }
@@ -197,16 +186,6 @@ void TestFetchListsAnswersEveryBucket() {
 void TestErrors() {
   const auto path = TempDir() / "service_errors.bin";
   (void)WriteIndex(path);
-  const QueryService service = QueryService::Open(path);
-
-  const std::vector<std::float32_t> wrong_dims(3, 0.0F32);
-  EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)service.Search(wrong_dims, 5); }));
-  const std::vector<std::float32_t> query(16, 0.5F32);
-  EXPECT(
-      Throws<std::invalid_argument>([&] { (void)service.Search(query, 0); }));
-  EXPECT(Throws<std::out_of_range>(
-      [&] { (void)service.GetVectors(std::vector<std::uint32_t>{2000}); }));
 
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)QueryService::Open(path, {.nprobe = 0}); }));
@@ -227,9 +206,6 @@ void TestErrors() {
 
 int main() {
   TestOpen();
-  TestSearchReturnsIdsMatchingTheIndex();
-  TestGetVectorsReturnsRowsInOrder();
-  TestSearchIsStableAcrossShuffles();
   TestDefaultNprobe();
   TestNprobeClampedToListCount();
   TestFetchListsAnswersEveryBucket();

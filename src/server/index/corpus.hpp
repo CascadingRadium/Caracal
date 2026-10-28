@@ -21,8 +21,6 @@ class Corpus {
   Corpus& operator=(const Corpus&) = delete;
   ~Corpus() = default;
 
-  [[nodiscard]] static Corpus CreateTemp(
-      std::size_t dims, std::span<const std::float32_t> values);
   [[nodiscard]] std::size_t dims() const noexcept { return dims_; }
   [[nodiscard]] std::size_t size() const noexcept {
     return values_.size() / dims_;

@@ -17,6 +17,7 @@
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/links.hpp"
 #include "yacl/link/context.h"
 
 namespace {
@@ -35,8 +36,8 @@ constexpr std::uint32_t kMask = (1U << kDefaultShareBits) - 1;
 void RunTwoParty(const std::function<void(Session&)>& client,
                  const std::function<void(Session&)>& server) {
   static int pair_id = 0;
-  auto links =
-      MakeInMemoryLinkPair("point_distances_" + std::to_string(pair_id++));
+  auto links = caracal::testing::InMemoryLinkPair("point_distances_" +
+                                                  std::to_string(pair_id++));
   std::thread server_thread([&] {
     Session s(links[kServerRank]);
     server(s);

@@ -15,10 +15,10 @@
 #include "src/client/client.hpp"
 #include "src/client/rpc/remote_server.hpp"
 #include "src/client/rpc/search_client.hpp"
-#include "src/common/util/random.hpp"
 #include "src/server/rpc/search_server.hpp"
 #include "src/server/store/index_store.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 
 namespace {
 
@@ -32,7 +32,7 @@ constexpr auto kQueueTimeout = std::chrono::seconds(120);
 constexpr const char* kIndex = "vectors";
 
 std::vector<std::float32_t> BuildIndex(server::store::IndexStore& store) {
-  auto values = common::util::UniformTable(kDims, kVectors);
+  auto values = testing::UniformTable(kDims, kVectors);
   store.Create(kIndex);
   (void)store.Ingest(kIndex, values, kDims);
   (void)store.Rebuild(kIndex);
@@ -89,7 +89,7 @@ void TestUnknownIndexes(const std::string& address,
 
 void TestRebuildDuringSession(const std::string& address,
                               server::store::IndexStore& store) {
-  const auto more = common::util::UniformTable(kDims, 100, 7);
+  const auto more = testing::UniformTable(kDims, 100, 7);
   {
     client::rpc::RemoteServer remote(address, kIndex);
     client::Client client(remote.channel(), remote.mpc_link());
@@ -101,25 +101,11 @@ void TestRebuildDuringSession(const std::string& address,
   client::rpc::RemoteServer remote(address, kIndex);
   client::Client client(remote.channel(), remote.mpc_link());
   EXPECT(client.Info().num_vectors == kVectors + 100);
-  (void)client.Hello();
+  client.Hello();
   const std::vector<std::float32_t> row(more.begin() + 3 * kDims,
                                         more.begin() + 4 * kDims);
   const std::vector<std::uint32_t> ids = client.PrivateSearch(row, kK);
   EXPECT(ids.size() == kK && ids[0] == kVectors + 3);
-}
-
-void TestPlaintextApisAreRefused(const std::string& address,
-                                 const std::vector<std::float32_t>& values) {
-  client::rpc::RemoteServer remote(address, kIndex);
-  client::Client client(remote.channel(), remote.mpc_link());
-  EXPECT(client.Info().num_vectors == kVectors);
-  const std::vector<std::float32_t> query = Row(values, 5);
-  EXPECT(testing::Throws<client::ServerError>(
-      [&] { (void)client.Search(query, kK); }));
-  const std::vector<std::uint32_t> ids = {5};
-  EXPECT(testing::Throws<client::ServerError>(
-      [&] { (void)client.GetVectors(ids); }));
-  EXPECT(testing::Throws<client::ServerError>([&] { client.EndQuery(); }));
 }
 
 void TestConcurrentSearches(const std::string& address,
@@ -192,7 +178,7 @@ void TestSwapOnRebuild(const std::string& address,
       }
     }
   });
-  const auto more = common::util::UniformTable(kDims, 50, 9);
+  const auto more = testing::UniformTable(kDims, 50, 9);
   const std::size_t total = store.Ingest(kIndex, more, kDims);
   (void)store.Rebuild(kIndex);
   const std::vector<std::float32_t> fresh(more.begin() + 7 * kDims,
@@ -213,7 +199,7 @@ void TestSwapOnRebuild(const std::string& address,
 void TestIndexSwitch(const std::string& address,
                      server::store::IndexStore& store,
                      const std::vector<std::float32_t>& values) {
-  const auto other = common::util::UniformTable(kDims, 500, 21);
+  const auto other = testing::UniformTable(kDims, 500, 21);
   store.Create("other");
   (void)store.Ingest("other", other, kDims);
   (void)store.Rebuild("other");
@@ -225,7 +211,7 @@ void TestIndexSwitch(const std::string& address,
 
 void TestDeletedIndex(const std::string& address,
                       server::store::IndexStore& store) {
-  const auto doomed = common::util::UniformTable(kDims, 500, 31);
+  const auto doomed = testing::UniformTable(kDims, 500, 31);
   store.Create("doomed");
   (void)store.Ingest("doomed", doomed, kDims);
   (void)store.Rebuild("doomed");
@@ -270,7 +256,6 @@ int main() {
 
   TestPrivateSearch(address, values);
   TestOneSessionAtATime(address, values);
-  TestPlaintextApisAreRefused(address, values);
   TestUnknownIndexes(address, store, values);
   TestRebuildDuringSession(address, store);
   TestConcurrentSearches(address, values);

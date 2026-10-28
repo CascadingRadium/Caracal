@@ -16,7 +16,6 @@ cc_library(
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/quant",
-        "//src/common/util:distance",
         "//src/server/index/io:index_read",
         "//src/server/query",
     ],
@@ -25,18 +24,6 @@ cc_library(
 # The lists in PIR form: packed (src/common/pir/pack_layout.hpp) and
 # NTT-encoded. The index build writes it into the index file; the server
 # reads it from the file's mapping.
-cc_library(
-    name = "reference_search",
-    testonly = True,
-    srcs = ["reference_search.cpp"],
-    hdrs = ["reference_search.hpp"],
-    copts = CARACAL_COPTS,
-    deps = [
-        ":index",
-        "//src/server/query",
-    ],
-)
-
 cc_library(
     name = "pir_database",
     srcs = ["pir_database.cpp"],
@@ -59,21 +46,24 @@ cc_test(
     srcs = ["index_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        ":reference_search",
-        "//src/testing:check",
         ":cluster",
         ":corpus",
         ":index",
+        ":kmeans",
         ":pir_database",
+        "//src/server/testing:index_contents",
+        "//src/server/testing:reference_search",
+        "//src/server/testing:temp_corpus",
         "//src/common/he:bfv",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
+        "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/quant",
         "//src/common/util:distance",
-        "//src/common/util:random",
         "//src/server/index/io:index_write",
-        ":kmeans",
+        "//src/testing:check",
+        "//src/testing:data",
         "@seal//:seal",
     ],
 )
@@ -83,10 +73,7 @@ cc_library(
     srcs = ["corpus.cpp"],
     hdrs = ["corpus.hpp"],
     copts = CARACAL_COPTS,
-    deps = [
-        "//src/common/io:read_io",
-        "//src/common/io:write_io",
-    ],
+    deps = ["//src/common/io:read_io"],
 )
 
 cc_library(
@@ -109,11 +96,12 @@ cc_test(
     srcs = ["corpus_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",
         ":corpus",
+        "//src/server/testing:temp_corpus",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
-        "//src/common/util:random",
+        "//src/testing:check",
+        "//src/testing:data",
     ],
 )
 
@@ -162,11 +150,12 @@ cc_test(
     srcs = ["kmeans_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",
         ":cluster",
         ":corpus",
         ":kmeans",
+        "//src/server/testing:temp_corpus",
         "//src/common/pir:pack_layout",
-        "//src/common/util:random",
+        "//src/testing:check",
+        "//src/testing:data",
     ],
 )

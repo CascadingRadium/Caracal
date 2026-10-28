@@ -1,11 +1,9 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
-#include <stdfloat>
 #include <vector>
 
 #include "seal/seal.h"
@@ -21,7 +19,6 @@ namespace caracal::server::query {
 
 struct QueryServiceOptions {
   std::optional<std::size_t> nprobe = std::nullopt;
-  std::optional<std::uint64_t> shuffle_seed = std::nullopt;
 };
 
 class QueryService {
@@ -34,10 +31,6 @@ class QueryService {
 
   [[nodiscard]] static QueryService Open(const std::filesystem::path& path,
                                          QueryServiceOptions options = {});
-  [[nodiscard]] std::vector<std::uint32_t> Search(
-      std::span<const std::float32_t> query, std::size_t k) const;
-  [[nodiscard]] std::vector<std::vector<std::float32_t>> GetVectors(
-      std::span<const std::uint32_t> ids) const;
   [[nodiscard]] snapshot::Snapshot NewSnapshot() const {
     return handle_.NewSnapshot();
   }

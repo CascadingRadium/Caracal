@@ -17,19 +17,19 @@ using namespace std::chrono_literals;
 void TestFifoOrder() {
   Channel channel;
   for (std::size_t k = 1; k <= 3; ++k) {
-    channel.SendRequest(SearchRequest{{}, k});
+    channel.SendRequest(NearestPointsRequest{k});
   }
   for (std::size_t k = 1; k <= 3; ++k) {
     const Request r = channel.ReceiveRequest();
-    EXPECT(std::get<SearchRequest>(r).k == k);
+    EXPECT(std::get<NearestPointsRequest>(r).k == k);
   }
 }
 
 void TestDirectionsAreIndependent() {
   Channel channel;
   channel.SendRequest(InfoRequest{});
-  channel.SendResponse(ShutdownResponse{});
-  EXPECT(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
+  channel.SendResponse(HelloResponse{});
+  EXPECT(std::holds_alternative<HelloResponse>(channel.ReceiveResponse()));
   EXPECT(std::holds_alternative<InfoRequest>(channel.ReceiveRequest()));
 }
 
@@ -41,11 +41,11 @@ void TestReceiveBlocksUntilSend() {
   std::thread receiver([&] {
     const Response r = channel.ReceiveResponse();
     received_before_send = !sent.load();
-    EXPECT(std::get<SearchResponse>(r).ids.size() == 2);
+    EXPECT(std::get<SelectClustersResponse>(r).rows == 2);
   });
   std::this_thread::sleep_for(50ms);
   sent = true;
-  channel.SendResponse(SearchResponse{{4, 2}});
+  channel.SendResponse(SelectClustersResponse{2});
   receiver.join();
   EXPECT(!received_before_send);
 }
@@ -68,9 +68,9 @@ void TestCloseWakesBlockedReceiver() {
 
 void TestCloseDrainsThenThrows() {
   Channel channel;
-  channel.SendResponse(ShutdownResponse{});
+  channel.SendResponse(HelloResponse{});
   channel.Close();
-  EXPECT(std::holds_alternative<ShutdownResponse>(channel.ReceiveResponse()));
+  EXPECT(std::holds_alternative<HelloResponse>(channel.ReceiveResponse()));
 
   bool threw = false;
   try {

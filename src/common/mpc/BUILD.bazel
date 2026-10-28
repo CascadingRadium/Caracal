@@ -16,7 +16,6 @@ cc_library(
         "@spulib//libspu/core:context",
         "@spulib//libspu/mpc:factory",
         "@yacl//yacl/link:context",
-        "@yacl//yacl/link:factory",
     ],
 )
 
@@ -38,10 +37,10 @@ cc_library(
         "@spulib//libspu/core:context",
         "@spulib//libspu/core:ndarray_ref",
         "@spulib//libspu/core:type",
-        "@spulib//libspu/mpc/cheetah:state",
-        "@spulib//libspu/mpc/cheetah:type",
         "@spulib//libspu/mpc/cheetah/nonlinear:compare_prot",
         "@spulib//libspu/mpc/cheetah/ot",
+        "@spulib//libspu/mpc/cheetah:state",
+        "@spulib//libspu/mpc/cheetah:type",
         "@yacl//yacl/link:context",
     ],
 )
@@ -52,9 +51,10 @@ cc_test(
     srcs = ["secure_topk_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",
         ":secure_topk",
         ":session",
+        "//src/testing:check",
+        "//src/testing:links",
         "@yacl//yacl/link:context",
     ],
 )
@@ -73,8 +73,8 @@ cc_library(
         "@spulib//libspu/core:context",
         "@spulib//libspu/core:ndarray_ref",
         "@spulib//libspu/core:type",
-        "@spulib//libspu/mpc/cheetah:state",
         "@spulib//libspu/mpc/cheetah/ot",
+        "@spulib//libspu/mpc/cheetah:state",
         "@yacl//yacl/crypto/rand",
     ],
 )
@@ -85,11 +85,12 @@ cc_test(
     srcs = ["point_distances_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",
         ":point_distances",
         ":secure_topk",
         ":session",
         "//src/common/pir:pack_layout",
+        "//src/testing:check",
+        "//src/testing:links",
         "@yacl//yacl/link:context",
     ],
 )

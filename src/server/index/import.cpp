@@ -56,7 +56,7 @@ Corpus Import(const std::filesystem::path& fvecs, std::uint64_t end,
     }
     out.Close();
   }
-  Corpus corpus(common::io::ReadIO(scratch, common::io::ReadMode::kMap), dims);
+  Corpus corpus(common::io::ReadIO(scratch), dims);
   std::filesystem::remove(scratch);
   return corpus;
 }

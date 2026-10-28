@@ -1,24 +1,16 @@
 #include "src/server/index/corpus.hpp"
 
-#include <unistd.h>
-
-#include <atomic>
-#include <filesystem>
 #include <numeric>
 #include <stdexcept>
-#include <string>
-#include <system_error>
 #include <utility>
-
-#include "src/common/io/write_io.hpp"
 
 namespace caracal::server::index {
 
 Corpus::Corpus(common::io::ReadIO file, std::size_t dims, std::size_t offset,
                std::span<const std::uint32_t> ids)
     : file_(std::move(file)), dims_(dims), offset_(offset) {
-  if (!file_.mapped()) {
-    throw std::invalid_argument("Corpus: file must be memory-mapped");
+  if (file_.size() == 0) {
+    throw std::invalid_argument("Corpus: file is empty");
   }
   if (dims == 0) {
     throw std::invalid_argument("Corpus: dims must be > 0");
@@ -50,33 +42,6 @@ Corpus::Corpus(common::io::ReadIO file, std::size_t dims, std::size_t offset,
       throw std::invalid_argument("Corpus: ID out of range");
     }
     id_to_index_[ids[i]] = static_cast<std::uint32_t>(i);
-  }
-}
-
-Corpus Corpus::CreateTemp(std::size_t dims,
-                          std::span<const std::float32_t> values) {
-  if (dims == 0 || values.empty() || values.size() % dims != 0) {
-    throw std::invalid_argument(
-        "Corpus: values must be a non-zero multiple of dims");
-  }
-  static std::atomic<std::uint64_t> counter{0};
-  const auto path = std::filesystem::temp_directory_path() /
-                    ("caracal_corpus_" + std::to_string(::getpid()) + "_" +
-                     std::to_string(counter.fetch_add(1)) + ".bin");
-  {
-    common::io::WriteIO out(path);
-    out.Write({reinterpret_cast<const std::uint8_t*>(values.data()),
-               values.size_bytes()});
-    out.Close();
-  }
-  std::error_code ignored;
-  try {
-    common::io::ReadIO file(path, common::io::ReadMode::kMap);
-    std::filesystem::remove(path, ignored);
-    return Corpus(std::move(file), dims);
-  } catch (...) {
-    std::filesystem::remove(path, ignored);
-    throw;
   }
 }
 

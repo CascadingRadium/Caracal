@@ -7,21 +7,6 @@
 
 namespace caracal::server::query {
 
-Query ValidateQuery(const IndexShape& shape,
-                    std::span<const std::float32_t> query, std::size_t nprobe,
-                    std::size_t k) {
-  if (query.size() != shape.dims) {
-    throw std::invalid_argument("query size must equal dims");
-  }
-  if (nprobe == 0 || nprobe > shape.num_lists) {
-    throw std::invalid_argument("nprobe out of range");
-  }
-  if (k == 0) {
-    throw std::invalid_argument("k must be > 0");
-  }
-  return Query(query, nprobe, k);
-}
-
 EncryptedQuery ValidateEncryptedQuery(
     const IndexShape& shape, std::span<const seal::Ciphertext> enc_query,
     std::size_t plain_bits) {

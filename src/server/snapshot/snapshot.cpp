@@ -2,11 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <numeric>
 #include <stdexcept>
 #include <utility>
-
-#include "src/server/index/pir_database.hpp"
 
 namespace caracal::server::snapshot {
 
@@ -36,16 +33,6 @@ Snapshot::Snapshot(std::shared_ptr<const index::Index> index,
     seen[real] = true;
     real_to_shuffled_[real] = static_cast<std::uint32_t>(s);
   }
-}
-
-std::vector<std::float32_t> Snapshot::centroid_distances(
-    const query::Query& query) const {
-  const std::vector<std::float32_t> real = index_->centroid_distances(query);
-  std::vector<std::float32_t> rows(real.size());
-  for (std::size_t r = 0; r < real.size(); ++r) {
-    rows[real_to_shuffled_[r]] = real[r];
-  }
-  return rows;
 }
 
 EncryptedCentroidDistances Snapshot::encrypted_centroid_distances(
@@ -101,44 +88,11 @@ Answer Snapshot::pir_select_bucket(
                      index_->pir_padding());
 }
 
-std::vector<std::uint32_t> Snapshot::pack_lists() const {
-  return index::PackLists(index_->clusters(), index_->corpus(),
-                          index_->quantizer());
-}
-
 std::size_t Snapshot::real_list_id(std::size_t shuffled_id) const {
   if (shuffled_id >= shuffled_to_real_.size()) {
     throw std::out_of_range("Snapshot: shuffled list ID out of range");
   }
   return shuffled_to_real_[shuffled_id];
-}
-
-std::vector<std::size_t> Snapshot::probe(const query::Query& query) const {
-  const std::size_t m = num_lists();
-  const std::size_t nprobe = query.nprobe();
-
-  const std::vector<std::float32_t> dist = centroid_distances(query);
-
-  std::vector<std::size_t> order(m);
-  std::iota(order.begin(), order.end(), std::size_t{0});
-  std::partial_sort(order.begin(), order.begin() + nprobe, order.end(),
-                    [&](std::size_t a, std::size_t b) {
-                      return dist[a] != dist[b] ? dist[a] < dist[b] : a < b;
-                    });
-  order.resize(nprobe);
-  return order;
-}
-
-std::vector<index::Neighbor> Snapshot::search(const query::Query& query) const {
-  std::vector<std::size_t> lists = probe(query);
-  for (std::size_t& id : lists) {
-    id = shuffled_to_real_[id];
-  }
-  return index_->search_lists(query, lists);
-}
-
-std::span<const std::float32_t> Snapshot::vector(std::uint32_t id) const {
-  return index_->corpus().vector(id);
 }
 
 }  // namespace caracal::server::snapshot

@@ -5,7 +5,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <stdfloat>
 #include <vector>
 
 #include "seal/seal.h"
@@ -38,7 +37,6 @@ class Snapshot {
   [[nodiscard]] query::IndexShape shape() const noexcept {
     return index_->shape();
   }
-  [[nodiscard]] std::size_t real_list_id(std::size_t shuffled_id) const;
   [[nodiscard]] EncryptedCentroidDistances encrypted_centroid_distances(
       const server::he::HeServer& he,
       const query::EncryptedQuery& enc_query) const;
@@ -47,18 +45,12 @@ class Snapshot {
       const server::pir::PirServer& pir,
       const common::pir::EncodedSelector& selector,
       std::span<const std::uint32_t> bucket_labels) const;
-  [[nodiscard]] std::vector<std::uint32_t> pack_lists() const;
-  [[nodiscard]] std::vector<index::Neighbor> search(
-      const query::Query& query) const;
-  [[nodiscard]] std::span<const std::float32_t> vector(std::uint32_t id) const;
 
  private:
   [[nodiscard]] std::size_t num_lists() const noexcept {
     return shuffled_to_real_.size();
   }
-  [[nodiscard]] std::vector<std::float32_t> centroid_distances(
-      const query::Query& query) const;
-  [[nodiscard]] std::vector<std::size_t> probe(const query::Query& query) const;
+  [[nodiscard]] std::size_t real_list_id(std::size_t shuffled_id) const;
   std::shared_ptr<const index::Index> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
   std::vector<std::uint32_t> shuffled_to_real_;

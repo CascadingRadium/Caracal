@@ -11,7 +11,6 @@
 #include "src/common/io/read_io.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/pir/pir_params.hpp"
-#include "src/common/util/distance.hpp"
 #include "src/server/index/io/index_read.hpp"
 
 namespace caracal::server::index {
@@ -23,7 +22,7 @@ Corpus OpenCorpus(const std::filesystem::path& path,
                   std::vector<Cluster>& clusters,
                   std::optional<PirDatabase>& pir,
                   std::optional<PirDatabase>& pir_padding) {
-  common::io::ReadIO file(path, common::io::ReadMode::kMap);
+  common::io::ReadIO file(path);
   ParsedIndex parsed = ReadIndex(file.bytes());
   clusters = std::move(parsed.clusters);
   const PirSection& section = parsed.pir;
@@ -74,35 +73,6 @@ const Cluster& Index::at(std::size_t list_id) const {
 
 std::span<const std::float32_t> Index::centroid(std::size_t list_id) const {
   return at(list_id).centroid();
-}
-
-std::vector<std::float32_t> Index::centroid_distances(
-    const query::Query& query) const {
-  std::vector<std::float32_t> out(clusters_.size());
-  for (std::size_t j = 0; j < clusters_.size(); ++j) {
-    out[j] = common::util::L2Squared(query.vector(), clusters_[j].centroid());
-  }
-  return out;
-}
-
-std::vector<Neighbor> Index::search_lists(
-    const query::Query& query, std::span<const std::size_t> list_ids) const {
-  std::vector<Neighbor> candidates;
-  for (const std::size_t list_id : list_ids) {
-    for (const std::uint32_t id : at(list_id).members()) {
-      candidates.push_back(
-          {id, common::util::L2Squared(corpus_.vector(id), query.vector())});
-    }
-  }
-
-  const std::size_t keep = std::min(query.k(), candidates.size());
-  std::partial_sort(candidates.begin(), candidates.begin() + keep,
-                    candidates.end(), [](const Neighbor& a, const Neighbor& b) {
-                      return a.distance != b.distance ? a.distance < b.distance
-                                                      : a.id < b.id;
-                    });
-  candidates.resize(keep);
-  return candidates;
 }
 
 }  // namespace caracal::server::index

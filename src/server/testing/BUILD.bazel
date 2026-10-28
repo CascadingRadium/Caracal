@@ -1,0 +1,43 @@
+load("//bazel:copts.bzl", "CARACAL_COPTS")
+
+package(default_visibility = ["//src:server_side"])
+
+cc_library(
+    name = "index_contents",
+    testonly = True,
+    srcs = ["index_contents.cpp"],
+    hdrs = ["index_contents.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/io:read_io",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+        "//src/server/index/io:index_read",
+    ],
+)
+
+cc_library(
+    name = "reference_search",
+    testonly = True,
+    srcs = ["reference_search.cpp"],
+    hdrs = ["reference_search.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/util:distance",
+        "//src/server/index:cluster",
+        "//src/server/index:corpus",
+    ],
+)
+
+cc_library(
+    name = "temp_corpus",
+    testonly = True,
+    srcs = ["temp_corpus.cpp"],
+    hdrs = ["temp_corpus.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/io:read_io",
+        "//src/common/io:write_io",
+        "//src/server/index:corpus",
+    ],
+)

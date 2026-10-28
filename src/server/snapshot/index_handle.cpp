@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <mutex>
 #include <numeric>
 #include <random>
 #include <stdexcept>
@@ -13,14 +12,10 @@
 
 namespace caracal::server::snapshot {
 
-IndexHandle::IndexHandle(const std::filesystem::path& path,
-                         IndexHandleOptions options)
+IndexHandle::IndexHandle(const std::filesystem::path& path)
     : index_(std::make_shared<const index::Index>(path)) {
   if (index_->num_lists() > std::numeric_limits<std::uint32_t>::max()) {
     throw std::length_error("IndexHandle: too many lists for uint32 IDs");
-  }
-  if (options.seed.has_value()) {
-    seeded_ = std::make_unique<common::util::SeededRng>(*options.seed);
   }
   auto quantized = std::make_shared<QuantizedCentroids>();
   quantized->dims = index_->dims();
@@ -37,14 +32,8 @@ IndexHandle::IndexHandle(const std::filesystem::path& path,
 Snapshot IndexHandle::NewSnapshot() const {
   std::vector<std::uint32_t> perm(index_->num_lists());
   std::iota(perm.begin(), perm.end(), std::uint32_t{0});
-
-  if (seeded_ != nullptr) {
-    std::lock_guard lock(seeded_->mu);
-    std::shuffle(perm.begin(), perm.end(), seeded_->rng);
-  } else {
-    common::util::AesCtrRng rng;
-    std::shuffle(perm.begin(), perm.end(), rng);
-  }
+  common::util::AesCtrRng rng;
+  std::shuffle(perm.begin(), perm.end(), rng);
   return Snapshot(index_, quantized_, std::move(perm));
 }
 

@@ -56,7 +56,6 @@ void TestRequests() {
   EXPECT(RoundTrip<FetchListsRequest>(fetch).selectors == fetch.selectors);
   EXPECT(RoundTrip<NearestPointsRequest>(NearestPointsRequest{10}).k == 10);
   (void)RoundTrip<InfoRequest>(InfoRequest{});
-  (void)RoundTrip<GoodbyeRequest>(GoodbyeRequest{});
   (void)RoundTrip<BeginQueryRequest>(BeginQueryRequest{});
   (void)RoundTrip<EndQueryRequest>(EndQueryRequest{});
 }
@@ -87,22 +86,11 @@ void TestResponses() {
   EXPECT(RoundTrip<ErrorResponse>(ErrorResponse{"no session"}).message ==
          "no session");
   (void)RoundTrip<HelloResponse>(HelloResponse{});
-  (void)RoundTrip<GoodbyeResponse>(GoodbyeResponse{});
   (void)RoundTrip<BeginQueryResponse>(BeginQueryResponse{});
   (void)RoundTrip<EndQueryResponse>(EndQueryResponse{});
 }
 
-void TestPlaintextApisAreNotServed() {
-  common::rpc::pb::Request request;
-  EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::rpc::ToProto(SearchRequest{{1.0f}, 1}, request); }));
-  EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::rpc::ToProto(GetVectorsRequest{{1}}, request); }));
-  EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::rpc::ToProto(ShutdownRequest{}, request); }));
-  common::rpc::pb::Response response;
-  EXPECT(testing::Throws<std::invalid_argument>(
-      [&] { common::rpc::ToProto(GetVectorsResponse{}, response); }));
+void TestEmptyFramesAreRejected() {
   EXPECT(testing::Throws<std::invalid_argument>(
       [&] { (void)common::rpc::FromProto(common::rpc::pb::Request{}); }));
   EXPECT(testing::Throws<std::invalid_argument>(
@@ -114,6 +102,6 @@ void TestPlaintextApisAreNotServed() {
 int main() {
   TestRequests();
   TestResponses();
-  TestPlaintextApisAreNotServed();
+  TestEmptyFramesAreRejected();
   return 0;
 }

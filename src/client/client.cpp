@@ -30,10 +30,6 @@ using common::protocol::EndQueryResponse;
 using common::protocol::ErrorResponse;
 using common::protocol::FetchListsRequest;
 using common::protocol::FetchListsResponse;
-using common::protocol::GetVectorsRequest;
-using common::protocol::GetVectorsResponse;
-using common::protocol::GoodbyeRequest;
-using common::protocol::GoodbyeResponse;
 using common::protocol::HelloRequest;
 using common::protocol::HelloResponse;
 using common::protocol::InfoRequest;
@@ -41,18 +37,12 @@ using common::protocol::NearestPointsRequest;
 using common::protocol::NearestPointsResponse;
 using common::protocol::Request;
 using common::protocol::Response;
-using common::protocol::SearchRequest;
-using common::protocol::SearchResponse;
 using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
-using common::protocol::ShutdownRequest;
-using common::protocol::ShutdownResponse;
 
-Client::Client(Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link,
-               common::he::BfvParams he_params)
+Client::Client(Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link)
     : channel_(channel),
       quantizer_(common::quant::MakeQuantizer()),
-      he_(he_params),
       mpc_link_(std::move(mpc_link)) {
   const auto pir_params = common::pir::PirHeParams();
   for (std::size_t layer = 0; layer < 2; ++layer) {
@@ -88,21 +78,7 @@ T Client::Call(Request request) {
 
 DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
 
-std::vector<std::uint32_t> Client::Search(std::span<const std::float32_t> query,
-                                          std::size_t k) {
-  return Call<SearchResponse>(SearchRequest{{query.begin(), query.end()}, k})
-      .ids;
-}
-
-std::vector<std::vector<std::float32_t>> Client::GetVectors(
-    std::span<const std::uint32_t> ids) {
-  return Call<GetVectorsResponse>(GetVectorsRequest{{ids.begin(), ids.end()}})
-      .vectors;
-}
-
-void Client::Shutdown() { (void)Call<ShutdownResponse>(ShutdownRequest{}); }
-
-DatabaseInfo Client::Hello() {
+void Client::Hello() {
   const DatabaseInfo info = Info();
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
@@ -123,14 +99,6 @@ DatabaseInfo Client::Hello() {
   buckets_ = std::move(buckets);
   pir_ = std::move(pir);
   info_ = info;
-  return info;
-}
-
-void Client::Goodbye() {
-  (void)Call<GoodbyeResponse>(GoodbyeRequest{});
-  pir_.reset();
-  buckets_.reset();
-  info_.reset();
 }
 
 void Client::BeginQuery() {
@@ -139,13 +107,10 @@ void Client::BeginQuery() {
 
 void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 
-FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels) {
-  if (pir_ == nullptr) {
-    throw std::logic_error("Client::FetchLists: call Hello first");
-  }
+std::vector<std::vector<std::uint32_t>> Client::FetchLists(
+    std::span<const std::uint32_t> labels) {
   const common::pir::BucketLayout& layout = *buckets_;
-  FetchedLists out;
-  out.labels = PlaceLabels(layout, labels);
+  const std::vector<std::uint32_t> placed = PlaceLabels(layout, labels);
   const std::size_t buckets = layout.num_buckets();
   FetchListsRequest request;
   request.selectors.resize(buckets);
@@ -153,9 +118,9 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels) {
 #pragma omp parallel for schedule(dynamic, 1)
   for (std::size_t b = 0; b < buckets; ++b) {
     try {
-      const std::size_t cell = out.labels[b] == kNoLabel
+      const std::size_t cell = placed[b] == kNoLabel
                                    ? layout.padding_cell(b)
-                                   : layout.cell(b, out.labels[b]);
+                                   : layout.cell(b, placed[b]);
       request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
     } catch (...) {
 #pragma omp critical(caracal_fetch_error)
@@ -167,22 +132,17 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels) {
   if (error) {
     std::rethrow_exception(error);
   }
-  for (const auto& selector : request.selectors) {
-    for (const auto& bytes : selector) {
-      out.bytes_sent += bytes.size();
-    }
-  }
 
   const FetchListsResponse response =
       Call<FetchListsResponse>(std::move(request));
   if (response.replies.size() != buckets) {
     throw std::logic_error("Client: one PIR reply per bucket expected");
   }
-  out.shares.resize(buckets);
+  std::vector<std::vector<std::uint32_t>> shares(buckets);
 #pragma omp parallel for schedule(dynamic, 1)
   for (std::size_t b = 0; b < buckets; ++b) {
     try {
-      out.shares[b] = pir_->DecodeReply(pir_->LoadReply(response.replies[b]));
+      shares[b] = pir_->DecodeReply(pir_->LoadReply(response.replies[b]));
     } catch (...) {
 #pragma omp critical(caracal_fetch_error)
       if (!error) {
@@ -193,19 +153,7 @@ FetchedLists Client::FetchLists(std::span<const std::uint32_t> labels) {
   if (error) {
     std::rethrow_exception(error);
   }
-  for (const auto& reply : response.replies) {
-    for (const auto& bytes : reply) {
-      out.bytes_received += bytes.size();
-    }
-  }
-  return out;
-}
-
-const common::pir::PirParams& Client::pir_params() const {
-  if (pir_ == nullptr) {
-    throw std::logic_error("Client::pir_params: call Hello first");
-  }
-  return pir_->params();
+  return shares;
 }
 
 CentroidShareTable Client::CentroidDistanceShares(
@@ -221,7 +169,6 @@ CentroidShareTable Client::CentroidDistanceShares(
   for (const std::uint32_t v : q8) {
     request.encrypted_query.push_back(
         common::he::SaveSeal(he_.Encrypt(std::vector<std::uint64_t>{v})));
-    table.bytes_sent += request.encrypted_query.back().size();
   }
 
   CentroidDistancesResponse response =
@@ -234,7 +181,6 @@ CentroidShareTable Client::CentroidDistanceShares(
   table.labels = std::move(response.labels);
   table.distance_shares.resize(rows);
   for (std::size_t c = 0; c < response.ciphertexts.size(); ++c) {
-    table.bytes_received += response.ciphertexts[c].size();
     const std::vector<std::uint64_t> ip_shares = he_.Decrypt(
         common::he::LoadCiphertext(he_.context(), response.ciphertexts[c]));
     for (std::size_t i = 0; i < n && c * n + i < rows; ++i) {
@@ -242,27 +188,15 @@ CentroidShareTable Client::CentroidDistanceShares(
           static_cast<std::uint32_t>((q2 - 2 * ip_shares[i]) & (t - 1));
     }
   }
-  table.bytes_received += table.labels.size() * sizeof(std::uint32_t);
   query8_ = std::move(q8);
   return table;
 }
 
 std::vector<std::uint32_t> Client::SelectClusters(
     const CentroidShareTable& table) {
-  if (!info_.has_value()) {
-    throw std::logic_error("Client::SelectClusters: call Hello first");
-  }
   const std::size_t nprobe = info_->nprobe;
-  return SelectClusters(
-      table, nprobe,
-      std::min(table.labels.size(), nprobe * kApproxTopKBinsPerCluster));
-}
-
-std::vector<std::uint32_t> Client::SelectClusters(
-    const CentroidShareTable& table, std::size_t nprobe, std::size_t num_bins) {
-  if (mpc_link_ == nullptr) {
-    throw std::logic_error("Client::SelectClusters: no MPC link");
-  }
+  const std::size_t num_bins =
+      std::min(table.labels.size(), nprobe * kApproxTopKBinsPerCluster);
   const std::size_t bits = he_.params().plain_bits;
   std::lock_guard lock(mu_);
   channel_.SendRequest(SelectClustersRequest{nprobe, num_bins});
@@ -284,22 +218,12 @@ std::vector<std::uint32_t> Client::SelectClusters(
                                bits);
 }
 
-std::vector<std::uint32_t> Client::NearestPoints(const FetchedLists& lists,
-                                                 std::size_t k) {
-  if (!info_.has_value()) {
-    throw std::logic_error("Client::NearestPoints: call Hello first");
-  }
-  if (mpc_link_ == nullptr) {
-    throw std::logic_error("Client::NearestPoints: no MPC link");
-  }
-  if (query8_.size() != info_->dims) {
-    throw std::logic_error(
-        "Client::NearestPoints: call CentroidDistanceShares first");
-  }
+std::vector<std::uint32_t> Client::NearestPoints(
+    const std::vector<std::vector<std::uint32_t>>& lists, std::size_t k) {
   const std::size_t bits = he_.params().plain_bits;
   const std::size_t n = he_.poly_degree();
   std::vector<std::uint32_t> shares;
-  for (const auto& list : lists.shares) {
+  for (const auto& list : lists) {
     shares.insert(shares.end(), list.begin(), list.end());
   }
 
@@ -337,10 +261,13 @@ std::vector<std::uint32_t> Client::NearestPoints(const FetchedLists& lists,
 
 std::vector<std::uint32_t> Client::PrivateSearch(
     std::span<const std::float32_t> query, std::size_t k) {
+  if (!info_.has_value()) {
+    throw std::logic_error("Client::PrivateSearch: call Hello first");
+  }
   BeginQuery();
   const CentroidShareTable table = CentroidDistanceShares(query);
   const std::vector<std::uint32_t> labels = SelectClusters(table);
-  const FetchedLists lists = FetchLists(labels);
+  const std::vector<std::vector<std::uint32_t>> lists = FetchLists(labels);
   std::vector<std::uint32_t> ids = NearestPoints(lists, k);
   EndQuery();
   return ids;

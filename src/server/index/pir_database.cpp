@@ -92,27 +92,6 @@ void PackList(const Cluster& cluster, const Corpus& corpus,
   }
 }
 
-std::vector<std::uint32_t> PackLists(
-    std::span<const Cluster> clusters, const Corpus& corpus,
-    const common::quant::Quantizer& quantizer) {
-  const std::size_t d = corpus.dims();
-  if (corpus.size() >= kPaddingId) {
-    throw std::invalid_argument("PackLists: vector IDs do not fit in 3 bytes");
-  }
-  if (MaxQuantizedDistance(d) >= kNormLimit) {
-    throw std::invalid_argument(
-        "PackLists: squared norms do not fit in 3 bytes");
-  }
-  const std::size_t points = PaddedListSize(clusters);
-  const std::size_t element = points * PackedPointValues(d);
-  std::vector<std::uint32_t> out(clusters.size() * element);
-  for (std::size_t l = 0; l < clusters.size(); ++l) {
-    PackList(clusters[l], corpus, quantizer, points,
-             std::span(out).subspan(l * element, element));
-  }
-  return out;
-}
-
 PirEncoder::PirEncoder()
     : context_(common::he::MakeBfvContext(common::pir::PirHeParams()[0])),
       evaluator_(context_) {}

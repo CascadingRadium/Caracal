@@ -125,16 +125,7 @@ void RemoteServer::WriteRequests() {
       return;
     }
     pb::Frame frame;
-    try {
-      ToProto(request, *frame.mutable_request());
-    } catch (const std::invalid_argument& e) {
-      try {
-        channel_.SendResponse(ErrorResponse{e.what()});
-      } catch (const ChannelClosed&) {
-        return;
-      }
-      continue;
-    }
+    ToProto(request, *frame.mutable_request());
     if (!stream_.Write(frame)) {
       channel_.Close();
       return;

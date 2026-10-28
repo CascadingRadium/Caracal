@@ -15,9 +15,6 @@ message HelloRequest {
   repeated bytes pir_galois_keys = 5;
 }
 
-message GoodbyeRequest {
-}
-
 message BeginQueryRequest {
 }
 
@@ -46,10 +43,10 @@ message NearestPointsRequest {
 }
 
 message Request {
+  reserved 3;
   oneof kind {
     InfoRequest info = 1;
     HelloRequest hello = 2;
-    GoodbyeRequest goodbye = 3;
     BeginQueryRequest begin_query = 4;
     EndQueryRequest end_query = 5;
     CentroidDistancesRequest centroid_distances = 6;
@@ -68,9 +65,6 @@ message DatabaseInfo {
 }
 
 message HelloResponse {
-}
-
-message GoodbyeResponse {
 }
 
 message BeginQueryResponse {
@@ -102,10 +96,10 @@ message ErrorResponse {
 }
 
 message Response {
+  reserved 3;
   oneof kind {
     DatabaseInfo info = 1;
     HelloResponse hello = 2;
-    GoodbyeResponse goodbye = 3;
     BeginQueryResponse begin_query = 4;
     EndQueryResponse end_query = 5;
     CentroidDistancesResponse centroid_distances = 6;

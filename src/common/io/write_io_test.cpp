@@ -16,7 +16,6 @@ namespace {
 using caracal::testing::TempDir;
 
 using caracal::common::io::ReadIO;
-using caracal::common::io::ReadMode;
 using caracal::common::io::WriteIO;
 
 void TestRoundTrip() {
@@ -106,7 +105,7 @@ void TestWriteWithCopiedTail() {
     out.Write(source);
     out.Close();
   }
-  const ReadIO file(source_path, ReadMode::kMap);
+  const ReadIO file(source_path);
   EXPECT(file.fd() >= 0);
 
   const std::vector<std::uint8_t> head = {1, 2, 3, 4};
@@ -136,7 +135,7 @@ void TestCopiedTailPastEndThrows() {
     out.Write(std::vector<std::uint8_t>(100, 7));
     out.Close();
   }
-  const ReadIO file(source_path, ReadMode::kMap);
+  const ReadIO file(source_path);
   const auto path = TempDir() / "copy_short_dest.bin";
   bool threw = false;
   try {

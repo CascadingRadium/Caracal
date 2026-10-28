@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -44,7 +43,7 @@ QueryService QueryService::Open(const std::filesystem::path& path,
   if (options.nprobe.has_value() && *options.nprobe == 0) {
     throw std::invalid_argument("QueryService: nprobe must be > 0");
   }
-  snapshot::IndexHandle handle(path, {.seed = options.shuffle_seed});
+  snapshot::IndexHandle handle(path);
   return QueryService(std::move(handle), options.nprobe);
 }
 
@@ -67,20 +66,6 @@ common::pir::PirParams QueryService::pir_params() const {
         "QueryService: the index does not fit the PIR layout");
   }
   return *pir_params_;
-}
-
-std::vector<std::uint32_t> QueryService::Search(
-    std::span<const std::float32_t> query, std::size_t k) const {
-  const query::Query validated =
-      query::ValidateQuery(shape_, query, nprobe_, k);
-  const snapshot::Snapshot snap = handle_.NewSnapshot();
-  const std::vector<index::Neighbor> neighbors = snap.search(validated);
-  std::vector<std::uint32_t> ids;
-  ids.reserve(neighbors.size());
-  for (const index::Neighbor& n : neighbors) {
-    ids.push_back(n.id);
-  }
-  return ids;
 }
 
 snapshot::EncryptedCentroidDistances QueryService::CentroidDistanceShares(
@@ -124,18 +109,6 @@ std::vector<Answer> QueryService::FetchLists(
     std::rethrow_exception(error);
   }
   return answers;
-}
-
-std::vector<std::vector<std::float32_t>> QueryService::GetVectors(
-    std::span<const std::uint32_t> ids) const {
-  const snapshot::Snapshot snap = handle_.NewSnapshot();
-  std::vector<std::vector<std::float32_t>> out;
-  out.reserve(ids.size());
-  for (const std::uint32_t id : ids) {
-    const auto row = snap.vector(id);
-    out.emplace_back(row.begin(), row.end());
-  }
-  return out;
 }
 
 }  // namespace caracal::server::query

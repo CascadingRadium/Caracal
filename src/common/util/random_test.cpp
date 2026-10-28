@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <numeric>
 #include <random>
-#include <stdexcept>
 #include <vector>
 
 #include "src/testing/check.hpp"
@@ -16,41 +15,6 @@
 namespace {
 
 using caracal::common::util::AesCtrRng;
-using caracal::common::util::UniformTable;
-
-void TestShapeAndRange() {
-  const auto table = UniformTable(16, 1000);
-  EXPECT(table.size() == 16 * 1000);
-  for (const std::float32_t value : table) {
-    EXPECT(value >= 0.0F32);
-    EXPECT(value < 1.0F32);
-  }
-}
-
-void TestDeterministicPerSeed() {
-  const auto a = UniformTable(16, 200, 7);
-  const auto b = UniformTable(16, 200, 7);
-  const auto c = UniformTable(16, 200, 8);
-  EXPECT(a == b);
-  EXPECT(a != c);
-}
-
-template <typename ExceptionT>
-bool UniformTableThrows(std::size_t dims, std::size_t num_vecs) {
-  try {
-    (void)UniformTable(dims, num_vecs);
-  } catch (const ExceptionT&) {
-    return true;
-  }
-  return false;
-}
-
-void TestRejectsBadArguments() {
-  EXPECT(UniformTableThrows<std::invalid_argument>(0, 10));
-  EXPECT(UniformTableThrows<std::invalid_argument>(10, 0));
-  EXPECT(
-      UniformTableThrows<std::length_error>(static_cast<std::size_t>(-1), 2));
-}
 
 void TestFreshKeys() {
   AesCtrRng a, b;
@@ -85,9 +49,6 @@ void TestShuffleAndBalance() {
 }  // namespace
 
 int main() {
-  TestShapeAndRange();
-  TestDeterministicPerSeed();
-  TestRejectsBadArguments();
   TestFreshKeys();
   TestShuffleAndBalance();
   std::puts("random_test: all checks passed");

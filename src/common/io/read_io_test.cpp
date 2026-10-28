@@ -16,10 +16,7 @@ namespace {
 using caracal::testing::TempDir;
 
 using caracal::common::io::ReadIO;
-using caracal::common::io::ReadMode;
 using caracal::common::io::WriteIO;
-
-constexpr ReadMode kModes[] = {ReadMode::kCopy, ReadMode::kMap};
 
 std::vector<std::uint8_t> Pattern(std::size_t n) {
   std::vector<std::uint8_t> bytes(n);
@@ -29,7 +26,7 @@ std::vector<std::uint8_t> Pattern(std::size_t n) {
   return bytes;
 }
 
-void TestContentsInBothModes() {
+void TestContents() {
   const auto path = TempDir() / "read.bin";
   const auto bytes = Pattern(100'000);
   {
@@ -38,16 +35,11 @@ void TestContentsInBothModes() {
     out.Close();
   }
 
-  for (const ReadMode mode : kModes) {
-    const ReadIO file(path, mode);
-    EXPECT(file.mapped() == (mode == ReadMode::kMap));
-    EXPECT(file.size() == bytes.size());
-    const auto got = file.bytes();
-    EXPECT(std::vector<std::uint8_t>(got.begin(), got.end()) == bytes);
-    if (file.mapped()) {
-      EXPECT(reinterpret_cast<std::uintptr_t>(got.data()) % 4096 == 0);
-    }
-  }
+  const ReadIO file(path);
+  EXPECT(file.size() == bytes.size());
+  const auto got = file.bytes();
+  EXPECT(std::vector<std::uint8_t>(got.begin(), got.end()) == bytes);
+  EXPECT(reinterpret_cast<std::uintptr_t>(got.data()) % 4096 == 0);
 }
 
 void TestEmptyFile() {
@@ -57,11 +49,9 @@ void TestEmptyFile() {
     out.Write(std::vector<std::uint8_t>{});
     out.Close();
   }
-  for (const ReadMode mode : kModes) {
-    const ReadIO file(path, mode);
-    EXPECT(file.size() == 0);
-    EXPECT(file.bytes().empty());
-  }
+  const ReadIO file(path);
+  EXPECT(file.size() == 0);
+  EXPECT(file.bytes().empty());
 }
 
 void TestMoveTransfersBytes() {
@@ -71,38 +61,34 @@ void TestMoveTransfersBytes() {
     out.Write(std::vector<std::uint8_t>{1, 2, 3});
     out.Close();
   }
-  for (const ReadMode mode : kModes) {
-    ReadIO a(path, mode);
-    ReadIO b = std::move(a);
-    EXPECT(a.size() == 0);
-    EXPECT(a.bytes().empty());
-    EXPECT(b.size() == 3);
-    EXPECT(b.bytes()[2] == 3);
+  ReadIO a(path);
+  ReadIO b = std::move(a);
+  EXPECT(a.size() == 0);
+  EXPECT(a.bytes().empty());
+  EXPECT(b.size() == 3);
+  EXPECT(b.bytes()[2] == 3);
 
-    ReadIO c(path, mode);
-    c = std::move(b);
-    EXPECT(b.size() == 0);
-    EXPECT(c.size() == 3);
-    EXPECT(c.bytes()[0] == 1);
-  }
+  ReadIO c(path);
+  c = std::move(b);
+  EXPECT(b.size() == 0);
+  EXPECT(c.size() == 3);
+  EXPECT(c.bytes()[0] == 1);
 }
 
 void TestMissingFileThrows() {
-  for (const ReadMode mode : kModes) {
-    bool threw = false;
-    try {
-      ReadIO file(TempDir() / "does_not_exist.bin", mode);
-    } catch (const std::runtime_error&) {
-      threw = true;
-    }
-    EXPECT(threw);
+  bool threw = false;
+  try {
+    ReadIO file(TempDir() / "does_not_exist.bin");
+  } catch (const std::runtime_error&) {
+    threw = true;
   }
+  EXPECT(threw);
 }
 
 }  // namespace
 
 int main() {
-  TestContentsInBothModes();
+  TestContents();
   TestEmptyFile();
   TestMoveTransfersBytes();
   TestMissingFileThrows();

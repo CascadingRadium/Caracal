@@ -20,3 +20,23 @@ cc_library(
         "//src/common/quant",
     ],
 )
+
+cc_library(
+    name = "data",
+    testonly = True,
+    srcs = ["data.cpp"],
+    hdrs = ["data.hpp"],
+    copts = CARACAL_COPTS,
+)
+
+cc_library(
+    name = "links",
+    testonly = True,
+    srcs = ["links.cpp"],
+    hdrs = ["links.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "@yacl//yacl/link:context",
+        "@yacl//yacl/link:factory",
+    ],
+)

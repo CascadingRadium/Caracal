@@ -15,12 +15,12 @@
 #include "src/client/rest/caracal_client.hpp"
 #include "src/client/rest/http.pb.h"
 #include "src/client/rpc/search_client.hpp"
-#include "src/common/util/random.hpp"
 #include "src/server/rest/admin.pb.h"
 #include "src/server/rest/index_admin.hpp"
 #include "src/server/rpc/search_server.hpp"
 #include "src/server/store/index_store.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 
 namespace {
 
@@ -98,7 +98,7 @@ std::string SearchJson(const std::string& index,
 }
 
 void TestAdminAndSearch(const std::string& admin, const std::string& search) {
-  const auto values = common::util::UniformTable(kDims, kVectors);
+  const auto values = testing::UniformTable(kDims, kVectors);
 
   const Reply created = Call(admin, "/api/index/create", IndexJson("v"));
   EXPECT(created.status == kOk && created.body.empty());

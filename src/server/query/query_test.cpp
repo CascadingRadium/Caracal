@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
-#include <stdfloat>
 #include <vector>
 
 #include "seal/seal.h"
@@ -25,23 +24,6 @@ bool Rejects(Fn&& fn) {
 }
 
 const IndexShape kShape{.dims = 4, .num_vectors = 100, .num_lists = 10};
-
-void TestValidateQuery() {
-  const std::vector<std::float32_t> q(4, 1.0F32);
-  const auto ok = caracal::server::query::ValidateQuery(kShape, q, 10, 5);
-  EXPECT(ok.vector().size() == 4 && ok.nprobe() == 10 && ok.k() == 5);
-
-  const std::vector<std::float32_t> wrong(3, 1.0F32);
-  EXPECT(Rejects([&] {
-    (void)caracal::server::query::ValidateQuery(kShape, wrong, 1, 1);
-  }));
-  EXPECT(Rejects(
-      [&] { (void)caracal::server::query::ValidateQuery(kShape, q, 0, 1); }));
-  EXPECT(Rejects(
-      [&] { (void)caracal::server::query::ValidateQuery(kShape, q, 11, 1); }));
-  EXPECT(Rejects(
-      [&] { (void)caracal::server::query::ValidateQuery(kShape, q, 1, 0); }));
-}
 
 void TestValidateEncryptedQuery() {
   const std::vector<seal::Ciphertext> four(4);
@@ -75,7 +57,6 @@ void TestValidateSelection() {
 }  // namespace
 
 int main() {
-  TestValidateQuery();
   TestValidateEncryptedQuery();
   TestValidateSelection();
   std::puts("query_test: all passed");

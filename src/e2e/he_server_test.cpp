@@ -175,7 +175,6 @@ void TestCustomParamsGaloisAndEncryptZero() {
   HeClient client(layer0);
   const HeServer server(layer0, client.public_key_bytes());
   EXPECT(client.plain_modulus() == 4096 && server.plain_modulus() == 4096);
-  EXPECT(client.coeff_modulus_bits() == 24 + 36 + 37);
 
   for (const auto parms_id :
        {client.context().first_parms_id(), client.context().last_parms_id()}) {

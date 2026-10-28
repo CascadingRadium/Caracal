@@ -1,10 +1,7 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
-#include <string>
 
 namespace yacl::link {
 class Context;
@@ -17,13 +14,6 @@ namespace caracal::common::mpc {
 
 inline constexpr std::size_t kClientRank = 0;
 inline constexpr std::size_t kServerRank = 1;
-
-[[nodiscard]] std::array<std::shared_ptr<yacl::link::Context>, 2>
-MakeInMemoryLinkPair(const std::string& id = "caracal");
-
-[[nodiscard]] std::array<std::shared_ptr<yacl::link::Context>, 2>
-MakeLoopbackBrpcLinkPair(std::uint16_t base_port,
-                         const std::string& id = "caracal");
 
 class Session {
  public:

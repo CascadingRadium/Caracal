@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <span>
-#include <stdfloat>
 
 #include "seal/seal.h"
 
@@ -13,30 +12,6 @@ struct IndexShape {
   std::size_t num_vectors = 0;
   std::size_t num_lists = 0;
 };
-
-class Query {
- public:
-  [[nodiscard]] std::span<const std::float32_t> vector() const noexcept {
-    return vector_;
-  }
-  [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
-  [[nodiscard]] std::size_t k() const noexcept { return k_; }
-
- private:
-  Query(std::span<const std::float32_t> vector, std::size_t nprobe,
-        std::size_t k) noexcept
-      : vector_(vector), nprobe_(nprobe), k_(k) {}
-
-  friend Query ValidateQuery(const IndexShape&, std::span<const std::float32_t>,
-                             std::size_t, std::size_t);
-  std::span<const std::float32_t> vector_;
-  std::size_t nprobe_;
-  std::size_t k_;
-};
-
-[[nodiscard]] Query ValidateQuery(const IndexShape& shape,
-                                  std::span<const std::float32_t> query,
-                                  std::size_t nprobe, std::size_t k);
 
 class EncryptedQuery {
  public:

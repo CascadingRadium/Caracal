@@ -119,11 +119,7 @@ class Session {
         return;
       }
       pb::Frame frame;
-      try {
-        ToProto(response, *frame.mutable_response());
-      } catch (const std::invalid_argument& e) {
-        ToProto(ErrorResponse{e.what()}, *frame.mutable_response());
-      }
+      ToProto(response, *frame.mutable_response());
       if (!stream_.Write(frame)) {
         channel_.Close();
         return;

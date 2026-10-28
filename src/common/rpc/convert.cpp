@@ -20,10 +20,6 @@ using common::protocol::EndQueryResponse;
 using common::protocol::ErrorResponse;
 using common::protocol::FetchListsRequest;
 using common::protocol::FetchListsResponse;
-using common::protocol::GetVectorsRequest;
-using common::protocol::GetVectorsResponse;
-using common::protocol::GoodbyeRequest;
-using common::protocol::GoodbyeResponse;
 using common::protocol::HelloRequest;
 using common::protocol::HelloResponse;
 using common::protocol::InfoRequest;
@@ -31,12 +27,8 @@ using common::protocol::NearestPointsRequest;
 using common::protocol::NearestPointsResponse;
 using common::protocol::Request;
 using common::protocol::Response;
-using common::protocol::SearchRequest;
-using common::protocol::SearchResponse;
 using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
-using common::protocol::ShutdownRequest;
-using common::protocol::ShutdownResponse;
 
 using Bytes = std::vector<std::uint8_t>;
 using ProtoBytes = google::protobuf::RepeatedPtrField<std::string>;
@@ -81,17 +73,7 @@ std::vector<std::vector<Bytes>> ToBytesList(
   return out;
 }
 
-[[noreturn]] void NotServed(const char* what) {
-  throw std::invalid_argument(std::string(what) + " is not served over gRPC");
-}
-
 void Encode(const InfoRequest&, pb::Request& out) { (void)out.mutable_info(); }
-
-void Encode(const SearchRequest&, pb::Request&) { NotServed("Search"); }
-
-void Encode(const GetVectorsRequest&, pb::Request&) { NotServed("GetVectors"); }
-
-void Encode(const ShutdownRequest&, pb::Request&) { NotServed("Shutdown"); }
 
 void Encode(const HelloRequest& r, pb::Request& out) {
   pb::HelloRequest& m = *out.mutable_hello();
@@ -100,10 +82,6 @@ void Encode(const HelloRequest& r, pb::Request& out) {
   m.set_public_key(ToString(r.public_key));
   AddAll(r.pir_public_keys, *m.mutable_pir_public_keys());
   AddAll(r.pir_galois_keys, *m.mutable_pir_galois_keys());
-}
-
-void Encode(const GoodbyeRequest&, pb::Request& out) {
-  (void)out.mutable_goodbye();
 }
 
 void Encode(const BeginQueryRequest&, pb::Request& out) {
@@ -142,20 +120,8 @@ void Encode(const DatabaseInfo& r, pb::Response& out) {
   m.set_pir_element_size(r.pir_element_size);
 }
 
-void Encode(const SearchResponse&, pb::Response&) { NotServed("Search"); }
-
-void Encode(const GetVectorsResponse&, pb::Response&) {
-  NotServed("GetVectors");
-}
-
-void Encode(const ShutdownResponse&, pb::Response&) { NotServed("Shutdown"); }
-
 void Encode(const HelloResponse&, pb::Response& out) {
   (void)out.mutable_hello();
-}
-
-void Encode(const GoodbyeResponse&, pb::Response& out) {
-  (void)out.mutable_goodbye();
 }
 
 void Encode(const BeginQueryResponse&, pb::Response& out) {
@@ -214,8 +180,6 @@ Request FromProto(const pb::Request& request) {
                           .pir_public_keys = ToBytesList(m.pir_public_keys()),
                           .pir_galois_keys = ToBytesList(m.pir_galois_keys())};
     }
-    case pb::Request::kGoodbye:
-      return GoodbyeRequest{};
     case pb::Request::kBeginQuery:
       return BeginQueryRequest{};
     case pb::Request::kEndQuery:
@@ -249,8 +213,6 @@ Response FromProto(const pb::Response& response) {
     }
     case pb::Response::kHello:
       return HelloResponse{};
-    case pb::Response::kGoodbye:
-      return GoodbyeResponse{};
     case pb::Response::kBeginQuery:
       return BeginQueryResponse{};
     case pb::Response::kEndQuery:

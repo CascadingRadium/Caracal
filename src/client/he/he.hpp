@@ -25,7 +25,6 @@ class HeClient {
   [[nodiscard]] std::uint64_t plain_modulus() const noexcept {
     return common::he::PlainModulus(params_);
   }
-  [[nodiscard]] int coeff_modulus_bits() const;
   [[nodiscard]] const seal::SEALContext& context() const noexcept {
     return context_;
   }

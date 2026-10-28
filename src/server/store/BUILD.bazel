@@ -14,9 +14,9 @@ cc_library(
     deps = [
         "//src/common/pir:pack_layout",
         "//src/common/quant",
+        "//src/server/index/io:index_write",
         "//src/server/index:import",
         "//src/server/index:kmeans",
-        "//src/server/index/io:index_write",
     ],
 )
 
@@ -27,8 +27,8 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":index_store",
-        "//src/common/util:random",
         "//src/server/index",
         "//src/testing:check",
+        "//src/testing:data",
     ],
 )

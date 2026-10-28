@@ -8,6 +8,7 @@
 
 #include "src/common/he/bfv.hpp"
 #include "src/common/mpc/point_distances.hpp"
+#include "src/common/mpc/secure_topk.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/server/query/query.hpp"
 
@@ -25,10 +26,6 @@ using common::protocol::EndQueryResponse;
 using common::protocol::ErrorResponse;
 using common::protocol::FetchListsRequest;
 using common::protocol::FetchListsResponse;
-using common::protocol::GetVectorsRequest;
-using common::protocol::GetVectorsResponse;
-using common::protocol::GoodbyeRequest;
-using common::protocol::GoodbyeResponse;
 using common::protocol::HelloRequest;
 using common::protocol::HelloResponse;
 using common::protocol::InfoRequest;
@@ -36,12 +33,8 @@ using common::protocol::NearestPointsRequest;
 using common::protocol::NearestPointsResponse;
 using common::protocol::Request;
 using common::protocol::Response;
-using common::protocol::SearchRequest;
-using common::protocol::SearchResponse;
 using common::protocol::SelectClustersRequest;
 using common::protocol::SelectClustersResponse;
-using common::protocol::ShutdownRequest;
-using common::protocol::ShutdownResponse;
 using server::he::HeServer;
 using server::pir::Answer;
 using server::pir::PirServer;
@@ -75,23 +68,19 @@ PendingQuery& Server::OpenQuery() {
   return *query_;
 }
 
-std::size_t Server::Run() {
-  std::size_t answered = 0;
+void Server::Run() {
   while (true) {
     Request request;
     try {
       request = channel_.ReceiveRequest();
     } catch (const ChannelClosed&) {
-      return answered;
+      return;
     }
-
-    const bool stop = std::holds_alternative<ShutdownRequest>(request);
     try {
       channel_.SendResponse(Dispatch(request));
     } catch (const ChannelClosed&) {
-      return answered;
+      return;
     }
-    ++answered;
     if (after_response_) {
       auto work = std::move(after_response_);
       after_response_ = nullptr;
@@ -99,18 +88,15 @@ std::size_t Server::Run() {
         work();
       } catch (const std::exception&) {
         channel_.Close();
-        return answered;
+        return;
       }
-    }
-    if (stop) {
-      return answered;
     }
   }
 }
 
 Response Server::Handle(const HelloRequest& r) {
   if (session_.has_value()) {
-    throw std::runtime_error("a session is already open: send Goodbye first");
+    throw std::runtime_error("a session is already open");
   }
   if (r.pir_public_keys.size() != 2 || r.pir_galois_keys.size() != 2) {
     throw std::invalid_argument("Hello needs PIR keys for both layers");
@@ -164,15 +150,12 @@ Response Server::Handle(const CentroidDistancesRequest& r) {
 }
 
 Response Server::Handle(const SelectClustersRequest& r) {
-  if (mpc_link_ == nullptr) {
-    throw std::runtime_error("server has no MPC link");
-  }
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
   if (!q.distances_done) {
     throw std::runtime_error("no distances yet: call CentroidDistances first");
   }
-  if (q.selected.has_value()) {
+  if (q.selected) {
     throw std::runtime_error("SelectClusters already ran in this query");
   }
   const std::size_t rows = q.labels.size();
@@ -186,12 +169,12 @@ Response Server::Handle(const SelectClustersRequest& r) {
     const common::mpc::SharedPairs mine{query.centroid_distance_shares,
                                         query.labels};
     common::mpc::Session& session = Mpc();
-    common::mpc::SharedPairs winners =
+    const common::mpc::SharedPairs winners =
         common::mpc::SecureTopK(session, {.bits = bits})
             .ApproxTopK(mine, nprobe, num_bins);
     (void)common::mpc::RevealTo(session, winners.ids, common::mpc::kClientRank,
                                 bits);
-    query.selected = std::move(winners);
+    query.selected = true;
     query.nprobe = nprobe;
   };
   return SelectClustersResponse{rows};
@@ -200,7 +183,7 @@ Response Server::Handle(const SelectClustersRequest& r) {
 Response Server::Handle(const FetchListsRequest& r) {
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
-  if (!q.selected.has_value()) {
+  if (!q.selected) {
     throw std::runtime_error("no clusters selected: call SelectClusters first");
   }
   if (!q.list_shares.empty()) {
@@ -232,15 +215,12 @@ Response Server::Handle(const FetchListsRequest& r) {
 }
 
 Response Server::Handle(const NearestPointsRequest& r) {
-  if (mpc_link_ == nullptr) {
-    throw std::runtime_error("server has no MPC link");
-  }
   ClientSession& s = OpenSession();
   PendingQuery& q = OpenQuery();
   if (q.list_shares.empty()) {
     throw std::runtime_error("no lists fetched: call FetchLists first");
   }
-  if (q.nearest.has_value()) {
+  if (q.nearest_done) {
     throw std::runtime_error("NearestPoints already ran in this query");
   }
   const std::size_t bits = s.he->params().plain_bits;
@@ -270,11 +250,11 @@ Response Server::Handle(const NearestPointsRequest& r) {
     common::mpc::Session& session = Mpc();
     const common::mpc::SharedPairs pairs =
         common::mpc::PointDistances(session, dims).Server(*prepared, ip_shares);
-    common::mpc::SharedPairs nearest =
+    const common::mpc::SharedPairs nearest =
         common::mpc::SecureTopK(session, {.bits = bits}).ExactTopK(pairs, k);
     (void)common::mpc::RevealTo(session, nearest.ids, common::mpc::kClientRank,
                                 bits);
-    query.nearest = std::move(nearest);
+    query.nearest_done = true;
   };
 
   NearestPointsResponse response{.ciphertexts = {}, .points = points};
@@ -296,23 +276,6 @@ Response Server::Handle(const InfoRequest&) {
   return info;
 }
 
-Response Server::Handle(const SearchRequest& r) {
-  return SearchResponse{service_.Search(r.query, r.k)};
-}
-
-Response Server::Handle(const GetVectorsRequest& r) {
-  return GetVectorsResponse{service_.GetVectors(r.ids)};
-}
-
-Response Server::Handle(const ShutdownRequest&) { return ShutdownResponse{}; }
-
-Response Server::Handle(const GoodbyeRequest&) {
-  (void)OpenSession();
-  query_.reset();
-  session_.reset();
-  return GoodbyeResponse{};
-}
-
 Response Server::Handle(const BeginQueryRequest&) {
   (void)OpenSession();
   if (query_.has_value()) {
@@ -323,10 +286,7 @@ Response Server::Handle(const BeginQueryRequest&) {
 }
 
 Response Server::Handle(const EndQueryRequest&) {
-  const PendingQuery& q = OpenQuery();
-  if (query_observer_) {
-    query_observer_(q);
-  }
+  (void)OpenQuery();
   query_.reset();
   return EndQueryResponse{};
 }

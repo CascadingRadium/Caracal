@@ -12,9 +12,9 @@
 #include <thread>
 #include <vector>
 
-#include "src/common/util/random.hpp"
 #include "src/server/index/index.hpp"
 #include "src/testing/check.hpp"
+#include "src/testing/data.hpp"
 
 namespace {
 
@@ -35,7 +35,7 @@ std::filesystem::path FreshRoot() {
 }
 
 std::vector<std::float32_t> Rows(std::size_t rows, std::uint64_t seed) {
-  return caracal::common::util::UniformTable(kDims, rows, seed);
+  return caracal::testing::UniformTable(kDims, rows, seed);
 }
 
 void TestNames() {
@@ -93,14 +93,14 @@ void TestRebuildAndSwap() {
   const auto first = store.Rebuild("v");
   EXPECT(first.num_vectors == 2000 && first.num_lists > 0);
   const Index old_index(store.IndexFile("v"));
-  EXPECT(old_index.num_vectors() == 2000);
+  EXPECT(old_index.shape().num_vectors == 2000);
 
   (void)store.Ingest("v", Rows(500, 5), kDims);
   const auto second = store.Rebuild("v");
   EXPECT(second.num_vectors == 2500);
-  EXPECT(old_index.num_vectors() == 2000);
+  EXPECT(old_index.shape().num_vectors == 2000);
   EXPECT(old_index.centroid(0).size() == kDims);
-  EXPECT(Index(store.IndexFile("v")).num_vectors() == 2500);
+  EXPECT(Index(store.IndexFile("v")).shape().num_vectors == 2500);
   std::size_t files = 0;
   for (const auto& f :
        std::filesystem::directory_iterator(root / "v" / "index")) {
@@ -189,7 +189,7 @@ void TestDelete() {
   EXPECT(!std::filesystem::exists(root / "v"));
   EXPECT(Throws<IndexNotFound>([&] { (void)store.IndexFile("v"); }));
   EXPECT(Throws<IndexNotFound>([&] { (void)store.Rebuild("v"); }));
-  EXPECT(open_index.num_vectors() == 2000);
+  EXPECT(open_index.shape().num_vectors == 2000);
   store.Create("v");
   EXPECT(store.Ingest("v", Rows(1, 11), kDims) == 1);
 }

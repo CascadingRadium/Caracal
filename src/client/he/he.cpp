@@ -31,10 +31,6 @@ HeClient::HeClient(BfvParams params)
   encryptor_.set_secret_key(keygen_.secret_key());
 }
 
-int HeClient::coeff_modulus_bits() const {
-  return context_.key_context_data()->total_coeff_modulus_bit_count();
-}
-
 std::vector<std::uint8_t> HeClient::GaloisKeysBytes(
     std::span<const std::uint32_t> galois_elts) {
   const std::vector<std::uint32_t> elts(galois_elts.begin(), galois_elts.end());
