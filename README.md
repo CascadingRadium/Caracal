@@ -22,7 +22,7 @@ Two images: `caracal-server` holds the indexes and serves an admin REST API,
 and `caracal-client` serves the search REST API and runs each search
 privately against the server. The server's directory is `/opt/caracal`.
 
-REST API reference: [api/openapi.yaml](openapi.yaml).
+REST API reference: [openapi.yaml](openapi.yaml).
 
 ### Local deployment
 
@@ -36,7 +36,7 @@ docker compose up
 curl -X POST caracal-server:8081/api/index/create -d '{"index": "demo"}' # Create an index named "demo"
 curl -X POST caracal-server:8081/api/index/ingest \
   -d '{"index": "demo", "dims": 3, "vectors": [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]}' # Add two vectors of dims 3 to the demo index
-curl -X POST localhost:8081/api/index/rebuild -d '{"index": "demo"}' # Rebuild the index after ingest
+curl -X POST caracal-server:8081/api/index/rebuild -d '{"index": "demo"}' # Rebuild the index after ingest
 ```
 
 #### Search an index (client)

@@ -1,3 +1,4 @@
+---
 openapi: 3.1.0
 info:
   title: Caracal REST API
@@ -13,9 +14,9 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
 servers:
-  - url: http://localhost:8081
+  - url: http://caracal-server:8081
     description: caracal-server (admin)
-  - url: http://localhost:8080
+  - url: http://caracal-client:8080
     description: caracal-client (search)
 tags:
   - name: admin
@@ -29,7 +30,7 @@ paths:
       summary: Create an empty index
       operationId: createIndex
       servers:
-        - url: http://localhost:8081
+        - url: http://caracal-server:8081
       requestBody:
         required: true
         content:
@@ -64,7 +65,7 @@ paths:
         The request body is limited to 64 MB.
       operationId: ingestVectors
       servers:
-        - url: http://localhost:8081
+        - url: http://caracal-server:8081
       requestBody:
         required: true
         content:
@@ -103,7 +104,7 @@ paths:
         see the new one.
       operationId: rebuildIndex
       servers:
-        - url: http://localhost:8081
+        - url: http://caracal-server:8081
       requestBody:
         required: true
         content:
@@ -136,7 +137,7 @@ paths:
       description: Searches already running finish on the deleted index.
       operationId: deleteIndex
       servers:
-        - url: http://localhost:8081
+        - url: http://caracal-server:8081
       requestBody:
         required: true
         content:
@@ -169,7 +170,7 @@ paths:
         later searches on the same index take well under a second.
       operationId: search
       servers:
-        - url: http://localhost:8080
+        - url: http://caracal-client:8080
       requestBody:
         required: true
         content:
@@ -206,13 +207,17 @@ paths:
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
         '502':
-          description: The search failed, e.g. the server is down or busy with another client
+          description: >-
+            The search failed, e.g. the server is down or busy with another
+            client
           content:
             text/plain:
               schema:
                 type: string
         '503':
-          description: The search did not start within the client's queue timeout (default 120 s)
+          description: >-
+            The search did not start within the client's queue timeout
+            (default 120 s)
           content:
             text/plain:
               schema:
@@ -241,7 +246,8 @@ components:
           maximum: 4090
         vectors:
           type: array
-          description: Row-major float32 values, a whole number of `dims`-long rows
+          description: >-
+            Row-major float32 values, a whole number of `dims`-long rows
           minItems: 1
           items:
             type: number
