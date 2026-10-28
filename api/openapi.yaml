@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: Caracal REST API
+  version: 0.1.0
+  description: |
+    Two services. The server (`caracal-server`, port 8081) holds named indexes
+    and serves the admin endpoints. The client (`caracal-client`, port 8080)
+    serves search and runs each search privately against the server.
+
+    Every endpoint takes POST with a JSON body; any other method gets 405.
+    Errors come back with a plain-text body describing the failure.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://localhost:8081
+    description: caracal-server (admin)
+  - url: http://localhost:8080
+    description: caracal-client (search)
+tags:
+  - name: admin
+    description: Served by caracal-server
+  - name: search
+    description: Served by caracal-client
+paths:
+  /api/index/create:
+    post:
+      tags: [admin]
+      summary: Create an empty index
+      operationId: createIndex
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexRequest'
+            example:
+              index: demo
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          description: An index with this name already exists
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/index/ingest:
+    post:
+      tags: [admin]
+      summary: Append vectors to an index
+      description: |
+        Vectors are appended in order and get IDs in ingest order, starting at
+        0. The first ingest fixes the index's dimension; later ingests must
+        match it. Ingested vectors become searchable after the next rebuild.
+        The request body is limited to 64 MB.
+      operationId: ingestVectors
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+            example:
+              index: demo
+              dims: 3
+              vectors: [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          description: |
+            Bad name, `dims` outside 1 to 4090, `vectors` empty or not a
+            multiple of `dims`, a non-finite value, or `dims` differs from the
+            index's dimension
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/index/rebuild:
+    post:
+      tags: [admin]
+      summary: Build the searchable index from all vectors ingested so far
+      description: |
+        Clusters the vectors ingested so far and atomically replaces the index
+        file. Searches already running keep using the old index; new sessions
+        see the new one.
+      operationId: rebuildIndex
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexRequest'
+            example:
+              index: demo
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          description: Bad name, or the index has no vectors
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/Busy'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/index/delete:
+    post:
+      tags: [admin]
+      summary: Delete an index and its vectors
+      description: Searches already running finish on the deleted index.
+      operationId: deleteIndex
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexRequest'
+            example:
+              index: demo
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/Busy'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/index/search:
+    post:
+      tags: [search]
+      summary: Privately search an index for the k nearest vectors
+      description: |
+        The server learns neither the query nor the result. Searches are
+        served one at a time in arrival order. The first search on an index
+        (or after switching index) opens a session and takes about 10 s;
+        later searches on the same index take well under a second.
+      operationId: search
+      servers:
+        - url: http://localhost:8080
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            example:
+              index: demo
+              vector: [0.12, 0.53, 0.12]
+              k: 1
+      responses:
+        '200':
+          description: IDs of the k nearest vectors, nearest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              example:
+                ids: [0]
+        '400':
+          description: |
+            Bad name, `vector` length differs from the index's dimension, or
+            `k` outside 1 to the number of indexed vectors
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: No index with this name, or it has never been rebuilt
+          content:
+            text/plain:
+              schema:
+                type: string
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '502':
+          description: The search failed, e.g. the server is down or busy with another client
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: The search did not start within the client's queue timeout (default 120 s)
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    IndexName:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+    IndexRequest:
+      type: object
+      required: [index]
+      properties:
+        index:
+          $ref: '#/components/schemas/IndexName'
+    IngestRequest:
+      type: object
+      required: [index, dims, vectors]
+      properties:
+        index:
+          $ref: '#/components/schemas/IndexName'
+        dims:
+          type: integer
+          format: uint32
+          minimum: 1
+          maximum: 4090
+        vectors:
+          type: array
+          description: Row-major float32 values, a whole number of `dims`-long rows
+          minItems: 1
+          items:
+            type: number
+            format: float
+    SearchRequest:
+      type: object
+      required: [index, vector, k]
+      properties:
+        index:
+          $ref: '#/components/schemas/IndexName'
+        vector:
+          type: array
+          description: Query vector, as long as the index's dimension
+          items:
+            type: number
+            format: float
+        k:
+          type: integer
+          format: uint32
+          minimum: 1
+    SearchResponse:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            format: uint32
+  responses:
+    Ok:
+      description: Done; the body is empty
+    BadRequest:
+      description: Bad index name
+      content:
+        text/plain:
+          schema:
+            type: string
+    NotFound:
+      description: No index with this name
+      content:
+        text/plain:
+          schema:
+            type: string
+    Busy:
+      description: The index is being rebuilt or deleted
+      content:
+        text/plain:
+          schema:
+            type: string
+    MethodNotAllowed:
+      description: Not a POST request
+      content:
+        text/plain:
+          schema:
+            type: string
+    InternalError:
+      description: Unexpected server failure
+      content:
+        text/plain:
+          schema:
+            type: string

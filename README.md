@@ -21,6 +21,7 @@ can't see its data.
 Two images: `caracal-server` holds the indexes and serves an admin REST API,
 and `caracal-client` serves the search REST API and runs each search
 privately against the server. The server's directory is `/opt/caracal`.
+REST API reference: [api/openapi.yaml](api/openapi.yaml).
 
 ### Local deployment
 
