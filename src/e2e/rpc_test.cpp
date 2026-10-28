@@ -90,16 +90,12 @@ void TestUnknownIndexes(const std::string& address,
 void TestRebuildDuringSession(const std::string& address,
                               server::store::IndexStore& store) {
   const auto more = testing::UniformTable(kDims, 100, 7);
-  {
-    client::rpc::RemoteServer remote(address, kIndex);
-    client::Client client(remote.channel(), remote.mpc_link());
-    EXPECT(client.Info().num_vectors == kVectors);
-    EXPECT(store.Ingest(kIndex, more, kDims) == kVectors + 100);
-    EXPECT(store.Rebuild(kIndex).num_vectors == kVectors + 100);
-    EXPECT(client.Info().num_vectors == kVectors);
-  }
   client::rpc::RemoteServer remote(address, kIndex);
   client::Client client(remote.channel(), remote.mpc_link());
+  EXPECT(client.Info().num_vectors == kVectors);
+  client.Hello();
+  EXPECT(store.Ingest(kIndex, more, kDims) == kVectors + 100);
+  EXPECT(store.Rebuild(kIndex).num_vectors == kVectors + 100);
   EXPECT(client.Info().num_vectors == kVectors + 100);
   client.Hello();
   const std::vector<std::float32_t> row(more.begin() + 3 * kDims,
@@ -156,14 +152,12 @@ void TestWarmSessionHoldsSlot(const std::string& address,
   EXPECT(searcher.Search(kIndex, Row(values, 9), kK)[0] == 9);
   EXPECT(testing::Throws<std::runtime_error>(
       [&] { client::rpc::RemoteServer other(address, kIndex); }));
-  EXPECT(testing::Throws<std::runtime_error>(
-      [&] { client::rpc::RemoteServer other(address, kIndex, "bogus"); }));
   EXPECT(searcher.Search(kIndex, Row(values, 10), kK)[0] == 10);
 }
 
-void TestSwapOnRebuild(const std::string& address,
-                       server::store::IndexStore& store,
-                       const std::vector<std::float32_t>& values) {
+void TestSearchAcrossRebuild(const std::string& address,
+                             server::store::IndexStore& store,
+                             const std::vector<std::float32_t>& values) {
   client::rpc::SearchClient searcher(address, kQueueTimeout);
   EXPECT(searcher.Search(kIndex, Row(values, 5), kK)[0] == 5);
   std::atomic<bool> stop = false;
@@ -261,7 +255,7 @@ int main() {
   TestConcurrentSearches(address, values);
   TestQueueTimeout(address, values);
   TestWarmSessionHoldsSlot(address, values);
-  TestSwapOnRebuild(address, store, values);
+  TestSearchAcrossRebuild(address, store, values);
   TestIndexSwitch(address, store, values);
   TestDeletedIndex(address, store);
   TestUnreachableServer();

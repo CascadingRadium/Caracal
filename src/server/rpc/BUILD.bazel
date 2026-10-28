@@ -1,10 +1,6 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
 # The server's side of the RPC layer (brpc): serves Caracal.Connect, one
-# session per stream, each on the index it names. One client session at a time,
-# plus one replacement that presents the live session's token (the client
-# swapping sessions after a rebuild); sessions are told when their index is
-# rebuilt or deleted (IndexChanged).
 package(default_visibility = ["//src:server_side"])
 
 cc_library(
@@ -13,16 +9,15 @@ cc_library(
     hdrs = ["search_server.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/common/mpc:session",
+        "//src/common/protocol:channel",
         "//src/common/rpc:caracal_cc_proto",
         "//src/common/rpc:convert",
         "//src/common/rpc:frame_stream",
         "//src/common/rpc:mpc_channel",
-        "//src/common/mpc:session",
-        "//src/common/protocol:channel",
         "//src/server",
         "//src/server/query:service",
         "//src/server/store:index_store",
         "@brpc",
-        "@yacl//yacl/crypto/rand",
     ],
 )

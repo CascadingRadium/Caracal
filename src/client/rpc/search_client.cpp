@@ -24,10 +24,10 @@ struct SearchClient::Job {
 
 struct SearchClient::Warm {
   Warm(const std::string& address, std::string name, std::uint64_t id,
-       const std::string& replaces, std::function<void()> on_changed)
+       std::function<void()> on_changed)
       : index(std::move(name)),
         id(id),
-        remote(address, index, replaces, std::move(on_changed)),
+        remote(address, index, std::move(on_changed)),
         client(remote.channel(), remote.mpc_link()),
         info(client.Info()) {
     (void)client.Hello();
@@ -58,9 +58,6 @@ SearchClient::~SearchClient() {
   }
   cv_.notify_all();
   worker_.join();
-  if (warmer_.joinable()) {
-    warmer_.join();
-  }
   for (const auto& job : queue_) {
     if (job->state == JobState::kQueued) {
       job->result.set_exception(std::make_exception_ptr(
@@ -93,28 +90,27 @@ std::vector<std::uint32_t> SearchClient::Search(
 }
 
 std::unique_ptr<SearchClient::Warm> SearchClient::Open(
-    const std::string& index, const std::string& replaces) {
+    const std::string& index) {
   std::uint64_t id = 0;
   {
     const std::lock_guard lock(mu_);
     id = ++next_id_;
-    (replaces.empty() ? current_id_ : warming_id_) = id;
+    current_id_ = id;
   }
   const auto start = std::chrono::steady_clock::now();
-  auto warm = std::make_unique<Warm>(address_, index, id, replaces,
+  auto warm = std::make_unique<Warm>(address_, index, id,
                                      [this, id] { OnIndexChanged(id); });
   const std::chrono::duration<double> took =
       std::chrono::steady_clock::now() - start;
-  std::fprintf(stderr, "caracal: %s session on %s ready in %.2f s\n",
-               replaces.empty() ? "new" : "replacement", index.c_str(),
-               took.count());
+  std::fprintf(stderr, "caracal: session on %s ready in %.2f s\n",
+               index.c_str(), took.count());
   return warm;
 }
 
 void SearchClient::OnIndexChanged(std::uint64_t id) {
   {
     const std::lock_guard lock(mu_);
-    if (id != current_id_ && id != warming_id_) {
+    if (id != current_id_) {
       return;
     }
     changed_ = true;
@@ -122,63 +118,51 @@ void SearchClient::OnIndexChanged(std::uint64_t id) {
   cv_.notify_all();
 }
 
-void SearchClient::Replace(std::string index, std::string replaces) {
-  std::unique_ptr<Warm> warm;
-  bool gone = false;
+void SearchClient::Refresh() {
+  const auto start = std::chrono::steady_clock::now();
   try {
-    warm = Open(index, replaces);
-  } catch (const IndexNotFound&) {
-    gone = true;
+    current_->client.Hello();
+    current_->info = current_->client.Info();
   } catch (const std::exception& e) {
-    std::fprintf(stderr, "caracal: replacement session on %s failed: %s\n",
-                 index.c_str(), e.what());
+    std::fprintf(stderr, "caracal: session on %s dropped: %s\n",
+                 current_->index.c_str(), e.what());
+    {
+      const std::lock_guard lock(mu_);
+      current_id_ = 0;
+    }
+    current_.reset();
+    return;
   }
-  {
-    const std::lock_guard lock(mu_);
-    warming_ = false;
-    warming_id_ = 0;
-    ready_ = std::move(warm);
-    drop_current_ = gone;
-  }
-  cv_.notify_all();
+  const std::chrono::duration<double> took =
+      std::chrono::steady_clock::now() - start;
+  std::fprintf(stderr, "caracal: session on %s re-keyed in %.2f s\n",
+               current_->index.c_str(), took.count());
 }
 
 void SearchClient::Work() {
   while (true) {
     std::shared_ptr<Job> job;
     std::unique_ptr<Warm> retired;
+    bool refresh = false;
     {
       std::unique_lock lock(mu_);
       cv_.wait(lock, [this] {
-        return stopping_ || ready_ != nullptr || drop_current_ ||
-               (changed_ && !warming_ && current_ != nullptr) ||
-               !queue_.empty();
+        return stopping_ || drop_current_ ||
+               (changed_ && current_ != nullptr) || !queue_.empty();
       });
       if (stopping_) {
-        retired = std::move(ready_);
         lock.unlock();
-        retired.reset();
         current_.reset();
         return;
       }
-      if (ready_ != nullptr) {
-        retired = std::move(current_);
-        current_ = std::move(ready_);
-        current_id_ = current_->id;
-      } else if (drop_current_) {
+      if (drop_current_) {
         drop_current_ = false;
         changed_ = false;
         retired = std::move(current_);
         current_id_ = 0;
-      } else if (changed_ && !warming_ && current_ != nullptr) {
+      } else if (changed_ && current_ != nullptr) {
         changed_ = false;
-        warming_ = true;
-        if (warmer_.joinable()) {
-          warmer_.join();
-        }
-        warmer_ = std::thread(&SearchClient::Replace, this, current_->index,
-                              current_->remote.session_token());
-        continue;
+        refresh = true;
       } else {
         job = queue_.front();
         queue_.pop_front();
@@ -192,6 +176,10 @@ void SearchClient::Work() {
       retired.reset();
       continue;
     }
+    if (refresh) {
+      Refresh();
+      continue;
+    }
     Run(*job);
   }
 }
@@ -199,18 +187,14 @@ void SearchClient::Work() {
 void SearchClient::Run(Job& job) {
   try {
     if (current_ == nullptr || current_->index != job.index) {
-      std::unique_ptr<Warm> retired;
       {
-        std::unique_lock lock(mu_);
-        cv_.wait(lock, [this] { return !warming_; });
-        retired = std::move(ready_);
+        const std::lock_guard lock(mu_);
         changed_ = false;
         drop_current_ = false;
         current_id_ = 0;
       }
-      retired.reset();
       current_.reset();
-      current_ = Open(job.index, {});
+      current_ = Open(job.index);
     }
     const common::protocol::DatabaseInfo& info = current_->info;
     if (job.vector.size() != info.dims) {

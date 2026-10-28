@@ -30,7 +30,6 @@ constexpr int kSessionGrantTimeoutMs = 60 * 1000;
 }  // namespace
 
 RemoteServer::RemoteServer(const std::string& address, const std::string& index,
-                           const std::string& replaces,
                            std::function<void()> on_index_changed)
     : on_index_changed_(std::move(on_index_changed)),
       mpc_(std::make_shared<MpcChannel>(
@@ -63,7 +62,6 @@ RemoteServer::RemoteServer(const std::string& address, const std::string& index,
   pb::Caracal_Stub stub(&rpc_channel_);
   pb::ConnectRequest request;
   request.set_index(index);
-  request.set_replaces(replaces);
   pb::ConnectResponse response;
   stub.Connect(&cntl, &request, &response, nullptr);
   if (cntl.Failed()) {
@@ -77,7 +75,6 @@ RemoteServer::RemoteServer(const std::string& address, const std::string& index,
     throw std::runtime_error("cannot connect to the Caracal server at " +
                              address + ": " + cntl.ErrorText());
   }
-  session_token_ = response.session_token();
   writer_ = std::thread([this] { WriteRequests(); });
   try {
     mpc_link_ = MakeMpcLink(common::mpc::kClientRank, mpc_);

@@ -40,11 +40,27 @@ using server::pir::Answer;
 using server::pir::PirServer;
 using server::query::QueryService;
 
-Server::Server(QueryService service, Channel& channel,
-               std::shared_ptr<yacl::link::Context> mpc_link)
+Server::Server(QueryService service, std::function<QueryService()> reopen,
+               Channel& channel, std::shared_ptr<yacl::link::Context> mpc_link)
     : service_(std::move(service)),
+      reopen_(std::move(reopen)),
       channel_(channel),
       mpc_link_(std::move(mpc_link)) {}
+
+void Server::IndexChanged() noexcept { index_changed_ = true; }
+
+void Server::Refresh() {
+  if (query_.has_value() || !index_changed_.exchange(false)) {
+    return;
+  }
+  try {
+    service_ = reopen_();
+  } catch (...) {
+    index_changed_ = true;
+    throw;
+  }
+  session_.reset();
+}
 
 common::mpc::Session& Server::Mpc() {
   if (mpc_ == nullptr) {
@@ -95,9 +111,10 @@ void Server::Run() {
 }
 
 Response Server::Handle(const HelloRequest& r) {
-  if (session_.has_value()) {
-    throw std::runtime_error("a session is already open");
+  if (query_.has_value()) {
+    throw std::runtime_error("a query is already open: send EndQuery first");
   }
+  Refresh();
   if (r.pir_public_keys.size() != 2 || r.pir_galois_keys.size() != 2) {
     throw std::invalid_argument("Hello needs PIR keys for both layers");
   }
@@ -265,6 +282,7 @@ Response Server::Handle(const NearestPointsRequest& r) {
 }
 
 Response Server::Handle(const InfoRequest&) {
+  Refresh();
   DatabaseInfo info{.dims = service_.dims(),
                     .num_vectors = service_.num_vectors(),
                     .num_lists = service_.num_lists(),

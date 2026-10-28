@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -20,7 +21,6 @@
 #include "src/common/rpc/frame_stream.hpp"
 #include "src/common/rpc/mpc_channel.hpp"
 #include "src/server/server.hpp"
-#include "yacl/crypto/rand/rand.h"
 
 namespace caracal::server::rpc {
 
@@ -39,8 +39,6 @@ using common::rpc::MpcChannel;
 using common::rpc::ToProto;
 using server::query::QueryService;
 
-constexpr std::size_t kTokenBytes = 32;
-
 ino_t InodeOf(const std::filesystem::path& path) {
   struct stat st {};
   return ::stat(path.c_str(), &st) == 0 ? st.st_ino : 0;
@@ -57,7 +55,7 @@ void Answer(Channel& channel, Response response) {
 
 class Session {
  public:
-  explicit Session(QueryService service)
+  Session(QueryService service, std::function<QueryService()> reopen)
       : mpc_(std::make_shared<MpcChannel>(
             [this](const std::string& key, yacl::ByteContainerView value) {
               pb::Frame frame;
@@ -70,11 +68,12 @@ class Session {
                   channel_.Close();
                   mpc_->Abort();
                 }),
-        server_(std::move(service), channel_,
+        server_(std::move(service), std::move(reopen), channel_,
                 MakeMpcLink(common::mpc::kServerRank, mpc_)) {}
 
   [[nodiscard]] FrameStream& stream() noexcept { return stream_; }
   void NotifyIndexChanged() {
+    server_.IndexChanged();
     const std::lock_guard lock(notify_mu_);
     if (!responded_) {
       notify_pending_ = true;
@@ -175,29 +174,26 @@ void SearchServer::Connect(google::protobuf::RpcController* controller,
     cntl.SetFailed(brpc::EREQUEST, "%s", e.what());
     return;
   }
-  const std::vector<std::uint8_t> random =
-      yacl::crypto::SecureRandBytes(kTokenBytes);
-  const std::string token(random.begin(), random.end());
-  if (!AcquireSlot(request->replaces(), token)) {
-    cntl.SetFailed(brpc::ELIMIT, "%s",
-                   request->replaces().empty()
-                       ? "the server is serving another client"
-                       : "no session to replace");
+  if (!AcquireSlot()) {
+    cntl.SetFailed(brpc::ELIMIT, "the server is serving another client");
     return;
   }
   const ino_t opened = InodeOf(index);
   std::unique_ptr<Session> session;
   try {
-    session = std::make_unique<Session>(QueryService::Open(index, options_));
+    session = std::make_unique<Session>(
+        QueryService::Open(index, options_), [this, name = request->index()] {
+          return QueryService::Open(store_.IndexFile(name), options_);
+        });
   } catch (const std::exception& e) {
-    ReleaseSlot(token);
+    ReleaseSlot();
     cntl.SetFailed(brpc::EINTERNAL, "%s", e.what());
     return;
   }
   brpc::StreamId id = brpc::INVALID_STREAM_ID;
   const brpc::StreamOptions stream_options = session->stream().Options();
   if (brpc::StreamAccept(&id, cntl, &stream_options) != 0) {
-    ReleaseSlot(token);
+    ReleaseSlot();
     cntl.SetFailed(brpc::EREQUEST, "the request carries no stream");
     return;
   }
@@ -208,7 +204,6 @@ void SearchServer::Connect(google::protobuf::RpcController* controller,
   if (InodeOf(index) != opened) {
     raw->NotifyIndexChanged();
   }
-  response->set_session_token(token);
   auto finished = std::make_shared<std::atomic<bool>>(false);
   const std::lock_guard lock(threads_mu_);
   std::erase_if(threads_, [](Running& running) {
@@ -219,24 +214,16 @@ void SearchServer::Connect(google::protobuf::RpcController* controller,
     return true;
   });
   threads_.push_back(
-      {std::thread(&SearchServer::Serve, this, std::move(session), watch, token,
+      {std::thread(&SearchServer::Serve, this, std::move(session), watch,
                    std::string(butil::endpoint2str(cntl.remote_side()).c_str()),
                    finished),
        finished});
 }
 
-bool SearchServer::AcquireSlot(const std::string& replaces,
-                               const std::string& token) {
+bool SearchServer::AcquireSlot() {
   std::unique_lock lock(slot_mu_);
-  if (!replaces.empty()) {
-    if (live_.size() != 1 || !live_.contains(replaces)) {
-      return false;
-    }
-    live_.insert(token);
-    return true;
-  }
   const auto deadline = std::chrono::steady_clock::now() + slot_wait_;
-  while (!live_.empty()) {
+  while (live_) {
     const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
         deadline - std::chrono::steady_clock::now());
     if (left.count() <= 0) {
@@ -244,18 +231,18 @@ bool SearchServer::AcquireSlot(const std::string& replaces,
     }
     slot_cv_.wait_for(lock, left.count());
   }
-  live_.insert(token);
+  live_ = true;
   return true;
 }
 
-void SearchServer::ReleaseSlot(const std::string& token) {
+void SearchServer::ReleaseSlot() {
   std::unique_lock lock(slot_mu_);
-  live_.erase(token);
+  live_ = false;
   slot_cv_.notify_all();
 }
 
 void SearchServer::Serve(std::unique_ptr<Session> session, std::uint64_t watch,
-                         std::string token, std::string peer,
+                         std::string peer,
                          std::shared_ptr<std::atomic<bool>> done) {
   std::fprintf(stderr, "caracal: client %s connected\n", peer.c_str());
   try {
@@ -267,7 +254,7 @@ void SearchServer::Serve(std::unique_ptr<Session> session, std::uint64_t watch,
   store_.Unwatch(watch);
   session.reset();
   std::fprintf(stderr, "caracal: client %s disconnected\n", peer.c_str());
-  ReleaseSlot(token);
+  ReleaseSlot();
   done->store(true);
 }
 

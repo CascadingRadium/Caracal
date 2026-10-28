@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -38,17 +37,16 @@ class SearchServer final : public common::rpc::pb::Caracal {
     std::thread thread;
     std::shared_ptr<std::atomic<bool>> done;
   };
-  bool AcquireSlot(const std::string& replaces, const std::string& token);
-  void ReleaseSlot(const std::string& token);
+  bool AcquireSlot();
+  void ReleaseSlot();
   void Serve(std::unique_ptr<Session> session, std::uint64_t watch,
-             std::string token, std::string peer,
-             std::shared_ptr<std::atomic<bool>> done);
+             std::string peer, std::shared_ptr<std::atomic<bool>> done);
   store::IndexStore& store_;
   caracal::server::query::QueryServiceOptions options_;
   std::chrono::milliseconds slot_wait_;
   bthread::Mutex slot_mu_;
   bthread::ConditionVariable slot_cv_;
-  std::set<std::string> live_;
+  bool live_ = false;
   std::mutex threads_mu_;
   std::vector<Running> threads_;
 };

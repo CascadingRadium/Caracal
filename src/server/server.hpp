@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -40,12 +41,14 @@ struct PendingQuery {
 class Server {
  public:
   Server(server::query::QueryService service,
+         std::function<server::query::QueryService()> reopen,
          common::protocol::Channel& channel,
          std::shared_ptr<yacl::link::Context> mpc_link);
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
 
   void Run();
+  void IndexChanged() noexcept;
 
  private:
   [[nodiscard]] common::protocol::Response Dispatch(
@@ -69,7 +72,10 @@ class Server {
   ClientSession& OpenSession();
   PendingQuery& OpenQuery();
   common::mpc::Session& Mpc();
+  void Refresh();
   server::query::QueryService service_;
+  std::function<server::query::QueryService()> reopen_;
+  std::atomic<bool> index_changed_ = false;
   common::protocol::Channel& channel_;
   std::shared_ptr<yacl::link::Context> mpc_link_;
   std::unique_ptr<common::mpc::Session> mpc_;

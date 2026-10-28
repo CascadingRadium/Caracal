@@ -1,9 +1,5 @@
 load("//bazel:copts.bzl", "CARACAL_COPTS")
 
-# The client's side of the RPC layer (brpc): a Caracal.Connect stream carries
-# the protocol messages and the MPC link. SearchClient keeps one warm session
-# and runs every search through it in turn (FIFO); when the server says the
-# index changed it warms a replacement and swaps once it is ready.
 package(default_visibility = ["//src:client_side"])
 
 cc_library(
@@ -12,12 +8,12 @@ cc_library(
     hdrs = ["remote_server.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/common/mpc:session",
+        "//src/common/protocol:channel",
         "//src/common/rpc:caracal_cc_proto",
         "//src/common/rpc:convert",
         "//src/common/rpc:frame_stream",
         "//src/common/rpc:mpc_channel",
-        "//src/common/mpc:session",
-        "//src/common/protocol:channel",
         "@brpc",
         "@yacl//yacl/link:context",
     ],

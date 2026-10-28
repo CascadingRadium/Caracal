@@ -43,7 +43,6 @@ message NearestPointsRequest {
 }
 
 message Request {
-  reserved 3;
   oneof kind {
     InfoRequest info = 1;
     HelloRequest hello = 2;
@@ -96,7 +95,6 @@ message ErrorResponse {
 }
 
 message Response {
-  reserved 3;
   oneof kind {
     DatabaseInfo info = 1;
     HelloResponse hello = 2;
@@ -129,11 +127,9 @@ message Frame {
 
 message ConnectRequest {
   string index = 1;
-  bytes replaces = 2;
 }
 
 message ConnectResponse {
-  bytes session_token = 1;
 }
 
 service Caracal {

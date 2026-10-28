@@ -63,8 +63,10 @@ class Pair {
       : links_(testing::InMemoryLinkPair()),
         server_([this, path] {
           try {
-            server::Server server(QueryService::Open(path, {.nprobe = 4}),
-                                  channel_, links_[common::mpc::kServerRank]);
+            server::Server server(
+                QueryService::Open(path, {.nprobe = 4}),
+                [path] { return QueryService::Open(path, {.nprobe = 4}); },
+                channel_, links_[common::mpc::kServerRank]);
             server.Run();
           } catch (const std::exception&) {
             channel_.Close();
@@ -113,8 +115,10 @@ void TestRequestSentBeforeServerStartsIsQueued() {
     channel.Close();
   });
   std::this_thread::sleep_for(100ms);
-  server::Server server(QueryService::Open(IndexPath(), {.nprobe = 4}), channel,
-                        links[common::mpc::kServerRank]);
+  server::Server server(
+      QueryService::Open(IndexPath(), {.nprobe = 4}),
+      [] { return QueryService::Open(IndexPath(), {.nprobe = 4}); }, channel,
+      links[common::mpc::kServerRank]);
   server.Run();
   client_thread.join();
   EXPECT(dims == kDims);
@@ -140,9 +144,10 @@ void TestLifecycleOrder() {
   EXPECT(Refused(channel, EndQueryRequest{}));
 
   pair.client().Hello();
-  EXPECT(Throws<ServerError>([&] { pair.client().Hello(); }));
+  pair.client().Hello();
   EXPECT(Refused(channel, CentroidDistancesRequest{}));
   EXPECT(!Refused(channel, BeginQueryRequest{}));
+  EXPECT(Throws<ServerError>([&] { pair.client().Hello(); }));
   EXPECT(Refused(channel, BeginQueryRequest{}));
   EXPECT(Refused(channel, SelectClustersRequest{.nprobe = 4, .num_bins = 20}));
   EXPECT(Refused(channel, FetchListsRequest{}));

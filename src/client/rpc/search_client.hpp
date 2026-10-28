@@ -36,12 +36,11 @@ class SearchClient {
  private:
   struct Job;
   struct Warm;
-  [[nodiscard]] std::unique_ptr<Warm> Open(const std::string& index,
-                                           const std::string& replaces);
+  [[nodiscard]] std::unique_ptr<Warm> Open(const std::string& index);
   void OnIndexChanged(std::uint64_t id);
   void Work();
   void Run(Job& job);
-  void Replace(std::string index, std::string replaces);
+  void Refresh();
   std::string address_;
   std::chrono::milliseconds queue_timeout_;
   std::mutex mu_;
@@ -50,13 +49,9 @@ class SearchClient {
   bool stopping_ = false;
   std::uint64_t next_id_ = 0;
   std::uint64_t current_id_ = 0;
-  std::uint64_t warming_id_ = 0;
   bool changed_ = false;
-  bool warming_ = false;
   bool drop_current_ = false;
   std::unique_ptr<Warm> current_;
-  std::unique_ptr<Warm> ready_;
-  std::thread warmer_;
   std::thread worker_;
 };
 
