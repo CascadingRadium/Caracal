@@ -17,20 +17,23 @@ using server::pir::PirServer;
 
 namespace {
 
+// u = 1.23 sqrt(t): batch PIR drops some far lists, and probing 1.23x more
+// than sqrt(t) recovers the recall of fetching all sqrt(t) (measured on
+// SIFT-1M and Deep1B-1M).
 std::size_t DefaultNprobe(std::size_t num_lists) {
-  const auto root = static_cast<std::size_t>(
-      std::lround(std::sqrt(static_cast<double>(num_lists))));
-  return std::max<std::size_t>(root, 1);
+  const auto u = static_cast<std::size_t>(
+      std::lround(1.23 * std::sqrt(static_cast<double>(num_lists))));
+  return std::max<std::size_t>(u, 1);
 }
 
 }  // namespace
 
 QueryService::QueryService(snapshot::IndexHandle handle,
-                           std::optional<std::size_t> nprobe)
+                           QueryServiceOptions options)
     : handle_(std::move(handle)) {
   const snapshot::Snapshot snap = handle_.NewSnapshot();
   shape_ = snap.shape();
-  nprobe_ = std::min(nprobe.value_or(DefaultNprobe(shape_.num_lists)),
+  nprobe_ = std::min(options.nprobe.value_or(DefaultNprobe(shape_.num_lists)),
                      shape_.num_lists);
   pir_params_ = snap.pir_params();
   if (pir_params_.has_value()) {
@@ -44,7 +47,7 @@ QueryService QueryService::Open(const std::filesystem::path& path,
     throw std::invalid_argument("QueryService: nprobe must be > 0");
   }
   snapshot::IndexHandle handle(path);
-  return QueryService(std::move(handle), options.nprobe);
+  return QueryService(std::move(handle), options);
 }
 
 const common::pir::BucketLayout& QueryService::buckets() const {

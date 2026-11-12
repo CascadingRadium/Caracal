@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <numeric>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -21,36 +22,82 @@ using caracal::client::pir::kNoLabel;
 using caracal::client::pir::PlaceLabels;
 using caracal::common::pir::BucketLayout;
 
-void CheckPlacements(const BucketLayout& layout, std::size_t count,
-                     std::size_t trials) {
-  std::mt19937_64 rng(count);
-  std::vector<std::uint32_t> all(layout.num_labels());
-  std::iota(all.begin(), all.end(), 0U);
-  for (std::size_t t = 0; t < trials; ++t) {
-    std::ranges::shuffle(all, rng);
-    const std::vector<std::uint32_t> labels(all.begin(), all.begin() + count);
-    const std::vector<std::uint32_t> placed = PlaceLabels(layout, labels);
-    EXPECT(placed.size() == layout.num_buckets());
-    for (const std::uint32_t label : labels) {
-      EXPECT(std::ranges::count(placed, label) == 1);
+// Brute force: the most labels from `labels` that get distinct buckets.
+std::size_t MaxPlaced(const BucketLayout& layout,
+                      std::span<const std::uint32_t> labels,
+                      std::vector<bool>& used) {
+  if (labels.empty()) {
+    return 0;
+  }
+  std::size_t best = MaxPlaced(layout, labels.subspan(1), used);  // skip it
+  for (const std::size_t b : layout.candidates(labels[0])) {
+    if (!used[b]) {
+      used[b] = true;
+      best = std::max(best, 1 + MaxPlaced(layout, labels.subspan(1), used));
+      used[b] = false;
     }
-    EXPECT(static_cast<std::size_t>(std::ranges::count(placed, kNoLabel)) ==
-           layout.num_buckets() - count);
-    for (std::size_t b = 0; b < placed.size(); ++b) {
-      if (placed[b] != kNoLabel) {
-        EXPECT(std::ranges::binary_search(layout.bucket(b), placed[b]));
-      }
+  }
+  return best;
+}
+
+std::size_t MaxPlaced(const BucketLayout& layout,
+                      std::span<const std::uint32_t> labels) {
+  std::vector<bool> used(layout.num_buckets(), false);
+  return MaxPlaced(layout, labels, used);
+}
+
+void CheckNearestFirst(const BucketLayout& layout,
+                       const std::vector<std::uint32_t>& labels) {
+  const std::vector<std::uint32_t> placed = PlaceLabels(layout, labels);
+  EXPECT(placed.size() == layout.num_buckets());
+  std::vector<std::uint32_t> kept;
+  for (std::size_t b = 0; b < placed.size(); ++b) {
+    if (placed[b] != kNoLabel) {
+      EXPECT(std::ranges::count(layout.candidates(placed[b]), b) == 1);
+      kept.push_back(placed[b]);
+    }
+  }
+  std::ranges::sort(kept);
+  EXPECT(std::ranges::adjacent_find(kept) == kept.end());
+  if (labels.size() > 12) {
+    return;  // too many for the brute force
+  }
+  EXPECT(kept.size() == MaxPlaced(layout, labels));
+  for (std::size_t i = 0; i < labels.size(); ++i) {
+    if (!std::ranges::binary_search(kept, labels[i])) {
+      // A dropped label cannot fit together with every nearer label.
+      const std::span<const std::uint32_t> nearer(labels.data(), i + 1);
+      EXPECT(MaxPlaced(layout, nearer) == i);
+      break;
     }
   }
 }
 
-void TestSiftShape() { CheckPlacements(BucketLayout(33'334, 32), 32, 200); }
-
-void TestSmallShape() {
-  const BucketLayout layout(20, 4);
-  CheckPlacements(layout, 4, 500);
-  CheckPlacements(layout, 1, 50);
-  EXPECT(std::ranges::count(PlaceLabels(layout, {}), kNoLabel) == 12);
+void TestKeepsNearestMaximumSet() {
+  std::mt19937_64 rng(7);
+  for (const std::size_t batch : {1UL, 3UL, 6UL, 10UL}) {
+    const BucketLayout layout(40, batch);
+    std::vector<std::uint32_t> all(layout.num_labels());
+    std::iota(all.begin(), all.end(), 0U);
+    for (std::size_t t = 0; t < 300; ++t) {
+      std::ranges::shuffle(all, rng);
+      CheckNearestFirst(
+          layout, std::vector<std::uint32_t>(all.begin(), all.begin() + batch));
+    }
+  }
+  const BucketLayout sift(33'334, 183);
+  std::vector<std::uint32_t> all(sift.num_labels());
+  std::iota(all.begin(), all.end(), 0U);
+  std::size_t kept = 0;
+  for (std::size_t t = 0; t < 50; ++t) {
+    std::ranges::shuffle(all, rng);
+    const std::vector<std::uint32_t> labels(all.begin(), all.begin() + 183);
+    CheckNearestFirst(sift, labels);
+    kept += 183 - std::ranges::count(PlaceLabels(sift, labels), kNoLabel);
+  }
+  std::printf("SIFT shape: %.1f%% of labels kept\n",
+              100.0 * static_cast<double>(kept) / (50.0 * 183));
+  EXPECT(std::ranges::count(PlaceLabels(sift, {}), kNoLabel) == 183);
 }
 
 void TestRejectsBadLabels() {
@@ -67,8 +114,7 @@ void TestRejectsBadLabels() {
 }  // namespace
 
 int main() {
-  TestSiftShape();
-  TestSmallShape();
+  TestKeepsNearestMaximumSet();
   TestRejectsBadLabels();
   std::puts("bucket_placement_test: all checks passed");
   return 0;

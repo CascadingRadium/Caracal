@@ -96,7 +96,7 @@ void TestOpen() {
 void TestDefaultNprobe() {
   const auto path = TempDir() / "service_default.bin";
   (void)WriteIndex(path);
-  EXPECT(QueryService::Open(path).nprobe() == 4);
+  EXPECT(QueryService::Open(path).nprobe() == 6);  // round(1.23 * sqrt(20))
 }
 
 void TestNprobeClampedToListCount() {
@@ -109,10 +109,10 @@ void TestNprobeClampedToListCount() {
 void TestFetchListsAnswersEveryBucket() {
   const auto path = TempDir() / "service_batch.bin";
   const auto reference = ReadIndexContents(WriteIndex(path));
-  const QueryService service = QueryService::Open(path, {.nprobe = 4});
+  const QueryService service = QueryService::Open(path, {.nprobe = 12});
   const caracal::common::pir::BucketLayout& layout = service.buckets();
   EXPECT(layout.num_labels() == 20);
-  EXPECT(layout.batch_size() == 4);
+  EXPECT(layout.batch_size() == 12);
   EXPECT(layout.num_buckets() == 12);
   const PirParams params = service.bucket_pir_params();
   EXPECT(params.num_elements == layout.capacity());

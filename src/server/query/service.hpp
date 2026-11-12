@@ -53,7 +53,7 @@ class QueryService {
   [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
 
  private:
-  QueryService(snapshot::IndexHandle handle, std::optional<std::size_t> nprobe);
+  QueryService(snapshot::IndexHandle handle, QueryServiceOptions options);
 
   snapshot::IndexHandle handle_;
   query::IndexShape shape_;

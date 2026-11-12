@@ -10,8 +10,9 @@ RUN curl -fsSL -o /usr/local/bin/bazel \
 USER ubuntu
 WORKDIR /home/ubuntu/caracal
 COPY --chown=ubuntu:ubuntu . .
+# shortcut: blind retry (a real compile error also runs 5x) for raw.githubusercontent.com's intermittent 501 on llvm-raw's empty overlay file, drop once that fetch stops flaking
 RUN --mount=type=cache,target=/home/ubuntu/.cache,uid=1000,gid=1000,id=caracal-bazel,sharing=locked \
-    bazel build -c opt //src/client:caracal_client \
+    for i in 1 2 3 4 5; do bazel build -c opt //src/client:caracal_client && break; done \
     && cp bazel-bin/src/client/caracal_client /home/ubuntu/caracal_client
 
 FROM ubuntu:24.04

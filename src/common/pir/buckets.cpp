@@ -1,7 +1,6 @@
 #include "src/common/pir/buckets.hpp"
 
 #include <algorithm>
-#include <array>
 #include <limits>
 #include <stdexcept>
 
@@ -16,8 +15,7 @@ constexpr unsigned __int128 kBucketHashKey =
     (static_cast<unsigned __int128>(0x4361726163616C20) << 64) |
     0x6275636B65747321;
 
-psi::CuckooIndex::Options CheckedParams(std::size_t num_labels,
-                                        std::size_t batch_size) {
+std::size_t CheckedNumLabels(std::size_t num_labels, std::size_t batch_size) {
   if (batch_size == 0 || batch_size > num_labels) {
     throw std::invalid_argument(
         "BucketLayout: needs 0 < batch_size <= num_labels");
@@ -25,13 +23,13 @@ psi::CuckooIndex::Options CheckedParams(std::size_t num_labels,
   if (num_labels > std::numeric_limits<std::uint32_t>::max()) {
     throw std::invalid_argument("BucketLayout: labels must fit in uint32");
   }
-  return psi::CuckooIndex::SelectParams(batch_size, 0, kBucketHashes);
+  return num_labels;
 }
 
 }  // namespace
 
 BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
-    : options_(CheckedParams(num_labels, batch_size)), codes_(num_labels) {
+    : codes_(CheckedNumLabels(num_labels, batch_size)), buckets_(batch_size) {
   for (std::size_t s = 0; s < num_labels; ++s) {
     codes_[s] = s;
   }
@@ -43,16 +41,9 @@ BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
     codes_[s] ^= encrypted[s];
   }
 
-  buckets_.resize(options_.NumBins());
   for (std::size_t s = 0; s < num_labels; ++s) {
-    const psi::CuckooIndex::HashRoom room(codes_[s]);
-    std::array<std::size_t, kBucketHashes> picked{};
-    for (std::size_t i = 0; i < kBucketHashes; ++i) {
-      picked[i] = room.GetHash(i) % buckets_.size();
-      if (std::find(picked.begin(), picked.begin() + i, picked[i]) ==
-          picked.begin() + i) {
-        buckets_[picked[i]].push_back(static_cast<std::uint32_t>(s));
-      }
+    for (const std::size_t b : candidates(static_cast<std::uint32_t>(s))) {
+      buckets_[b].push_back(static_cast<std::uint32_t>(s));
     }
   }
   for (const std::vector<std::uint32_t>& labels : buckets_) {
@@ -80,6 +71,18 @@ std::size_t BucketLayout::cell(std::size_t b, std::uint32_t label) const {
 
 unsigned __int128 BucketLayout::code(std::uint32_t label) const {
   return codes_.at(label);
+}
+
+std::vector<std::size_t> BucketLayout::candidates(std::uint32_t label) const {
+  // The two 64-bit halves of the pseudorandom code are the label's hashes.
+  const unsigned __int128 c = code(label);
+  const std::size_t first = static_cast<std::uint64_t>(c) % buckets_.size();
+  const std::size_t second =
+      static_cast<std::uint64_t>(c >> 64) % buckets_.size();
+  if (first == second) {
+    return {first};
+  }
+  return {first, second};
 }
 
 }  // namespace caracal::common::pir

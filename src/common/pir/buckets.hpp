@@ -5,12 +5,12 @@
 #include <span>
 #include <vector>
 
-#include "psi/utils/cuckoo_index.h"
-
 namespace caracal::common::pir {
 
-inline constexpr std::size_t kBucketHashes = 3;
-
+// Batch PIR's buckets, built from public values only, so both sides build the
+// same layout. Two-choice hashing: one bucket per batch slot, and each label
+// listed in the 2 buckets its code hashes to. A batch may not fit; the client
+// keeps the nearest labels that do (client/pir/bucket_placement).
 class BucketLayout {
  public:
   BucketLayout(std::size_t num_labels, std::size_t batch_size);
@@ -19,7 +19,7 @@ class BucketLayout {
     return codes_.size();
   }
   [[nodiscard]] std::size_t batch_size() const noexcept {
-    return options_.num_input;
+    return buckets_.size();
   }
   [[nodiscard]] std::size_t num_buckets() const noexcept {
     return buckets_.size();
@@ -29,13 +29,10 @@ class BucketLayout {
   [[nodiscard]] std::size_t padding_cell(std::size_t b) const;
   [[nodiscard]] std::size_t cell(std::size_t b, std::uint32_t label) const;
   [[nodiscard]] unsigned __int128 code(std::uint32_t label) const;
-  [[nodiscard]] const psi::CuckooIndex::Options& cuckoo_options()
-      const noexcept {
-    return options_;
-  }
+  // The distinct buckets that list `label`: one or two.
+  [[nodiscard]] std::vector<std::size_t> candidates(std::uint32_t label) const;
 
  private:
-  psi::CuckooIndex::Options options_;
   std::vector<unsigned __int128> codes_;
   std::vector<std::vector<std::uint32_t>> buckets_;
   std::size_t capacity_ = 0;

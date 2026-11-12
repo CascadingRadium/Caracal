@@ -1,7 +1,11 @@
 #include "src/client/client.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -264,12 +268,31 @@ std::vector<std::uint32_t> Client::PrivateSearch(
   if (!info_.has_value()) {
     throw std::logic_error("Client::PrivateSearch: call Hello first");
   }
+  // Opt-in per-stage timing on stderr, for benchmarks.
+  static const bool log_stages = std::getenv("CARACAL_LOG_STAGES") != nullptr;
+  using Clock = std::chrono::steady_clock;
+  std::array<Clock::time_point, 5> at;
+  at[0] = Clock::now();
   BeginQuery();
   const CentroidShareTable table = CentroidDistanceShares(query);
+  at[1] = Clock::now();
   const std::vector<std::uint32_t> labels = SelectClusters(table);
+  at[2] = Clock::now();
   const std::vector<std::vector<std::uint32_t>> lists = FetchLists(labels);
+  at[3] = Clock::now();
   std::vector<std::uint32_t> ids = NearestPoints(lists, k);
   EndQuery();
+  at[4] = Clock::now();
+  if (log_stages) {
+    const auto ms = [&](std::size_t i) {
+      return std::chrono::duration<double, std::milli>(at[i + 1] - at[i])
+          .count();
+    };
+    std::fprintf(stderr,
+                 "caracal: stages_ms centroid=%.1f select=%.1f fetch=%.1f "
+                 "nearest=%.1f buckets=%zu\n",
+                 ms(0), ms(1), ms(2), ms(3), lists.size());
+  }
   return ids;
 }
 
