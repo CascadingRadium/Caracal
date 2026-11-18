@@ -38,7 +38,7 @@ cc_test(
 )
 
 # Batch PIR's buckets: which labels each bucket lists, from public values only
-# (both sides build the same layout), with two-choice hashing.
+# (both sides build the same layout), one hashed bucket per label.
 cc_library(
     name = "buckets",
     srcs = ["buckets.cpp"],

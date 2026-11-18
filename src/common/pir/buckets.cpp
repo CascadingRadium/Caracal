@@ -42,9 +42,8 @@ BucketLayout::BucketLayout(std::size_t num_labels, std::size_t batch_size)
   }
 
   for (std::size_t s = 0; s < num_labels; ++s) {
-    for (const std::size_t b : candidates(static_cast<std::uint32_t>(s))) {
-      buckets_[b].push_back(static_cast<std::uint32_t>(s));
-    }
+    const auto label = static_cast<std::uint32_t>(s);
+    buckets_[bucket_of(label)].push_back(label);
   }
   for (const std::vector<std::uint32_t>& labels : buckets_) {
     capacity_ = std::max(capacity_, labels.size());
@@ -73,16 +72,8 @@ unsigned __int128 BucketLayout::code(std::uint32_t label) const {
   return codes_.at(label);
 }
 
-std::vector<std::size_t> BucketLayout::candidates(std::uint32_t label) const {
-  // The two 64-bit halves of the pseudorandom code are the label's hashes.
-  const unsigned __int128 c = code(label);
-  const std::size_t first = static_cast<std::uint64_t>(c) % buckets_.size();
-  const std::size_t second =
-      static_cast<std::uint64_t>(c >> 64) % buckets_.size();
-  if (first == second) {
-    return {first};
-  }
-  return {first, second};
+std::size_t BucketLayout::bucket_of(std::uint32_t label) const {
+  return static_cast<std::uint64_t>(code(label)) % buckets_.size();
 }
 
 }  // namespace caracal::common::pir

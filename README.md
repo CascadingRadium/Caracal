@@ -14,7 +14,7 @@ can't see its data.
 - **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
 - **Two-process design:** the server holds named indexes and takes ingests
   over REST; the client serves search over REST and runs it over streaming RPC
-- **No accuracy tax:** private search, plain-search results
+- **Approximate search:** recall@10 of 0.84 on SIFT-1M and Deep1B-1M
 
 ## Quick start
 
@@ -71,22 +71,20 @@ On the client host, point the client at the server and pick a REST port:
 docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 <registry>/caracal-client
 ```
 
-## Two-choice batch PIR
+## One-bucket batch PIR
 
 Each search fetches the cluster lists nearest the query with batch PIR. The
 lists are spread over buckets and the client sends one PIR query to every
-bucket, so the server can't tell which lists it fetched. Caracal lays out the
-buckets with two-choice hashing rather than the usual cuckoo hashing:
+bucket, so the server can't tell which lists it fetched. Caracal stores each
+list in one hashed bucket rather than the usual cuckoo hashing's three:
 
-- **Two buckets per list:** cuckoo hashing stores each list in 3 buckets;
-  two-choice stores it in 2 and uses one bucket per probed list, a third less
-  PIR work
-- **Nearest lists first:** the client places the closest lists first and skips
-  a far list only when both its buckets are taken
+- **One bucket per list:** each list is stored once, and there is one bucket
+  per probed list, a third of cuckoo hashing's PIR work
+- **Nearest list wins:** when probed lists share a bucket, the client fetches
+  the nearest and skips the rest, about a third of the probed lists
 - **Nothing new leaked:** the server still gets one query per bucket
-- **Faster at about the same recall:** probing 1.23× more lists than cuckoo
-  hashing needs, latency drops 13% on SIFT-1M and 17% on Deep1B-1M, with
-  recall@10 0.918 vs 0.925 and 0.903 vs 0.905
+- **Lower recall:** the skipped lists cost accuracy; recall@10 is 0.84 on
+  SIFT-1M and Deep1B-1M, against 0.93 and 0.90 with cuckoo hashing
 
 Set the lists probed per query with a server flag:
 

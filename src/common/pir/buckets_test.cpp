@@ -30,16 +30,17 @@ void CheckLayout(const BucketLayout& layout) {
   }
   EXPECT(layout.capacity() == largest + 1);
 
+  std::size_t stored = 0;
   for (std::uint32_t s = 0; s < layout.num_labels(); ++s) {
-    const unsigned __int128 code = layout.code(s);
-    const std::size_t first = static_cast<std::uint64_t>(code) % buckets;
-    const std::size_t second = static_cast<std::uint64_t>(code >> 64) % buckets;
-    EXPECT(layout.candidates(s).size() == (first == second ? 1U : 2U));
-    for (std::size_t b = 0; b < buckets; ++b) {
-      EXPECT(std::ranges::binary_search(layout.bucket(b), s) ==
-             (b == first || b == second));
-    }
+    const std::size_t home =
+        static_cast<std::uint64_t>(layout.code(s)) % buckets;
+    EXPECT(layout.bucket_of(s) == home);
+    EXPECT(std::ranges::binary_search(layout.bucket(home), s));
   }
+  for (std::size_t b = 0; b < buckets; ++b) {
+    stored += layout.bucket(b).size();
+  }
+  EXPECT(stored == layout.num_labels());  // each label in exactly one bucket
 }
 
 void TestSiftShape() {
@@ -48,13 +49,8 @@ void TestSiftShape() {
   EXPECT(layout.batch_size() == 183);
   EXPECT(layout.num_buckets() == 183);  // one bucket per batch slot
   CheckLayout(layout);
-  std::size_t stored = 0;
-  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
-    stored += layout.bucket(b).size();
-  }
-  EXPECT(stored <= 2 * 33'334 && stored > 2 * 33'334 * 99 / 100);
-  std::printf("SIFT shape: %zu buckets, capacity %zu, %zu cells\n",
-              layout.num_buckets(), layout.capacity(), stored);
+  std::printf("SIFT shape: %zu buckets, capacity %zu\n", layout.num_buckets(),
+              layout.capacity());
 
   const BucketLayout again(33'334, 183);
   for (std::size_t b = 0; b < layout.num_buckets(); ++b) {

@@ -130,7 +130,7 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
   // Batch PIR may drop a list other than the nearest, a fresh draw each
   // search, so row 5 can take a few searches to come back first.
   client::rest::pb::SearchResponse ids;
-  for (int i = 0; i < 20 && (ids.ids_size() == 0 || ids.ids(0) != 5); ++i) {
+  for (int i = 0; i < 40 && (ids.ids_size() == 0 || ids.ids(0) != 5); ++i) {
     const Reply found =
         Call(search, "/api/index/search", SearchJson("v", values, 5, 10));
     EXPECT(found.status == kOk);

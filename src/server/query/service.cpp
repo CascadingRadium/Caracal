@@ -17,9 +17,8 @@ using server::pir::PirServer;
 
 namespace {
 
-// u = 1.23 sqrt(t): batch PIR drops some far lists, and probing 1.23x more
-// than sqrt(t) recovers the recall of fetching all sqrt(t) (measured on
-// SIFT-1M and Deep1B-1M).
+// u = 1.23 sqrt(t). Batch PIR keeps one list per bucket, so lists that share
+// a bucket with a nearer one are dropped (about a third of them).
 std::size_t DefaultNprobe(std::size_t num_lists) {
   const auto u = static_cast<std::size_t>(
       std::lround(1.23 * std::sqrt(static_cast<double>(num_lists))));

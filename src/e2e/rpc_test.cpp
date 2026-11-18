@@ -47,7 +47,7 @@ std::vector<std::float32_t> Row(const std::vector<std::float32_t>& values,
 // Batch PIR always fetches the list nearest the query but may drop a farther
 // one, a fresh draw each search, so a stored row can take a few searches to
 // come back first. Returns the first ID of the last search.
-constexpr int kTries = 20;
+constexpr int kTries = 40;
 
 std::uint32_t FirstHit(client::rpc::SearchClient& searcher,
                        const std::string& index,
