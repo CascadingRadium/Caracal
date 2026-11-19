@@ -14,7 +14,7 @@ can't see its data.
 - **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
 - **Two-process design:** the server holds named indexes and takes ingests
   over REST; the client serves search over REST and runs it over streaming RPC
-- **Approximate search:** recall@10 of 0.84 on SIFT-1M and Deep1B-1M
+- **Approximate search:** recall@10 of 0.86 on SIFT-1M and 0.85 on Deep1B-1M
 
 ## Quick start
 
@@ -76,24 +76,33 @@ docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT
 Each search fetches the cluster lists nearest the query with batch PIR. The
 lists are spread over buckets and the client sends one PIR query to every
 bucket, so the server can't tell which lists it fetched. Caracal stores each
-list in one hashed bucket rather than the usual cuckoo hashing's three:
+list in one bucket rather than the usual cuckoo hashing's three:
 
-- **One bucket per list:** each list is stored once, and there is one bucket
-  per probed list, a third of cuckoo hashing's PIR work
-- **Nearest list wins:** when probed lists share a bucket, the client fetches
-  the nearest and skips the rest, about a third of the probed lists
-- **Nothing new leaked:** the server still gets one query per bucket
-- **Lower recall:** the skipped lists cost accuracy; recall@10 is 0.84 on
-  SIFT-1M and Deep1B-1M, against 0.93 and 0.90 with cuckoo hashing
+- **One bucket per list:** each list is stored once, in round(√lists) buckets
+  of near-equal size, a third of cuckoo hashing's PIR work
+- **Neighbors kept apart:** each rebuild colors the lists' nearest-neighbor
+  graph, so lists close to each other land in different buckets
+- **Nearest list wins:** when probed lists still share a bucket, the client
+  fetches the nearest and skips the rest, about a quarter of the probed lists
+- **Shuffled per query:** the server renames buckets of equal size and
+  reorders the lists inside each bucket for every query
+- **Server learns nothing new:** it still gets one query per bucket
+- **Layout shows to the client:** a list's label names its bucket, so the
+  client learns which of its candidate lists share one; the code marks this
+  INSECURE-POC
+- **Lower recall:** the skipped lists cost accuracy; recall@10 is 0.86 on
+  SIFT-1M and 0.85 on Deep1B-1M, against 0.93 and 0.90 with cuckoo hashing
 
-Set the lists probed per query with a server flag:
+Set the candidate lists per query with a server flag:
 
 ```bash
 docker run -d -p 50051:50051 -p 8081:8081 -v caracal-data:/opt/caracal <registry>/caracal-server \
-  --nprobe=225 # 225 lists per query
+  --nprobe=225 # 225 candidate lists per query
 ```
 
-- `--nprobe`: lists probed per query; defaults to round(1.23·√lists)
+- `--nprobe`: candidate lists per query; defaults to the bucket count,
+  round(√lists). Each bucket still returns one list, so a larger value only
+  fills buckets that would otherwise return nothing
 
 ## Dependencies
 
