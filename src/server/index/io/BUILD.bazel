@@ -19,6 +19,7 @@ cc_library(
         ":index_format",
         "//src/common/io:bytes",
         "//src/server/index:cluster",
+        "//src/server/index:list_buckets",
     ],
 )
 
@@ -35,6 +36,7 @@ cc_library(
         "//src/common/quant",
         "//src/server/index:cluster",
         "//src/server/index:corpus",
+        "//src/server/index:list_buckets",
         "//src/server/index:pir_database",
     ],
 )

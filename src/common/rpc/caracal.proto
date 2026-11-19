@@ -61,6 +61,7 @@ message DatabaseInfo {
   uint64 num_lists = 3;
   uint64 nprobe = 4;
   uint64 pir_element_size = 5;
+  uint64 num_buckets = 6;
 }
 
 message HelloResponse {

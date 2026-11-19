@@ -8,10 +8,13 @@
 
 namespace caracal::server::testing {
 
-std::vector<Neighbor> ReferenceSearch(std::span<const index::Cluster> clusters,
-                                      const index::Corpus& corpus,
-                                      std::span<const std::float32_t> query,
-                                      std::size_t nprobe, std::size_t k) {
+namespace {
+
+std::vector<Neighbor> Search(std::span<const index::Cluster> clusters,
+                             const index::ListBuckets* buckets,
+                             const index::Corpus& corpus,
+                             std::span<const std::float32_t> query,
+                             std::size_t nprobe, std::size_t k) {
   if (query.size() != corpus.dims()) {
     throw std::invalid_argument("query size must equal dims");
   }
@@ -32,6 +35,15 @@ std::vector<Neighbor> ReferenceSearch(std::span<const index::Cluster> clusters,
                       return dist[a] != dist[b] ? dist[a] < dist[b] : a < b;
                     });
   order.resize(nprobe);
+  if (buckets != nullptr) {
+    std::vector<bool> taken(buckets->layout().num_buckets(), false);
+    std::erase_if(order, [&](std::size_t list_id) {
+      const std::uint32_t bucket = buckets->bucket_of()[list_id];
+      const bool drop = taken[bucket];
+      taken[bucket] = true;
+      return drop;
+    });
+  }
 
   std::vector<Neighbor> candidates;
   for (const std::size_t list_id : order) {
@@ -48,6 +60,26 @@ std::vector<Neighbor> ReferenceSearch(std::span<const index::Cluster> clusters,
                     });
   candidates.resize(keep);
   return candidates;
+}
+
+}  // namespace
+
+std::vector<Neighbor> ReferenceSearch(std::span<const index::Cluster> clusters,
+                                      const index::Corpus& corpus,
+                                      std::span<const std::float32_t> query,
+                                      std::size_t nprobe, std::size_t k) {
+  return Search(clusters, nullptr, corpus, query, nprobe, k);
+}
+
+std::vector<Neighbor> ReferenceSearch(std::span<const index::Cluster> clusters,
+                                      const index::ListBuckets& buckets,
+                                      const index::Corpus& corpus,
+                                      std::span<const std::float32_t> query,
+                                      std::size_t nprobe, std::size_t k) {
+  if (buckets.layout().num_lists() != clusters.size()) {
+    throw std::invalid_argument("buckets are for another list count");
+  }
+  return Search(clusters, &buckets, corpus, query, nprobe, k);
 }
 
 }  // namespace caracal::server::testing

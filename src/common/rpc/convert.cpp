@@ -116,6 +116,7 @@ void Encode(const DatabaseInfo& r, pb::Response& out) {
   m.set_dims(r.dims);
   m.set_num_vectors(r.num_vectors);
   m.set_num_lists(r.num_lists);
+  m.set_num_buckets(r.num_buckets);
   m.set_nprobe(r.nprobe);
   m.set_pir_element_size(r.pir_element_size);
 }
@@ -208,6 +209,7 @@ Response FromProto(const pb::Response& response) {
       return DatabaseInfo{.dims = m.dims(),
                           .num_vectors = m.num_vectors(),
                           .num_lists = m.num_lists(),
+                          .num_buckets = m.num_buckets(),
                           .nprobe = m.nprobe(),
                           .pir_element_size = m.pir_element_size()};
     }

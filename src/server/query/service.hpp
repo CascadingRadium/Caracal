@@ -38,7 +38,7 @@ class QueryService {
       const snapshot::Snapshot& snapshot, const server::he::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
   [[nodiscard]] common::pir::PirParams pir_params() const;
-  [[nodiscard]] const common::pir::BucketLayout& buckets() const;
+  [[nodiscard]] const common::pir::BucketLayout& buckets() const noexcept;
   [[nodiscard]] common::pir::PirParams bucket_pir_params() const;
   [[nodiscard]] std::vector<server::pir::Answer> FetchLists(
       const server::pir::PirServer& pir, const snapshot::Snapshot& snapshot,
@@ -53,13 +53,12 @@ class QueryService {
   [[nodiscard]] std::size_t nprobe() const noexcept { return nprobe_; }
 
  private:
-  QueryService(snapshot::IndexHandle handle, QueryServiceOptions options);
+  QueryService(snapshot::IndexHandle handle, std::optional<std::size_t> nprobe);
 
   snapshot::IndexHandle handle_;
   query::IndexShape shape_;
   std::size_t nprobe_;
   std::optional<common::pir::PirParams> pir_params_;
-  std::optional<common::pir::BucketLayout> buckets_;
 };
 
 }  // namespace caracal::server::query

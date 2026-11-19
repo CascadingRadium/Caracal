@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/common/quant/quantizer.hpp"
+#include "src/server/snapshot/shuffle.hpp"
 
 namespace caracal::server::snapshot {
 
@@ -30,11 +31,14 @@ IndexHandle::IndexHandle(const std::filesystem::path& path)
 }
 
 Snapshot IndexHandle::NewSnapshot() const {
-  std::vector<std::uint32_t> perm(index_->num_lists());
-  std::iota(perm.begin(), perm.end(), std::uint32_t{0});
   common::util::AesCtrRng rng;
-  std::shuffle(perm.begin(), perm.end(), rng);
-  return Snapshot(index_, quantized_, std::move(perm));
+  std::vector<std::uint32_t> shuffled_to_real =
+      ShuffleWithinBuckets(index_->buckets(), rng);
+  std::vector<std::uint32_t> row_labels(index_->num_lists());
+  std::iota(row_labels.begin(), row_labels.end(), std::uint32_t{0});
+  std::shuffle(row_labels.begin(), row_labels.end(), rng);
+  return Snapshot(index_, quantized_, std::move(shuffled_to_real),
+                  std::move(row_labels));
 }
 
 }  // namespace caracal::server::snapshot

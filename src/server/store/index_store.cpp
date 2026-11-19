@@ -17,6 +17,7 @@
 #include "src/server/index/import.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/index/list_buckets.hpp"
 
 namespace caracal::server::store {
 
@@ -252,12 +253,15 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
                                        .max_iterations = kRebuildIterations})
                             .fit(corpus);
   const auto temp = entry->dir / kIndexTemp;
-  index::WriteIndex(temp, clusters, corpus, *quantizer_);
+  const index::ListBuckets buckets = index::AssignBuckets(clusters);
+  index::WriteIndex(temp, clusters, buckets, corpus, *quantizer_);
   Sync(temp, O_RDONLY);
   std::filesystem::rename(temp, entry->dir / kIndexFile);
   Sync(entry->dir / "index", O_RDONLY | O_DIRECTORY);
   Notify(name);
-  return {.num_vectors = corpus.size(), .num_lists = clusters.size()};
+  return {.num_vectors = corpus.size(),
+          .num_lists = clusters.size(),
+          .num_buckets = buckets.layout().num_buckets()};
 }
 
 void IndexStore::Delete(const std::string& name) {

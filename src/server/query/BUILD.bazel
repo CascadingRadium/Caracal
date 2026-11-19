@@ -27,9 +27,7 @@ cc_library(
     srcs = ["service.cpp"],
     hdrs = ["service.hpp"],
     copts = CARACAL_COPTS,
-    # std::sqrt / std::lround in DefaultNprobe (libm); .bazelrc's static
-    # libstdc++ link line does not pull libm in on its own.
-    linkopts = ["-lm"] + CARACAL_OPENMP_LINKOPTS,
+    linkopts = CARACAL_OPENMP_LINKOPTS,
     deps = [
         ":query",
         "//src/common/pir:buckets",

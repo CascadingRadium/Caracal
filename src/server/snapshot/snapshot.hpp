@@ -32,7 +32,8 @@ class Snapshot {
  public:
   Snapshot(std::shared_ptr<const index::Index> index,
            std::shared_ptr<const QuantizedCentroids> quantized,
-           std::vector<std::uint32_t> shuffled_to_real);
+           std::vector<std::uint32_t> shuffled_to_real,
+           std::vector<std::uint32_t> row_labels);
 
   [[nodiscard]] query::IndexShape shape() const noexcept {
     return index_->shape();
@@ -43,8 +44,7 @@ class Snapshot {
   [[nodiscard]] std::optional<common::pir::PirParams> pir_params() const;
   [[nodiscard]] server::pir::Answer pir_select_bucket(
       const server::pir::PirServer& pir,
-      const common::pir::EncodedSelector& selector,
-      std::span<const std::uint32_t> bucket_labels) const;
+      const common::pir::EncodedSelector& selector, std::size_t bucket) const;
 
  private:
   [[nodiscard]] std::size_t num_lists() const noexcept {
@@ -54,7 +54,7 @@ class Snapshot {
   std::shared_ptr<const index::Index> index_;
   std::shared_ptr<const QuantizedCentroids> quantized_;
   std::vector<std::uint32_t> shuffled_to_real_;
-  std::vector<std::uint32_t> real_to_shuffled_;
+  std::vector<std::uint32_t> row_labels_;
 };
 
 }  // namespace caracal::server::snapshot

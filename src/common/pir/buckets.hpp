@@ -2,40 +2,31 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <span>
-#include <vector>
 
 namespace caracal::common::pir {
 
-// Batch PIR's buckets, built from public values only, so both sides build the
-// same layout: one bucket per batch slot, and each label listed in the one
-// bucket its code hashes to. Labels in a batch can share a bucket; the client
-// keeps the nearest of them (client/pir/bucket_placement).
 class BucketLayout {
  public:
-  BucketLayout(std::size_t num_labels, std::size_t batch_size);
+  BucketLayout(std::size_t num_lists, std::size_t num_buckets);
 
-  [[nodiscard]] std::size_t num_labels() const noexcept {
-    return codes_.size();
-  }
-  [[nodiscard]] std::size_t batch_size() const noexcept {
-    return buckets_.size();
-  }
+  [[nodiscard]] std::size_t num_lists() const noexcept { return num_lists_; }
   [[nodiscard]] std::size_t num_buckets() const noexcept {
-    return buckets_.size();
+    return num_buckets_;
   }
-  [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
-  [[nodiscard]] std::span<const std::uint32_t> bucket(std::size_t b) const;
-  [[nodiscard]] std::size_t padding_cell(std::size_t b) const;
-  [[nodiscard]] std::size_t cell(std::size_t b, std::uint32_t label) const;
-  [[nodiscard]] unsigned __int128 code(std::uint32_t label) const;
-  // The bucket that lists `label`.
+  [[nodiscard]] std::size_t capacity() const noexcept {
+    return bucket_size(0) + 1;
+  }
+  [[nodiscard]] std::size_t bucket_size(std::size_t bucket) const;
+  [[nodiscard]] std::size_t padding_cell(std::size_t bucket) const {
+    return bucket_size(bucket);
+  }
+  [[nodiscard]] std::uint32_t label(std::size_t bucket, std::size_t cell) const;
   [[nodiscard]] std::size_t bucket_of(std::uint32_t label) const;
+  [[nodiscard]] std::size_t cell_of(std::uint32_t label) const;
 
  private:
-  std::vector<unsigned __int128> codes_;
-  std::vector<std::vector<std::uint32_t>> buckets_;
-  std::size_t capacity_ = 0;
+  std::size_t num_lists_;
+  std::size_t num_buckets_;
 };
 
 }  // namespace caracal::common::pir

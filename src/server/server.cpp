@@ -192,7 +192,6 @@ Response Server::Handle(const SelectClustersRequest& r) {
     (void)common::mpc::RevealTo(session, winners.ids, common::mpc::kClientRank,
                                 bits);
     query.selected = true;
-    query.nprobe = nprobe;
   };
   return SelectClustersResponse{rows};
 }
@@ -206,12 +205,7 @@ Response Server::Handle(const FetchListsRequest& r) {
   if (!q.list_shares.empty()) {
     throw std::runtime_error("FetchLists already ran in this query");
   }
-  const common::pir::BucketLayout& layout = service_.buckets();
-  if (q.nprobe > layout.batch_size()) {
-    throw std::runtime_error(
-        "FetchLists: more lists selected than the batch PIR buckets hold");
-  }
-  if (r.selectors.size() != layout.num_buckets()) {
+  if (r.selectors.size() != service_.buckets().num_buckets()) {
     throw std::runtime_error("FetchLists needs one selector per bucket");
   }
   std::vector<common::pir::EncodedSelector> selectors;
@@ -286,6 +280,7 @@ Response Server::Handle(const InfoRequest&) {
   DatabaseInfo info{.dims = service_.dims(),
                     .num_vectors = service_.num_vectors(),
                     .num_lists = service_.num_lists(),
+                    .num_buckets = service_.buckets().num_buckets(),
                     .nprobe = service_.nprobe()};
   try {
     info.pir_element_size = service_.pir_params().element_coeffs;

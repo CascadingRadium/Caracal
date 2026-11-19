@@ -1,7 +1,6 @@
 #include "src/server/query/service.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -15,29 +14,14 @@ using server::he::HeServer;
 using server::pir::Answer;
 using server::pir::PirServer;
 
-namespace {
-
-// u = 1.23 sqrt(t). Batch PIR keeps one list per bucket, so lists that share
-// a bucket with a nearer one are dropped (about a third of them).
-std::size_t DefaultNprobe(std::size_t num_lists) {
-  const auto u = static_cast<std::size_t>(
-      std::lround(1.23 * std::sqrt(static_cast<double>(num_lists))));
-  return std::max<std::size_t>(u, 1);
-}
-
-}  // namespace
-
 QueryService::QueryService(snapshot::IndexHandle handle,
-                           QueryServiceOptions options)
+                           std::optional<std::size_t> nprobe)
     : handle_(std::move(handle)) {
   const snapshot::Snapshot snap = handle_.NewSnapshot();
   shape_ = snap.shape();
-  nprobe_ = std::min(options.nprobe.value_or(DefaultNprobe(shape_.num_lists)),
+  nprobe_ = std::min(nprobe.value_or(handle_.layout().num_buckets()),
                      shape_.num_lists);
   pir_params_ = snap.pir_params();
-  if (pir_params_.has_value()) {
-    buckets_.emplace(shape_.num_lists, nprobe_);
-  }
 }
 
 QueryService QueryService::Open(const std::filesystem::path& path,
@@ -46,15 +30,11 @@ QueryService QueryService::Open(const std::filesystem::path& path,
     throw std::invalid_argument("QueryService: nprobe must be > 0");
   }
   snapshot::IndexHandle handle(path);
-  return QueryService(std::move(handle), options);
+  return QueryService(std::move(handle), options.nprobe);
 }
 
-const common::pir::BucketLayout& QueryService::buckets() const {
-  if (!buckets_.has_value()) {
-    throw std::invalid_argument(
-        "QueryService: the index does not fit the PIR layout");
-  }
-  return *buckets_;
+const common::pir::BucketLayout& QueryService::buckets() const noexcept {
+  return handle_.layout();
 }
 
 common::pir::PirParams QueryService::bucket_pir_params() const {
@@ -98,8 +78,7 @@ std::vector<Answer> QueryService::FetchLists(
 #pragma omp parallel for schedule(dynamic, 1)
   for (std::size_t b = 0; b < selectors.size(); ++b) {
     try {
-      answers[b] =
-          snapshot.pir_select_bucket(pir, selectors[b], layout.bucket(b));
+      answers[b] = snapshot.pir_select_bucket(pir, selectors[b], b);
     } catch (...) {
 #pragma omp critical(caracal_fetch_error)
       if (!error) {

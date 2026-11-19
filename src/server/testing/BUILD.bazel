@@ -12,6 +12,7 @@ cc_library(
         "//src/common/io:read_io",
         "//src/server/index:cluster",
         "//src/server/index:corpus",
+        "//src/server/index:list_buckets",
         "//src/server/index/io:index_read",
     ],
 )
@@ -26,6 +27,7 @@ cc_library(
         "//src/common/util:distance",
         "//src/server/index:cluster",
         "//src/server/index:corpus",
+        "//src/server/index:list_buckets",
     ],
 )
 

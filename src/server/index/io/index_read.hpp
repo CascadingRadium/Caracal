@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/server/index/cluster.hpp"
+#include "src/server/index/list_buckets.hpp"
 
 namespace caracal::server::index {
 
@@ -18,6 +19,7 @@ struct PirSection {
 
 struct ParsedIndex {
   std::vector<Cluster> clusters;
+  ListBuckets buckets;
   std::size_t dims = 0;
   std::size_t vectors_offset = 0;
   std::span<const std::uint32_t> ids;

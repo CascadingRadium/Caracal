@@ -127,15 +127,10 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
   EXPECT(rebuilt.status == kOk && rebuilt.body.empty());
   EXPECT(Call(admin, "/api/index/rebuild", IndexJson("nope")).status == 404);
 
-  // Batch PIR may drop a list other than the nearest, a fresh draw each
-  // search, so row 5 can take a few searches to come back first.
-  client::rest::pb::SearchResponse ids;
-  for (int i = 0; i < 40 && (ids.ids_size() == 0 || ids.ids(0) != 5); ++i) {
-    const Reply found =
-        Call(search, "/api/index/search", SearchJson("v", values, 5, 10));
-    EXPECT(found.status == kOk);
-    ids = Parse<client::rest::pb::SearchResponse>(found);
-  }
+  const Reply found =
+      Call(search, "/api/index/search", SearchJson("v", values, 5, 10));
+  EXPECT(found.status == kOk);
+  const auto ids = Parse<client::rest::pb::SearchResponse>(found);
   EXPECT(ids.ids_size() == 10 && ids.ids(0) == 5);
   EXPECT(Call(search, "/api/index/search", SearchJson("nope", values, 5, 10))
              .status == 404);

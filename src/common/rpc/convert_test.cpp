@@ -65,10 +65,12 @@ void TestResponses() {
       RoundTrip<DatabaseInfo>(DatabaseInfo{.dims = 128,
                                            .num_vectors = 1000000,
                                            .num_lists = 33334,
+                                           .num_buckets = 182,
                                            .nprobe = 183,
                                            .pir_element_size = 3});
   EXPECT(info.dims == 128 && info.num_vectors == 1000000);
   EXPECT(info.num_lists == 33334 && info.nprobe == 183);
+  EXPECT(info.num_buckets == 182);
   EXPECT(info.pir_element_size == 3);
 
   const CentroidDistancesResponse centroid{.ciphertexts = {{1, 2}, {3}},

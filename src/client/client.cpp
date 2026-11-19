@@ -87,7 +87,7 @@ void Client::Hello() {
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
-  common::pir::BucketLayout buckets(info.num_lists, info.nprobe);
+  common::pir::BucketLayout buckets(info.num_lists, info.num_buckets);
   const common::pir::PirParams params{.num_elements = buckets.capacity(),
                                       .element_coeffs = info.pir_element_size};
   auto pir = std::make_unique<PirClient>(params, *pir_he_[0], *pir_he_[1]);
@@ -124,7 +124,7 @@ std::vector<std::vector<std::uint32_t>> Client::FetchLists(
     try {
       const std::size_t cell = placed[b] == kNoLabel
                                    ? layout.padding_cell(b)
-                                   : layout.cell(b, placed[b]);
+                                   : layout.cell_of(placed[b]);
       request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
     } catch (...) {
 #pragma omp critical(caracal_fetch_error)
@@ -268,7 +268,6 @@ std::vector<std::uint32_t> Client::PrivateSearch(
   if (!info_.has_value()) {
     throw std::logic_error("Client::PrivateSearch: call Hello first");
   }
-  // Opt-in per-stage timing on stderr, for benchmarks.
   static const bool log_stages = std::getenv("CARACAL_LOG_STAGES") != nullptr;
   using Clock = std::chrono::steady_clock;
   std::array<Clock::time_point, 5> at;

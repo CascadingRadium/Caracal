@@ -29,6 +29,7 @@ class IndexConflict : public std::runtime_error {
 struct RebuildResult {
   std::size_t num_vectors;
   std::size_t num_lists;
+  std::size_t num_buckets;
 };
 
 class IndexStore {

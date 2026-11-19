@@ -42,6 +42,7 @@ struct Layout {
   std::size_t centroids = 0;
   std::size_t sizes = 0;
   std::size_t ids = 0;
+  std::size_t buckets = 0;
   std::size_t pir_header = 0;
   std::size_t pir_words = 0;
   std::size_t pir_word_count = 0;
@@ -62,7 +63,9 @@ inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
   layout.sizes = CheckedAdd(
       layout.centroids, CheckedMul(CheckedMul(nc, d), sizeof(std::float32_t)));
   layout.ids = CheckedAdd(layout.sizes, CheckedMul(nc, sizeof(U32)));
-  layout.pir_header = CheckedAdd(layout.ids, CheckedMul(n, sizeof(U32)));
+  layout.buckets = CheckedAdd(layout.ids, CheckedMul(n, sizeof(U32)));
+  layout.pir_header = CheckedAdd(
+      layout.buckets, CheckedAdd(sizeof(U32), CheckedMul(nc, sizeof(U32))));
   const std::size_t header_end =
       CheckedAdd(layout.pir_header,
                  3 * sizeof(U32) + CheckedMul(pir.num_moduli, sizeof(U64)));

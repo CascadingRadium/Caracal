@@ -33,7 +33,6 @@ struct PendingQuery {
   std::vector<std::uint32_t> centroid_distance_shares = {};
   std::vector<std::uint32_t> labels = {};
   bool selected = false;
-  std::size_t nprobe = 0;
   std::vector<std::vector<std::uint32_t>> list_shares = {};
   bool nearest_done = false;
 };

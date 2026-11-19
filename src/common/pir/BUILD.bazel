@@ -37,17 +37,14 @@ cc_test(
     ],
 )
 
-# Batch PIR's buckets: which labels each bucket lists, from public values only
-# (both sides build the same layout), one hashed bucket per label.
+# Batch PIR's buckets: the public layout of list labels in buckets (label s
+# sits in bucket s mod B, cell s / B), from public values only, so both sides
+# build the same one.
 cc_library(
     name = "buckets",
     srcs = ["buckets.cpp"],
     hdrs = ["buckets.hpp"],
     copts = CARACAL_COPTS,
-    # yacl's crypto pulls in libm symbols; .bazelrc's static libstdc++ link
-    # line does not pull libm in on its own.
-    linkopts = ["-lm"],
-    deps = ["@yacl//yacl/crypto/block_cipher:symmetric_crypto"],
 )
 
 cc_test(
@@ -55,7 +52,7 @@ cc_test(
     srcs = ["buckets_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",
         ":buckets",
+        "//src/testing:check",
     ],
 )

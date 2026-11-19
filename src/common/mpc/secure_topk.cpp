@@ -379,11 +379,7 @@ SharedPairs SecureTopK::ApproxTopK(const SharedPairs& mine, std::size_t k,
     throw std::invalid_argument(
         "SecureTopK::ApproxTopK: need 1 <= k <= num_bins <= item count");
   }
-  SharedPairs winners = BinMin(mine, num_bins);
-  if (num_bins > k) {
-    winners = ExactTopK(winners, k);
-  }
-  return winners;
+  return ExactTopK(BinMin(mine, num_bins), k);
 }
 
 SharedPairs SecureTopK::ExactTopK(const SharedPairs& mine, std::size_t k) {

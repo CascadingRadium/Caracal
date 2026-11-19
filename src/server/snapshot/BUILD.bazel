@@ -8,6 +8,7 @@ cc_library(
     hdrs = ["snapshot.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/common/pir:buckets",
         "//src/server/he",
         "//src/server/pir",
         "//src/server/index",
@@ -24,10 +25,40 @@ cc_library(
     hdrs = ["index_handle.hpp"],
     copts = CARACAL_COPTS,
     deps = [
+        ":shuffle",
         ":snapshot",
         "//src/common/io:read_io",
+        "//src/common/pir:buckets",
         "//src/common/quant",
         "//src/common/util:random",
         "//src/server/index",
+    ],
+)
+
+# The per-query relabeling of lists: a fresh permutation of buckets within
+# each size class and of lists within each bucket, so a label's bucket is the
+# public layout's while the list behind it changes every query.
+cc_library(
+    name = "shuffle",
+    srcs = ["shuffle.cpp"],
+    hdrs = ["shuffle.hpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        "//src/common/pir:buckets",
+        "//src/common/util:random",
+        "//src/server/index:list_buckets",
+    ],
+)
+
+cc_test(
+    name = "shuffle_test",
+    srcs = ["shuffle_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":shuffle",
+        "//src/common/pir:buckets",
+        "//src/common/util:random",
+        "//src/server/index:list_buckets",
+        "//src/testing:check",
     ],
 )

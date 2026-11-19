@@ -144,11 +144,14 @@ void CheckBinMin(const Vec& values, std::size_t num_bins) {
   const Result got = RunApprox(values, Iota(values.size()), num_bins, num_bins);
   const Vec want = PlainBinMin(values, num_bins);
   EXPECT(got.values.size() == num_bins && got.ids.size() == num_bins);
-  for (std::size_t b = 0; b < num_bins; ++b) {
-    EXPECT(got.values[b] == want[b]);
-    EXPECT(got.ids[b] < values.size());
-    EXPECT(got.ids[b] % num_bins == b);
-    EXPECT(values[got.ids[b]] == want[b]);
+  EXPECT(got.values == PlainTopK(want, num_bins));
+  std::set<std::size_t> bins;
+  for (std::size_t i = 0; i < num_bins; ++i) {
+    EXPECT(got.ids[i] < values.size());
+    const std::size_t bin = got.ids[i] % num_bins;
+    EXPECT(bins.insert(bin).second);
+    EXPECT(values[got.ids[i]] == want[bin]);
+    EXPECT(got.values[i] == want[bin]);
   }
 }
 
@@ -183,6 +186,13 @@ void TestApproxTopK() {
 void TestApproxTopKWithOneBinPerItemIsExact() {
   const Vec values = RandomValues(120, kBelow, 60);
   EXPECT(RunApprox(values, Iota(120), 10, 120).values == PlainTopK(values, 10));
+}
+
+void TestApproxTopKRanksWhenBinsEqualK() {
+  const Vec values = RandomValues(96, kBelow, 61);
+  const Result got = RunApprox(values, Iota(96), 12, 12);
+  EXPECT(got.values == PlainTopK(PlainBinMin(values, 12), 12));
+  EXPECT(std::ranges::is_sorted(got.values));
 }
 
 void CheckExactTopK(const Vec& values, const Vec& ids, std::size_t k,
@@ -342,6 +352,7 @@ int main() {
   TestBinMinTiesAndExtremes();
   TestApproxTopK();
   TestApproxTopKWithOneBinPerItemIsExact();
+  TestApproxTopKRanksWhenBinsEqualK();
   TestExactShapes();
   TestExactTiesAndExtremes();
   TestExactArbitraryIds();

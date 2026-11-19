@@ -5,11 +5,13 @@
 
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
+#include "src/server/index/list_buckets.hpp"
 
 namespace caracal::server::testing {
 
 struct IndexContents {
   std::vector<index::Cluster> clusters;
+  index::ListBuckets buckets;
   index::Corpus corpus;
 };
 

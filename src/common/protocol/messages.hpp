@@ -45,6 +45,7 @@ struct DatabaseInfo {
   std::size_t dims = 0;
   std::size_t num_vectors = 0;
   std::size_t num_lists = 0;
+  std::size_t num_buckets = 0;
   std::size_t nprobe = 0;
   std::size_t pir_element_size = 0;
 };
@@ -75,10 +76,9 @@ struct NearestPointsResponse {
   std::size_t points = 0;
 };
 
-using Response =
-    std::variant<DatabaseInfo, HelloResponse, BeginQueryResponse,
-                 EndQueryResponse,
-                 CentroidDistancesResponse, SelectClustersResponse,
-                 FetchListsResponse, NearestPointsResponse, ErrorResponse>;
+using Response = std::variant<DatabaseInfo, HelloResponse, BeginQueryResponse,
+                              EndQueryResponse, CentroidDistancesResponse,
+                              SelectClustersResponse, FetchListsResponse,
+                              NearestPointsResponse, ErrorResponse>;
 
 }  // namespace caracal::common::protocol

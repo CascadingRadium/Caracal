@@ -10,6 +10,7 @@ cc_library(
     deps = [
         ":cluster",
         ":corpus",
+        ":list_buckets",
         ":pir_database",
         "//src/common/io:bytes",
         "//src/common/io:read_io",
@@ -50,6 +51,7 @@ cc_test(
         ":corpus",
         ":index",
         ":kmeans",
+        ":list_buckets",
         ":pir_database",
         "//src/server/testing:index_contents",
         "//src/server/testing:reference_search",
@@ -141,6 +143,60 @@ cc_library(
         ":corpus",
         "//src/common/pir:pack_layout",
         "//src/common/util:distance",
+    ],
+)
+
+# Each list's num_buckets nearest list centroids (itself first): row i stands
+# in for a query that lands near list i.
+cc_library(
+    name = "list_knn",
+    srcs = ["list_knn.cpp"],
+    hdrs = ["list_knn.hpp"],
+    copts = CARACAL_COPTS,
+    linkopts = CARACAL_OPENMP_LINKOPTS,
+    deps = [":cluster"],
+)
+
+cc_test(
+    name = "list_knn_test",
+    srcs = ["list_knn_test.cpp"],
+    copts = CARACAL_COPTS,
+    linkopts = ["-lm"],
+    deps = [
+        ":cluster",
+        ":list_knn",
+        "//src/testing:check",
+    ],
+)
+
+# Which batch-PIR bucket each list sits in: a coloring of the list_knn table
+# (one-pass greedy, then rank-weighted swaps) that keeps each row's lists in
+# distinct buckets where it can, and fills every bucket to the public layout's
+# size.
+cc_library(
+    name = "list_buckets",
+    srcs = ["list_buckets.cpp"],
+    hdrs = ["list_buckets.hpp"],
+    copts = CARACAL_COPTS,
+    # std::sqrt / std::lround in DefaultNumBuckets (libm); .bazelrc's static
+    # libstdc++ link line does not pull libm in on its own.
+    linkopts = ["-lm"],
+    deps = [
+        ":cluster",
+        ":list_knn",
+        "//src/common/pir:buckets",
+    ],
+)
+
+cc_test(
+    name = "list_buckets_test",
+    srcs = ["list_buckets_test.cpp"],
+    copts = CARACAL_COPTS,
+    deps = [
+        ":cluster",
+        ":list_buckets",
+        ":list_knn",
+        "//src/testing:check",
     ],
 )
 

@@ -20,11 +20,13 @@ namespace {
 Corpus OpenCorpus(const std::filesystem::path& path,
                   const common::quant::Quantizer& quantizer,
                   std::vector<Cluster>& clusters,
+                  std::optional<ListBuckets>& buckets,
                   std::optional<PirDatabase>& pir,
                   std::optional<PirDatabase>& pir_padding) {
   common::io::ReadIO file(path);
   ParsedIndex parsed = ReadIndex(file.bytes());
   clusters = std::move(parsed.clusters);
+  buckets.emplace(std::move(parsed.buckets));
   const PirSection& section = parsed.pir;
   if (section.element_coeffs != 0) {
     if (section.poly_degree != common::pir::kPirPolyDegree ||
@@ -62,7 +64,8 @@ Corpus OpenCorpus(const std::filesystem::path& path,
 
 Index::Index(const std::filesystem::path& path)
     : quantizer_(common::quant::MakeQuantizer()),
-      corpus_(OpenCorpus(path, *quantizer_, clusters_, pir_, pir_padding_)) {}
+      corpus_(OpenCorpus(path, *quantizer_, clusters_, buckets_, pir_,
+                         pir_padding_)) {}
 
 const Cluster& Index::at(std::size_t list_id) const {
   if (list_id >= clusters_.size()) {

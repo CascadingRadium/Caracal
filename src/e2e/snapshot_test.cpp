@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <thread>
@@ -18,6 +19,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/index/list_buckets.hpp"
 #include "src/server/query/query.hpp"
 #include "src/server/snapshot/index_handle.hpp"
 #include "src/server/testing/index_contents.hpp"
@@ -43,9 +45,11 @@ std::filesystem::path BuildIndexFile(std::size_t dims = kDims,
   const auto table_values = testing::UniformTable(dims, num_vecs);
   const server::index::Corpus table =
       server::testing::TempCorpus(dims, table_values);
-  server::index::WriteIndex(
-      path, server::index::KMeans({.num_clusters = num_lists}).fit(table),
-      table, *common::quant::MakeQuantizer());
+  const auto clusters =
+      server::index::KMeans({.num_clusters = num_lists}).fit(table);
+  server::index::WriteIndex(path, clusters,
+                            server::index::AssignBuckets(clusters), table,
+                            *common::quant::MakeQuantizer());
   return path;
 }
 
@@ -154,6 +158,50 @@ void TestEachSnapshotShufflesTheLists() {
       std::ranges::any_of(perms, [&](const auto& p) { return p != identity; }));
 }
 
+void TestLabelsKeepBucketsTogether() {
+  const auto path = BuildIndexFile();
+  const IndexHandle handle(path);
+  const auto contents = server::testing::ReadIndexContents(path);
+  const auto centroids = QuantizedCentroids(path);
+  const common::pir::BucketLayout& layout = handle.layout();
+  EXPECT(layout.num_lists() == kLists);
+  EXPECT(layout.num_buckets() == 4);
+  Prober prober;
+  std::set<std::vector<std::uint32_t>> label_orders;
+  std::set<std::vector<std::size_t>> list_of_labels;
+  for (int trial = 0; trial < 6; ++trial) {
+    const Snapshot snap = handle.NewSnapshot();
+    std::vector<std::uint32_t> label_of(kLists);
+    std::vector<std::uint32_t> labels;
+    for (std::size_t real = 0; real < kLists; ++real) {
+      const auto result =
+          prober.Evaluate(snap, prober.Encrypt(centroids[real]));
+      const auto dist = prober.Distances(result, centroids[real]);
+      const auto row = static_cast<std::size_t>(std::ranges::min_element(dist) -
+                                                dist.begin());
+      EXPECT(dist[row] <= 2);
+      label_of[real] = result.labels[row];
+      if (real == 0) {
+        labels = result.labels;
+      }
+    }
+    label_orders.insert(labels);
+    std::vector<std::size_t> real_bucket_of_fake(layout.num_buckets(), kLists);
+    std::vector<std::size_t> list_of_label(kLists);
+    for (std::size_t real = 0; real < kLists; ++real) {
+      const std::size_t fake = layout.bucket_of(label_of[real]);
+      const std::size_t bucket = contents.buckets.bucket_of()[real];
+      EXPECT(real_bucket_of_fake[fake] == kLists ||
+             real_bucket_of_fake[fake] == bucket);
+      real_bucket_of_fake[fake] = bucket;
+      list_of_label[label_of[real]] = real;
+    }
+    list_of_labels.insert(list_of_label);
+  }
+  EXPECT(label_orders.size() > 1);
+  EXPECT(list_of_labels.size() > 1);
+}
+
 void TestEncryptedCentroidDistancesReconstruct() {
   const auto path = BuildIndexFile();
   const IndexHandle handle(path);
@@ -169,8 +217,10 @@ void TestEncryptedCentroidDistancesReconstruct() {
     EXPECT(result.for_client.size() == 1);
     EXPECT(result.labels.size() == kLists &&
            result.server_shares.size() == kLists);
+    auto labels = result.labels;
+    std::ranges::sort(labels);
     for (std::size_t s = 0; s < kLists; ++s) {
-      EXPECT(result.labels[s] == s);
+      EXPECT(labels[s] == s);
     }
 
     auto got = prober.Distances(result, q8);
@@ -236,6 +286,7 @@ void TestConcurrentSnapshots() {
 
 int main() {
   TestEachSnapshotShufflesTheLists();
+  TestLabelsKeepBucketsTogether();
   TestEncryptedCentroidDistancesReconstruct();
   TestSnapshotOutlivesHandle();
   TestPirOnlyForIndexesThatFitTheLayout();

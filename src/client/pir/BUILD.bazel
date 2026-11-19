@@ -17,7 +17,7 @@ cc_library(
     ],
 )
 
-# Places the selected labels in buckets; the nearest label wins each bucket.
+# Keeps the best-ranked selected label in each bucket.
 cc_library(
     name = "bucket_placement",
     srcs = ["bucket_placement.cpp"],

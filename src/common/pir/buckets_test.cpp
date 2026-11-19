@@ -1,91 +1,93 @@
 #include "src/common/pir/buckets.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
+#include <limits>
 #include <stdexcept>
+#include <vector>
 
 #include "src/testing/check.hpp"
 
 namespace {
 
+using caracal::common::pir::BucketLayout;
 using caracal::testing::Throws;
 
-using caracal::common::pir::BucketLayout;
+void CheckLayout(std::size_t num_lists, std::size_t num_buckets) {
+  const BucketLayout layout(num_lists, num_buckets);
+  EXPECT(layout.num_lists() == num_lists);
+  EXPECT(layout.num_buckets() == num_buckets);
 
-void CheckLayout(const BucketLayout& layout) {
-  const std::size_t buckets = layout.num_buckets();
+  std::vector<int> seen(num_lists, 0);
+  std::size_t total = 0;
   std::size_t largest = 0;
-  for (std::size_t b = 0; b < buckets; ++b) {
-    const auto labels = layout.bucket(b);
-    EXPECT(std::ranges::adjacent_find(labels, std::ranges::greater_equal{}) ==
-           labels.end());
-    EXPECT(layout.padding_cell(b) == labels.size());
-    for (std::size_t c = 0; c < labels.size(); ++c) {
-      EXPECT(layout.cell(b, labels[c]) == c);
+  for (std::size_t b = 0; b < num_buckets; ++b) {
+    const std::size_t size = layout.bucket_size(b);
+    EXPECT(layout.padding_cell(b) == size);
+    EXPECT(size >= 1);
+    EXPECT(size + 1 >= layout.bucket_size(0));
+    if (b > 0) {
+      EXPECT(size <= layout.bucket_size(b - 1));
     }
-    largest = std::max(largest, labels.size());
+    for (std::size_t c = 0; c < size; ++c) {
+      const std::uint32_t label = layout.label(b, c);
+      EXPECT(label < num_lists);
+      EXPECT(layout.bucket_of(label) == b);
+      EXPECT(layout.cell_of(label) == c);
+      ++seen[label];
+    }
+    EXPECT(Throws<std::out_of_range>([&] { (void)layout.label(b, size); }));
+    total += size;
+    largest = size > largest ? size : largest;
+  }
+  EXPECT(total == num_lists);
+  for (const int count : seen) {
+    EXPECT(count == 1);
   }
   EXPECT(layout.capacity() == largest + 1);
-
-  std::size_t stored = 0;
-  for (std::uint32_t s = 0; s < layout.num_labels(); ++s) {
-    const std::size_t home =
-        static_cast<std::uint64_t>(layout.code(s)) % buckets;
-    EXPECT(layout.bucket_of(s) == home);
-    EXPECT(std::ranges::binary_search(layout.bucket(home), s));
-  }
-  for (std::size_t b = 0; b < buckets; ++b) {
-    stored += layout.bucket(b).size();
-  }
-  EXPECT(stored == layout.num_labels());  // each label in exactly one bucket
+  EXPECT(layout.capacity() == (num_lists + num_buckets - 1) / num_buckets + 1);
 }
 
-void TestSiftShape() {
-  const BucketLayout layout(33'334, 183);
-  EXPECT(layout.num_labels() == 33'334);
-  EXPECT(layout.batch_size() == 183);
-  EXPECT(layout.num_buckets() == 183);  // one bucket per batch slot
-  CheckLayout(layout);
-  std::printf("SIFT shape: %zu buckets, capacity %zu\n", layout.num_buckets(),
-              layout.capacity());
-
-  const BucketLayout again(33'334, 183);
-  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
-    EXPECT(std::ranges::equal(layout.bucket(b), again.bucket(b)));
-  }
+void TestLayouts() {
+  CheckLayout(1, 1);
+  CheckLayout(2, 1);
+  CheckLayout(9, 3);
+  CheckLayout(10, 3);
+  CheckLayout(11, 3);
+  CheckLayout(20, 4);
+  CheckLayout(33334, 183);
+  CheckLayout(100, 100);
 }
 
-void TestSmallShape() {
-  const BucketLayout layout(20, 4);
-  EXPECT(layout.num_buckets() == 4);
-  CheckLayout(layout);
+void TestSizesArePublic() {
+  const BucketLayout layout(10, 3);
+  EXPECT(layout.bucket_size(0) == 4);
+  EXPECT(layout.bucket_size(1) == 3);
+  EXPECT(layout.bucket_size(2) == 3);
+  EXPECT(layout.label(0, 3) == 9);
+  EXPECT(layout.label(2, 1) == 5);
+  EXPECT(layout.capacity() == 5);
 }
 
-void TestRejectsBadArguments() {
-  EXPECT(Throws<std::invalid_argument>([] { BucketLayout bad(0, 1); }));
-  EXPECT(Throws<std::invalid_argument>([] { BucketLayout bad(5, 0); }));
-  EXPECT(Throws<std::invalid_argument>([] { BucketLayout bad(5, 6); }));
-  const BucketLayout layout(20, 4);
-  EXPECT(Throws<std::out_of_range>([&] { (void)layout.bucket(4); }));
-  EXPECT(Throws<std::out_of_range>([&] { (void)layout.code(20); }));
-  for (std::uint32_t s = 0; s < 20; ++s) {
-    for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
-      if (!std::ranges::binary_search(layout.bucket(b), s)) {
-        EXPECT(Throws<std::out_of_range>([&] { (void)layout.cell(b, s); }));
-      }
-    }
-  }
+void TestRejects() {
+  EXPECT(Throws<std::invalid_argument>([] { (void)BucketLayout(10, 0); }));
+  EXPECT(Throws<std::invalid_argument>([] { (void)BucketLayout(3, 4); }));
+  EXPECT(Throws<std::invalid_argument>([] { (void)BucketLayout(0, 0); }));
+  EXPECT(Throws<std::invalid_argument>([] {
+    (void)BucketLayout(
+        std::size_t{std::numeric_limits<std::uint32_t>::max()} + 1, 2);
+  }));
+  const BucketLayout layout(10, 3);
+  EXPECT(Throws<std::out_of_range>([&] { (void)layout.bucket_size(3); }));
+  EXPECT(Throws<std::out_of_range>([&] { (void)layout.bucket_of(10); }));
+  EXPECT(Throws<std::out_of_range>([&] { (void)layout.cell_of(10); }));
 }
 
 }  // namespace
 
 int main() {
-  TestSiftShape();
-  TestSmallShape();
-  TestRejectsBadArguments();
-  std::puts("buckets_test: all checks passed");
+  TestLayouts();
+  TestSizesArePublic();
+  TestRejects();
   return 0;
 }

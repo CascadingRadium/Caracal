@@ -19,7 +19,8 @@
 namespace caracal::server::index {
 
 void WriteIndex(const std::filesystem::path& path,
-                std::span<const Cluster> clusters, const Corpus& corpus,
+                std::span<const Cluster> clusters, const ListBuckets& buckets,
+                const Corpus& corpus,
                 const common::quant::Quantizer& quantizer) {
   using format::U32;
   using format::U64;
@@ -27,6 +28,10 @@ void WriteIndex(const std::filesystem::path& path,
   const std::size_t n = corpus.size();
   const std::size_t d = corpus.dims();
   format::CheckPartition(clusters, n, d);
+  if (buckets.layout().num_lists() != nc) {
+    throw std::invalid_argument(
+        "WriteIndex: the bucket assignment is for another list count");
+  }
   constexpr std::size_t kMax = std::numeric_limits<U32>::max();
   if (nc > kMax || n > kMax || d > kMax) {
     throw std::length_error("WriteIndex: NC, N or D exceeds uint32");
@@ -59,6 +64,8 @@ void WriteIndex(const std::filesystem::path& path,
   for (const Cluster& cluster : clusters) {
     writer.PutAll(cluster.members());
   }
+  writer.Put(static_cast<U32>(buckets.layout().num_buckets()));
+  writer.PutAll(buckets.bucket_of());
   writer.Put(static_cast<U32>(pir.element_coeffs));
   writer.Put(static_cast<U32>(pir.poly_degree));
   writer.Put(static_cast<U32>(pir.num_moduli));

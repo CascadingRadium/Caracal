@@ -27,6 +27,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/index/list_buckets.hpp"
 #include "src/server/index/pir_database.hpp"
 #include "src/server/testing/index_contents.hpp"
 #include "src/server/testing/reference_search.hpp"
@@ -45,6 +46,7 @@ using caracal::server::index::Cluster;
 using caracal::server::index::Corpus;
 using caracal::server::index::Index;
 using caracal::server::index::KMeans;
+using caracal::server::index::ListBuckets;
 using caracal::server::index::PirDatabase;
 using caracal::server::index::PirEncoder;
 using caracal::server::testing::Neighbor;
@@ -100,16 +102,26 @@ std::filesystem::path WriteBytes(const Bytes& bytes) {
   return path;
 }
 
-Bytes SerializeBytes(std::span<const Cluster> clusters, const Corpus& table) {
+Bytes SerializeBytes(std::span<const Cluster> clusters,
+                     const ListBuckets& buckets, const Corpus& table) {
   static int next = 0;
   const auto path = TempDir() / ("written_" + std::to_string(next++) + ".bin");
-  caracal::server::index::WriteIndex(path, clusters, table,
+  caracal::server::index::WriteIndex(path, clusters, buckets, table,
                                      *caracal::common::quant::MakeQuantizer());
   const ReadIO file(path);
   return Bytes(file.bytes().begin(), file.bytes().end());
 }
 
-Bytes SmallBytes() { return SerializeBytes(SmallClusters(), SmallTable()); }
+Bytes SerializeBytes(std::span<const Cluster> clusters, const Corpus& table) {
+  return SerializeBytes(clusters,
+                        caracal::server::index::AssignBuckets(clusters), table);
+}
+
+ListBuckets SmallBuckets() { return ListBuckets(2, {1, 0, 0}); }
+
+Bytes SmallBytes() {
+  return SerializeBytes(SmallClusters(), SmallBuckets(), SmallTable());
+}
 
 std::uint32_t U32At(const Bytes& bytes, std::size_t word) {
   std::uint32_t v;
@@ -271,14 +283,19 @@ void TestSerializedLayoutIsExact() {
     EXPECT(U32At(bytes, 12 + w) == ids[w]);
   }
 
-  EXPECT(U32At(bytes, 17) == 16);
-  EXPECT(U32At(bytes, 18) == 4096);
-  EXPECT(U32At(bytes, 19) == 2);
+  EXPECT(U32At(bytes, 17) == 2);
+  EXPECT(U32At(bytes, 18) == 1);
+  EXPECT(U32At(bytes, 19) == 0);
+  EXPECT(U32At(bytes, 20) == 0);
+
+  EXPECT(U32At(bytes, 21) == 16);
+  EXPECT(U32At(bytes, 22) == 4096);
+  EXPECT(U32At(bytes, 23) == 2);
   const std::vector<std::uint64_t> moduli = PirEncoder().moduli();
   EXPECT(moduli.size() == 2);
-  EXPECT(U64At(bytes, 80) == moduli[0]);
-  EXPECT(U64At(bytes, 88) == moduli[1]);
-  EXPECT(std::all_of(bytes.begin() + 96, bytes.begin() + kWordsAt,
+  EXPECT(U64At(bytes, 96) == moduli[0]);
+  EXPECT(U64At(bytes, 104) == moduli[1]);
+  EXPECT(std::all_of(bytes.begin() + 112, bytes.begin() + kWordsAt,
                      [](std::uint8_t b) { return b == 0; }));
 
   const std::float32_t vectors[] = {1, 0, 0, 0, 10, 0, 0, 11, 0, 10};
@@ -335,14 +352,42 @@ void TestWideIndexHasNoPirDatabase() {
   clusters.emplace_back(std::vector<std::float32_t>(259, 0.75F32),
                         std::vector<std::uint32_t>{2, 3});
   const Bytes bytes = SerializeBytes(clusters, table);
-  EXPECT(bytes.size() == (3 + 2 * 259 + 2 + 4 + 3 + 4 * 259) * 4);
-  EXPECT(U32At(bytes, 3 + 2 * 259 + 2 + 4) == 0);
+  EXPECT(bytes.size() == (3 + 2 * 259 + 2 + 4 + 3 + 3 + 4 * 259) * 4);
+  EXPECT(U32At(bytes, 3 + 2 * 259 + 2 + 4) == 1);
+  EXPECT(U32At(bytes, 3 + 2 * 259 + 2 + 4 + 3) == 0);
 
   const Index index(WriteBytes(bytes));
   EXPECT(index.pir_database() == nullptr);
   EXPECT(index.pir_padding() == nullptr);
   const auto nearest = ReferenceSearch(clusters, table, table.vector(2), 2, 1);
   EXPECT(nearest.size() == 1 && nearest[0].id == 2);
+}
+
+void TestBucketsRoundTrip() {
+  const Index index(WriteBytes(SmallBytes()));
+  EXPECT(index.buckets().layout().num_lists() == 3);
+  EXPECT(index.buckets().layout().num_buckets() == 2);
+  EXPECT(std::ranges::equal(index.buckets().bucket_of(),
+                            SmallBuckets().bucket_of()));
+  EXPECT(std::ranges::equal(index.buckets().lists(0),
+                            std::vector<std::uint32_t>{1, 2}));
+  EXPECT(std::ranges::equal(index.buckets().lists(1),
+                            std::vector<std::uint32_t>{0}));
+
+  const auto table_values = caracal::testing::UniformTable(8, 600, 3);
+  const Corpus table = caracal::server::testing::TempCorpus(8, table_values);
+  const auto clusters = KMeans({.num_clusters = 40}).fit(table);
+  const ListBuckets assigned = caracal::server::index::AssignBuckets(clusters);
+  const Index big(WriteBytes(SerializeBytes(clusters, assigned, table)));
+  EXPECT(big.buckets().layout().num_buckets() == 6);
+  EXPECT(std::ranges::equal(big.buckets().bucket_of(), assigned.bucket_of()));
+}
+
+void TestRejectsBucketsForOtherLists() {
+  EXPECT(Throws<std::invalid_argument>([] {
+    (void)SerializeBytes(SmallClusters(), ListBuckets(2, {0, 1, 0, 1}),
+                         SmallTable());
+  }));
 }
 
 void TestRoundTrip() {
@@ -367,7 +412,8 @@ void TestRoundTrip() {
 
 void TestVectorsViewTheMapping() {
   const auto path = TempDir() / "index_small.bin";
-  caracal::server::index::WriteIndex(path, SmallClusters(), SmallTable(),
+  caracal::server::index::WriteIndex(path, SmallClusters(), SmallBuckets(),
+                                     SmallTable(),
                                      *caracal::common::quant::MakeQuantizer());
   const auto contents = ReadIndexContents(path);
   const Corpus& corpus = contents.corpus;
@@ -428,24 +474,40 @@ void TestRejectsMalformedBytes() {
   SetU32(duplicate_id, 13, 1);
   EXPECT(rejects(duplicate_id));
 
+  Bytes no_buckets = good;
+  SetU32(no_buckets, 17, 0);
+  EXPECT(rejects(no_buckets));
+
+  Bytes too_many_buckets = good;
+  SetU32(too_many_buckets, 17, 4);
+  EXPECT(rejects(too_many_buckets));
+
+  Bytes bucket_out_of_range = good;
+  SetU32(bucket_out_of_range, 18, 2);
+  EXPECT(rejects(bucket_out_of_range));
+
+  Bytes uneven_buckets = good;
+  SetU32(uneven_buckets, 18, 0);
+  EXPECT(rejects(uneven_buckets));
+
   Bytes other_moduli = good;
-  other_moduli[80] ^= 1;
+  other_moduli[96] ^= 1;
   EXPECT(rejects(other_moduli));
 
   Bytes other_degree = good;
-  SetU32(other_degree, 18, 2048);
+  SetU32(other_degree, 22, 2048);
   EXPECT(rejects(other_degree));
 
   Bytes two_slices = good;
-  SetU32(two_slices, 17, 4097);
+  SetU32(two_slices, 21, 4097);
   EXPECT(rejects(two_slices));
 
   Bytes no_pir = good;
-  SetU32(no_pir, 17, 0);
+  SetU32(no_pir, 21, 0);
   EXPECT(rejects(no_pir));
 
   Bytes many_moduli = good;
-  SetU32(many_moduli, 19, 1000);
+  SetU32(many_moduli, 23, 1000);
   EXPECT(rejects(many_moduli));
 }
 
@@ -469,7 +531,8 @@ void TestHundredThousandVectorPipeline() {
     longest = std::max(longest, cluster.size());
   }
   const std::size_t slices = (longest * (128 + 6) + 4095) / 4096;
-  const std::size_t head = (3 + 316 * 128 + 316 + 100'000 + 3) * 4 + 2 * 8;
+  const std::size_t head =
+      (3 + 316 * 128 + 316 + 100'000 + 1 + 316 + 3) * 4 + 2 * 8;
   const std::size_t words_at = (head + 4095) / 4096 * 4096;
   EXPECT(bytes.size() ==
          words_at + 316 * slices * 2 * 4096 * 8 + 100'000 * 128 * 4);
@@ -523,6 +586,8 @@ int main() {
   TestSerializedLayoutIsExact();
   TestPirDatabaseIsThePackedLists();
   TestWideIndexHasNoPirDatabase();
+  TestBucketsRoundTrip();
+  TestRejectsBucketsForOtherLists();
   TestRoundTrip();
   TestVectorsViewTheMapping();
   TestRejectsMalformedBytes();

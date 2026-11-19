@@ -13,6 +13,7 @@
 #include "src/common/quant/quantizer.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/corpus.hpp"
+#include "src/server/index/list_buckets.hpp"
 #include "src/server/index/pir_database.hpp"
 #include "src/server/query/query.hpp"
 
@@ -34,6 +35,9 @@ class Index {
   [[nodiscard]] const common::quant::Quantizer& quantizer() const noexcept {
     return *quantizer_;
   }
+  [[nodiscard]] const ListBuckets& buckets() const noexcept {
+    return *buckets_;
+  }
   [[nodiscard]] const PirDatabase* pir_database() const noexcept {
     return pir_.has_value() ? &*pir_ : nullptr;
   }
@@ -52,6 +56,7 @@ class Index {
   const Cluster& at(std::size_t list_id) const;
   std::unique_ptr<const common::quant::Quantizer> quantizer_;
   std::vector<Cluster> clusters_;
+  std::optional<ListBuckets> buckets_;
   std::optional<PirDatabase> pir_;
   std::optional<PirDatabase> pir_padding_;
   Corpus corpus_;

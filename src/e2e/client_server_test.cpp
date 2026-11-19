@@ -21,6 +21,7 @@
 #include "src/server/index/corpus.hpp"
 #include "src/server/index/io/index_write.hpp"
 #include "src/server/index/kmeans.hpp"
+#include "src/server/index/list_buckets.hpp"
 #include "src/server/query/service.hpp"
 #include "src/server/server.hpp"
 #include "src/server/testing/index_contents.hpp"
@@ -37,7 +38,6 @@ using namespace caracal::common::protocol;
 using caracal::client::Client;
 using caracal::client::ServerError;
 using caracal::server::query::QueryService;
-using caracal::server::query::QueryServiceOptions;
 using caracal::testing::Throws;
 using namespace std::chrono_literals;
 
@@ -53,21 +53,21 @@ void WriteIndex() {
   const auto table_values = testing::UniformTable(kDims, kVectors);
   const server::index::Corpus table =
       server::testing::TempCorpus(kDims, table_values);
-  server::index::WriteIndex(
-      IndexPath(), server::index::KMeans({.num_clusters = 20}).fit(table),
-      table, *common::quant::MakeQuantizer());
+  const auto clusters = server::index::KMeans({.num_clusters = 20}).fit(table);
+  server::index::WriteIndex(IndexPath(), clusters,
+                            server::index::AssignBuckets(clusters), table,
+                            *common::quant::MakeQuantizer());
 }
 
 class Pair {
  public:
-  explicit Pair(const std::filesystem::path& path,
-                QueryServiceOptions options = {.nprobe = 4})
+  explicit Pair(const std::filesystem::path& path)
       : links_(testing::InMemoryLinkPair()),
-        server_([this, path, options] {
+        server_([this, path] {
           try {
             server::Server server(
-                QueryService::Open(path, options),
-                [path, options] { return QueryService::Open(path, options); },
+                QueryService::Open(path, {.nprobe = 4}),
+                [path] { return QueryService::Open(path, {.nprobe = 4}); },
                 channel_, links_[common::mpc::kServerRank]);
             server.Run();
           } catch (const std::exception&) {
@@ -103,6 +103,7 @@ void TestInfo() {
   EXPECT(info.dims == kDims);
   EXPECT(info.num_vectors == kVectors);
   EXPECT(info.num_lists == 20);
+  EXPECT(info.num_buckets == 4);
   EXPECT(info.nprobe == 4);
   EXPECT(info.pir_element_size > 0);
 }
@@ -182,22 +183,9 @@ void TestPrivateSearchMatchesPlaintext() {
   for (std::size_t q = 0; q < queries.size(); ++q) {
     const std::vector<std::uint32_t> ids =
         pair.client().PrivateSearch(queries[q], kK);
-    // The nearest list is never dropped, so a stored point found there wins.
-    const auto nearest_list = server::testing::ReferenceSearch(
-        contents.clusters, contents.corpus, queries[q], 1, kK);
-    // Batch PIR may drop farther lists, so compare with the plaintext search
-    // over the lists this search scanned: the nearest one and every list
-    // holding a returned ID.
-    std::vector<std::uint32_t> held = ids;
-    held.push_back(nearest_list[0].id);
-    auto scanned = contents.clusters;
-    std::erase_if(scanned, [&](const auto& list) {
-      return std::ranges::none_of(held, [&](std::uint32_t id) {
-        return std::ranges::find(list.members(), id) != list.members().end();
-      });
-    });
-    const auto expected = server::testing::ReferenceSearch(
-        scanned, contents.corpus, queries[q], scanned.size(), kK);
+    const auto expected =
+        server::testing::ReferenceSearch(contents.clusters, contents.buckets,
+                                         contents.corpus, queries[q], 4, kK);
     EXPECT(ids.size() == kK);
     std::vector<std::uint32_t> sorted = ids;
     std::ranges::sort(sorted);
@@ -207,38 +195,13 @@ void TestPrivateSearchMatchesPlaintext() {
     for (const auto& n : expected) {
       overlap += std::ranges::count(ids, n.id);
     }
-    if (q >= 5 && nearest_list[0].distance == 0.0F32) {
-      EXPECT(ids[0] == nearest_list[0].id);
+    if (q >= 5 && expected[0].distance == 0.0F32) {
+      EXPECT(ids[0] == expected[0].id);
     }
   }
   std::printf("private vs plaintext top-%zu overlap: %zu of %zu\n", kK, overlap,
               queries.size() * kK);
   EXPECT(overlap * 10 >= queries.size() * kK * 9);
-}
-
-// Few buckets, so lists get dropped: the search still returns k valid,
-// distinct IDs and keeps the nearest list.
-void TestSearchKeepsNearestList() {
-  const auto contents = server::testing::ReadIndexContents(IndexPath());
-  const auto table = testing::UniformTable(kDims, kVectors);
-  Pair pair(IndexPath());
-  pair.client().Hello();
-  for (const std::size_t row : {0UL, 777UL, 1999UL}) {
-    const std::vector<std::float32_t> query(table.begin() + row * kDims,
-                                            table.begin() + (row + 1) * kDims);
-    const std::vector<std::uint32_t> ids = pair.client().PrivateSearch(query, kK);
-    EXPECT(ids.size() == kK);
-    std::vector<std::uint32_t> sorted = ids;
-    std::ranges::sort(sorted);
-    EXPECT(std::ranges::adjacent_find(sorted) == sorted.end());
-    EXPECT(std::ranges::all_of(ids,
-                               [](std::uint32_t id) { return id < kVectors; }));
-    const auto nearest_list = server::testing::ReferenceSearch(
-        contents.clusters, contents.corpus, query, 1, kK);
-    if (nearest_list[0].distance == 0.0F32) {
-      EXPECT(ids[0] == nearest_list[0].id);
-    }
-  }
 }
 
 }  // namespace
@@ -251,7 +214,6 @@ int main() {
   TestPrivateSearchNeedsHello();
   TestLifecycleOrder();
   TestPrivateSearchMatchesPlaintext();
-  TestSearchKeepsNearestList();
   std::puts("client_server_test: all checks passed");
   return 0;
 }

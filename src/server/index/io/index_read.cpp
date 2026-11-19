@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "src/common/io/bytes.hpp"
@@ -94,6 +95,14 @@ std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes,
   return clusters;
 }
 
+ListBuckets ReadBuckets(std::span<const std::uint8_t> bytes, const Header& h) {
+  ByteReader reader(bytes.subspan(h.layout.buckets));
+  const std::size_t num_buckets = reader.Get<U32>();
+  std::vector<std::uint32_t> bucket_of(h.nc);
+  reader.GetAll(std::span<std::uint32_t>(bucket_of));
+  return ListBuckets(num_buckets, std::move(bucket_of));
+}
+
 PirSection ReadPirSection(std::span<const std::uint8_t> bytes,
                           const Header& h) {
   PirSection out{.element_coeffs = h.pir.element_coeffs,
@@ -120,6 +129,7 @@ PirSection ReadPirSection(std::span<const std::uint8_t> bytes,
 ParsedIndex ReadIndex(std::span<const std::uint8_t> bytes) {
   const Header h = ReadHeader(bytes);
   return {.clusters = ReadClusters(bytes, h),
+          .buckets = ReadBuckets(bytes, h),
           .dims = h.d,
           .vectors_offset = h.layout.vectors,
           .ids = {reinterpret_cast<const std::uint32_t*>(bytes.data() +

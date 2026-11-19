@@ -17,6 +17,7 @@ cc_library(
         "//src/server/index/io:index_write",
         "//src/server/index:import",
         "//src/server/index:kmeans",
+        "//src/server/index:list_buckets",
     ],
 )
 

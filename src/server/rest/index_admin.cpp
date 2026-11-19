@@ -106,7 +106,8 @@ void IndexAdmin::Rebuild(google::protobuf::RpcController* controller,
   Serve(controller, "rebuild", request->index(), [&] {
     const store::RebuildResult result = store_.Rebuild(request->index());
     return std::to_string(result.num_vectors) + " vectors in " +
-           std::to_string(result.num_lists) + " lists";
+           std::to_string(result.num_lists) + " lists, " +
+           std::to_string(result.num_buckets) + " buckets";
   });
 }
 
