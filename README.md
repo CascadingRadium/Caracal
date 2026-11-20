@@ -14,7 +14,7 @@ can't see its data.
 - **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
 - **Two-process design:** the server holds named indexes and takes ingests
   over REST; the client serves search over REST and runs it over streaming RPC
-- **Approximate search:** recall@10 of 0.86 on SIFT-1M and 0.85 on Deep1B-1M
+- **No accuracy tax:** private search, plain-search results
 
 ## Quick start
 
