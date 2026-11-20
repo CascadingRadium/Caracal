@@ -10,8 +10,8 @@ namespace {
 
 constexpr std::size_t kRowBlock = 16;
 
-std::float32_t SquaredDistance(const std::float32_t* a,
-                               const std::float32_t* b, std::size_t dims) {
+std::float32_t SquaredDistance(const std::float32_t* a, const std::float32_t* b,
+                               std::size_t dims) {
   float sum = 0.0F;
 #pragma omp simd reduction(+ : sum)
   for (std::size_t t = 0; t < dims; ++t) {

@@ -13,8 +13,7 @@ namespace caracal::server::index {
 
 void WriteIndex(const std::filesystem::path& path,
                 std::span<const Cluster> clusters,
-                const std::optional<ListBuckets>& buckets,
-                const Corpus& corpus,
+                const std::optional<ListBuckets>& buckets, const Corpus& corpus,
                 const common::quant::Quantizer& quantizer);
 
 }  // namespace caracal::server::index

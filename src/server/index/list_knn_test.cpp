@@ -69,9 +69,9 @@ std::vector<std::uint32_t> Ids(const std::vector<ListNeighbor>& table) {
 void TestToyTable() {
   const std::vector<ListNeighbor> table = NearestLists(Toy(), 4);
   const std::vector<std::uint32_t> want = {
-      0, 5, 2, 1,  1, 7,  5, 10, 2,  6,  0, 3, 3,  6, 4, 2,
-      4, 8, 3, 9,  5, 0,  1, 2,  6,  2,  3, 0, 7,  10, 1, 11,
-      8, 9, 4, 0,  9, 8,  4, 5,  10, 7, 11, 1, 11, 10, 7, 1};
+      0, 5, 2, 1, 1, 7, 5, 10, 2,  6, 0,  3, 3,  6,  4, 2,
+      4, 8, 3, 9, 5, 0, 1, 2,  6,  2, 3,  0, 7,  10, 1, 11,
+      8, 9, 4, 0, 9, 8, 4, 5,  10, 7, 11, 1, 11, 10, 7, 1};
   EXPECT(Ids(table) == want);
   for (std::size_t i = 0; i < 12; ++i) {
     EXPECT(table[i * 4].squared_distance == 0.0F32);
@@ -85,8 +85,8 @@ void TestToyTable() {
 void TestTiesBreakByListId() {
   const std::vector<ListNeighbor> table =
       NearestLists(Points({{0.0F}, {1.0F}, {1.0F}, {-1.0F}}), 4);
-  EXPECT(Ids(table) == (std::vector<std::uint32_t>{0, 1, 2, 3,  1, 2, 0, 3,
-                                                    2, 1, 0, 3,  3, 0, 1, 2}));
+  EXPECT(Ids(table) == (std::vector<std::uint32_t>{0, 1, 2, 3, 1, 2, 0, 3, 2, 1,
+                                                   0, 3, 3, 0, 1, 2}));
 }
 
 void TestOneColumnIsItself() {
@@ -110,10 +110,10 @@ void TestSameAtAnyThreadCount() {
 
 void TestRejects() {
   const std::vector<Cluster> clusters = Toy();
-  EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)NearestLists(clusters, 0); }));
-  EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)NearestLists(clusters, 13); }));
+  EXPECT(
+      Throws<std::invalid_argument>([&] { (void)NearestLists(clusters, 0); }));
+  EXPECT(
+      Throws<std::invalid_argument>([&] { (void)NearestLists(clusters, 13); }));
   EXPECT(Throws<std::invalid_argument>(
       [] { (void)NearestLists(std::vector<Cluster>{}, 1); }));
   EXPECT(Throws<std::invalid_argument>(

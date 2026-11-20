@@ -202,13 +202,11 @@ void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
         pair.client().PrivateSearch(queries[q], kK);
     const auto expected =
         contents.buckets.has_value()
-            ? server::testing::ReferenceSearch(contents.clusters,
-                                               *contents.buckets,
-                                               contents.corpus, queries[q], 4,
-                                               kK)
-            : server::testing::ReferenceSearch(contents.clusters,
-                                               contents.corpus, queries[q], 4,
-                                               kK);
+            ? server::testing::ReferenceSearch(
+                  contents.clusters, *contents.buckets, contents.corpus,
+                  queries[q], 4, kK)
+            : server::testing::ReferenceSearch(
+                  contents.clusters, contents.corpus, queries[q], 4, kK);
     EXPECT(ids.size() == kK);
     std::vector<std::uint32_t> sorted = ids;
     std::ranges::sort(sorted);

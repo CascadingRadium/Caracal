@@ -36,9 +36,9 @@ QueryService::QueryService(snapshot::IndexHandle handle,
     }
   } else {
     layout_ = common::pir::LayoutKind::kCuckoo;
-    nprobe_ = std::min(
-        nprobe.value_or(index::DefaultNumBuckets(shape_.num_lists)),
-        shape_.num_lists);
+    nprobe_ =
+        std::min(nprobe.value_or(index::DefaultNumBuckets(shape_.num_lists)),
+                 shape_.num_lists);
     const common::pir::CuckooLayout layout(shape_.num_lists, nprobe_);
     bucket_labels_.resize(layout.num_buckets());
     for (std::size_t b = 0; b < layout.num_buckets(); ++b) {

@@ -299,11 +299,11 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
   std::filesystem::rename(temp, entry->dir / kIndexFile);
   Sync(entry->dir / "index", O_RDONLY | O_DIRECTORY);
   Notify(name);
-  return {.num_vectors = corpus.size(),
-          .num_lists = clusters.size(),
-          .num_buckets =
-              buckets.has_value() ? buckets->layout().num_buckets() : 0,
-          .layout = entry->layout};
+  return {
+      .num_vectors = corpus.size(),
+      .num_lists = clusters.size(),
+      .num_buckets = buckets.has_value() ? buckets->layout().num_buckets() : 0,
+      .layout = entry->layout};
 }
 
 void IndexStore::Delete(const std::string& name) {

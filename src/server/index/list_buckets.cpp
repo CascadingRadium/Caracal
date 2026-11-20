@@ -24,8 +24,9 @@ std::vector<std::size_t> Capacities(const common::pir::BucketLayout& layout) {
   return capacity;
 }
 
-std::vector<std::uint32_t> GreedyBuckets(std::span<const ListNeighbor> table,
-                                         const common::pir::BucketLayout& layout) {
+std::vector<std::uint32_t> GreedyBuckets(
+    std::span<const ListNeighbor> table,
+    const common::pir::BucketLayout& layout) {
   const std::size_t n = layout.num_lists();
   const std::size_t m = layout.num_buckets();
   std::vector<std::size_t> rev_start(n + 1, 0);

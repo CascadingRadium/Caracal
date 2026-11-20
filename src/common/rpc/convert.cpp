@@ -120,7 +120,7 @@ void Encode(const DatabaseInfo& r, pb::Response& out) {
   m.set_nprobe(r.nprobe);
   m.set_pir_element_size(r.pir_element_size);
   m.set_layout(r.layout == common::pir::LayoutKind::kCuckoo ? pb::CUCKOO
-                                                             : pb::COLORING);
+                                                            : pb::COLORING);
 }
 
 void Encode(const HelloResponse&, pb::Response& out) {

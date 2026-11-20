@@ -201,10 +201,10 @@ void TestToyHasAtMostOneClash() {
 void TestRandomInputsFillTheLayout() {
   std::uint64_t seed = 1;
   for (const auto& [n, b] : {std::pair<std::size_t, std::size_t>{50, 7},
-                            {97, 10},
-                            {200, 14},
-                            {31, 31},
-                            {31, 1}}) {
+                             {97, 10},
+                             {200, 14},
+                             {31, 31},
+                             {31, 1}}) {
     CheckMatchesLayout(AssignBuckets(Random(n, 5, seed++), {.num_buckets = b}));
   }
 }

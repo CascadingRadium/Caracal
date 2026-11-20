@@ -88,12 +88,11 @@ void Client::Hello() {
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
-  Layout buckets =
-      info.layout == common::pir::LayoutKind::kCuckoo
-          ? Layout(std::in_place_type<common::pir::CuckooLayout>,
-                   info.num_lists, info.nprobe)
-          : Layout(std::in_place_type<common::pir::BucketLayout>,
-                   info.num_lists, info.num_buckets);
+  Layout buckets = info.layout == common::pir::LayoutKind::kCuckoo
+                       ? Layout(std::in_place_type<common::pir::CuckooLayout>,
+                                info.num_lists, info.nprobe)
+                       : Layout(std::in_place_type<common::pir::BucketLayout>,
+                                info.num_lists, info.num_buckets);
   const common::pir::PirParams params{
       .num_elements =
           std::visit([](const auto& l) { return l.capacity(); }, buckets),
@@ -122,8 +121,8 @@ void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 std::vector<std::vector<std::uint32_t>> Client::FetchLists(
     std::span<const std::uint32_t> labels) {
   const Layout& layout = *buckets_;
-  const std::vector<std::uint32_t> placed = std::visit(
-      [&](const auto& l) { return PlaceLabels(l, labels); }, layout);
+  const std::vector<std::uint32_t> placed =
+      std::visit([&](const auto& l) { return PlaceLabels(l, labels); }, layout);
   const std::size_t buckets =
       std::visit([](const auto& l) { return l.num_buckets(); }, layout);
   FetchListsRequest request;

@@ -1,6 +1,5 @@
 #include "src/common/util/random.hpp"
 
-
 #include "absl/types/span.h"
 #include "yacl/crypto/block_cipher/symmetric_crypto.h"
 #include "yacl/crypto/rand/rand.h"
