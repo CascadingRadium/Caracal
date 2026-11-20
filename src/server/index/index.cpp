@@ -26,7 +26,7 @@ Corpus OpenCorpus(const std::filesystem::path& path,
   common::io::ReadIO file(path);
   ParsedIndex parsed = ReadIndex(file.bytes());
   clusters = std::move(parsed.clusters);
-  buckets.emplace(std::move(parsed.buckets));
+  buckets = std::move(parsed.buckets);
   const PirSection& section = parsed.pir;
   if (section.element_coeffs != 0) {
     if (section.poly_degree != common::pir::kPirPolyDegree ||

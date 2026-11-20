@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 
-#include "src/common/pir/buckets.hpp"
 #include "src/common/util/random.hpp"
 #include "src/server/index/index.hpp"
 #include "src/server/snapshot/snapshot.hpp"
@@ -21,8 +21,9 @@ class IndexHandle {
   explicit IndexHandle(const std::filesystem::path& path);
 
   [[nodiscard]] Snapshot NewSnapshot() const;
-  [[nodiscard]] const common::pir::BucketLayout& layout() const noexcept {
-    return index_->buckets().layout();
+  [[nodiscard]] const std::optional<index::ListBuckets>& buckets()
+      const noexcept {
+    return index_->buckets();
   }
 
  private:

@@ -72,6 +72,12 @@ void TestResponses() {
   EXPECT(info.num_lists == 33334 && info.nprobe == 183);
   EXPECT(info.num_buckets == 182);
   EXPECT(info.pir_element_size == 3);
+  EXPECT(info.layout == caracal::common::pir::LayoutKind::kColoring);
+  const auto cuckoo = RoundTrip<DatabaseInfo>(
+      DatabaseInfo{.num_lists = 20,
+                   .nprobe = 4,
+                   .layout = caracal::common::pir::LayoutKind::kCuckoo});
+  EXPECT(cuckoo.layout == caracal::common::pir::LayoutKind::kCuckoo);
 
   const CentroidDistancesResponse centroid{.ciphertexts = {{1, 2}, {3}},
                                            .labels = {5, 0, 4294967295u}};

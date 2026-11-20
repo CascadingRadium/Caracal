@@ -126,7 +126,7 @@ void TestConcurrentSearches(const std::string& address,
   }
   for (std::size_t i = 0; i < rows.size(); ++i) {
     const auto expected = server::testing::ReferenceSearch(
-        contents.clusters, contents.buckets, contents.corpus,
+        contents.clusters, *contents.buckets, contents.corpus,
         Row(values, rows[i]), kNprobe, kK);
     if (expected[0].distance == 0.0F32) {
       EXPECT(first[i] == expected[0].id);

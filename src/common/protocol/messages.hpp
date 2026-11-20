@@ -6,6 +6,8 @@
 #include <variant>
 #include <vector>
 
+#include "src/common/pir/buckets.hpp"
+
 namespace caracal::common::protocol {
 
 struct InfoRequest {};
@@ -48,6 +50,7 @@ struct DatabaseInfo {
   std::size_t num_buckets = 0;
   std::size_t nprobe = 0;
   std::size_t pir_element_size = 0;
+  common::pir::LayoutKind layout = common::pir::LayoutKind::kColoring;
 };
 
 struct HelloResponse {};

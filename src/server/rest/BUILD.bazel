@@ -24,6 +24,7 @@ cc_library(
     copts = CARACAL_COPTS,
     deps = [
         ":admin_cc_proto",
+        "//src/common/pir:buckets",
         "//src/server/store:index_store",
         "@brpc",
     ],

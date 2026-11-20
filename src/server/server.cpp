@@ -205,7 +205,7 @@ Response Server::Handle(const FetchListsRequest& r) {
   if (!q.list_shares.empty()) {
     throw std::runtime_error("FetchLists already ran in this query");
   }
-  if (r.selectors.size() != service_.buckets().num_buckets()) {
+  if (r.selectors.size() != service_.num_buckets()) {
     throw std::runtime_error("FetchLists needs one selector per bucket");
   }
   std::vector<common::pir::EncodedSelector> selectors;
@@ -280,8 +280,9 @@ Response Server::Handle(const InfoRequest&) {
   DatabaseInfo info{.dims = service_.dims(),
                     .num_vectors = service_.num_vectors(),
                     .num_lists = service_.num_lists(),
-                    .num_buckets = service_.buckets().num_buckets(),
-                    .nprobe = service_.nprobe()};
+                    .num_buckets = service_.num_buckets(),
+                    .nprobe = service_.nprobe(),
+                    .layout = service_.layout()};
   try {
     info.pir_element_size = service_.pir_params().element_coeffs;
   } catch (const std::invalid_argument&) {

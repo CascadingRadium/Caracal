@@ -32,11 +32,17 @@ IndexHandle::IndexHandle(const std::filesystem::path& path)
 
 Snapshot IndexHandle::NewSnapshot() const {
   common::util::AesCtrRng rng;
+  const auto permutation = [&] {
+    std::vector<std::uint32_t> order(index_->num_lists());
+    std::iota(order.begin(), order.end(), std::uint32_t{0});
+    std::shuffle(order.begin(), order.end(), rng);
+    return order;
+  };
   std::vector<std::uint32_t> shuffled_to_real =
-      ShuffleWithinBuckets(index_->buckets(), rng);
-  std::vector<std::uint32_t> row_labels(index_->num_lists());
-  std::iota(row_labels.begin(), row_labels.end(), std::uint32_t{0});
-  std::shuffle(row_labels.begin(), row_labels.end(), rng);
+      index_->buckets().has_value()
+          ? ShuffleWithinBuckets(*index_->buckets(), rng)
+          : permutation();
+  std::vector<std::uint32_t> row_labels = permutation();
   return Snapshot(index_, quantized_, std::move(shuffled_to_real),
                   std::move(row_labels));
 }

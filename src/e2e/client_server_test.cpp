@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <thread>
@@ -16,6 +17,8 @@
 
 #include "src/client/client.hpp"
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/buckets.hpp"
+#include "src/common/pir/cuckoo_layout.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/quant/quantizer.hpp"
 #include "src/server/index/corpus.hpp"
@@ -49,13 +52,19 @@ std::filesystem::path IndexPath() {
   return caracal::testing::TempDir() / "client_server.bin";
 }
 
-void WriteIndex() {
+std::filesystem::path CuckooIndexPath() {
+  return caracal::testing::TempDir() / "client_server_cuckoo.bin";
+}
+
+void WriteIndexes() {
   const auto table_values = testing::UniformTable(kDims, kVectors);
   const server::index::Corpus table =
       server::testing::TempCorpus(kDims, table_values);
   const auto clusters = server::index::KMeans({.num_clusters = 20}).fit(table);
   server::index::WriteIndex(IndexPath(), clusters,
                             server::index::AssignBuckets(clusters), table,
+                            *common::quant::MakeQuantizer());
+  server::index::WriteIndex(CuckooIndexPath(), clusters, std::nullopt, table,
                             *common::quant::MakeQuantizer());
 }
 
@@ -106,6 +115,14 @@ void TestInfo() {
   EXPECT(info.num_buckets == 4);
   EXPECT(info.nprobe == 4);
   EXPECT(info.pir_element_size > 0);
+  EXPECT(info.layout == common::pir::LayoutKind::kColoring);
+
+  Pair cuckoo(CuckooIndexPath());
+  const DatabaseInfo cuckoo_info = cuckoo.client().Info();
+  EXPECT(cuckoo_info.layout == common::pir::LayoutKind::kCuckoo);
+  EXPECT(cuckoo_info.nprobe == 4);
+  EXPECT(cuckoo_info.num_buckets ==
+         common::pir::CuckooLayout(20, 4).num_buckets());
 }
 
 void TestRequestSentBeforeServerStartsIsQueued() {
@@ -163,8 +180,8 @@ void TestLifecycleOrder() {
   EXPECT(pair.client().PrivateSearch(query, kK).size() == kK);
 }
 
-void TestPrivateSearchMatchesPlaintext() {
-  const auto contents = server::testing::ReadIndexContents(IndexPath());
+void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
+  const auto contents = server::testing::ReadIndexContents(path);
   const auto table = testing::UniformTable(kDims, kVectors);
   const auto random = testing::UniformTable(kDims, 5, 71);
   std::vector<std::vector<std::float32_t>> queries;
@@ -177,15 +194,21 @@ void TestPrivateSearchMatchesPlaintext() {
                          table.begin() + (row + 1) * kDims);
   }
 
-  Pair pair(IndexPath());
+  Pair pair(path);
   pair.client().Hello();
   std::size_t overlap = 0;
   for (std::size_t q = 0; q < queries.size(); ++q) {
     const std::vector<std::uint32_t> ids =
         pair.client().PrivateSearch(queries[q], kK);
     const auto expected =
-        server::testing::ReferenceSearch(contents.clusters, contents.buckets,
-                                         contents.corpus, queries[q], 4, kK);
+        contents.buckets.has_value()
+            ? server::testing::ReferenceSearch(contents.clusters,
+                                               *contents.buckets,
+                                               contents.corpus, queries[q], 4,
+                                               kK)
+            : server::testing::ReferenceSearch(contents.clusters,
+                                               contents.corpus, queries[q], 4,
+                                               kK);
     EXPECT(ids.size() == kK);
     std::vector<std::uint32_t> sorted = ids;
     std::ranges::sort(sorted);
@@ -207,13 +230,14 @@ void TestPrivateSearchMatchesPlaintext() {
 }  // namespace
 
 int main() {
-  WriteIndex();
+  WriteIndexes();
   TestInfo();
   TestRequestSentBeforeServerStartsIsQueued();
   TestServerFailureUnblocksClient();
   TestPrivateSearchNeedsHello();
   TestLifecycleOrder();
-  TestPrivateSearchMatchesPlaintext();
+  TestPrivateSearchMatchesPlaintext(IndexPath());
+  TestPrivateSearchMatchesPlaintext(CuckooIndexPath());
   std::puts("client_server_test: all checks passed");
   return 0;
 }

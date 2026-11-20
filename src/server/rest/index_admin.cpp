@@ -14,6 +14,7 @@
 #include "brpc/controller.h"
 #include "brpc/http_status_code.h"
 #include "bthread/countdown_event.h"
+#include "src/common/pir/buckets.hpp"
 
 namespace caracal::server::rest {
 
@@ -77,12 +78,16 @@ void Serve(google::protobuf::RpcController* controller, const char* what,
 IndexAdmin::IndexAdmin(store::IndexStore& store) : store_(store) {}
 
 void IndexAdmin::Create(google::protobuf::RpcController* controller,
-                        const pb::IndexRequest* request, pb::Empty*,
+                        const pb::CreateRequest* request, pb::Empty*,
                         google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
   Serve(controller, "create", request->index(), [&] {
-    store_.Create(request->index());
-    return std::string("created");
+    const common::pir::LayoutKind layout =
+        request->layout().empty() ? common::pir::LayoutKind::kColoring
+                                  : common::pir::ParseLayout(request->layout());
+    store_.Create(request->index(), layout);
+    return "created with the " + std::string(common::pir::LayoutName(layout)) +
+           " layout";
   });
 }
 
@@ -107,7 +112,10 @@ void IndexAdmin::Rebuild(google::protobuf::RpcController* controller,
     const store::RebuildResult result = store_.Rebuild(request->index());
     return std::to_string(result.num_vectors) + " vectors in " +
            std::to_string(result.num_lists) + " lists, " +
-           std::to_string(result.num_buckets) + " buckets";
+           (result.layout == common::pir::LayoutKind::kCuckoo
+                ? std::string("cuckoo layout")
+                : std::to_string(result.num_buckets) +
+                      " buckets, coloring layout");
   });
 }
 

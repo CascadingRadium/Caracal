@@ -73,6 +73,13 @@ std::string IndexJson(const std::string& index) {
   return Json(request);
 }
 
+std::string CreateJson(const std::string& index, const std::string& layout) {
+  server::rest::pb::CreateRequest request;
+  request.set_index(index);
+  request.set_layout(layout);
+  return Json(request);
+}
+
 std::string IngestJson(const std::string& index,
                        const std::vector<std::float32_t>& values,
                        std::size_t first, std::size_t rows, std::size_t dims) {
@@ -151,6 +158,31 @@ void TestAdminAndSearch(const std::string& admin, const std::string& search) {
   EXPECT(status == 404);
 }
 
+void TestLayouts(const std::string& admin, const std::string& search) {
+  const auto values = testing::UniformTable(kDims, kVectors);
+  EXPECT(Call(admin, "/api/index/create", CreateJson("odd", "bogus")).status ==
+         400);
+  EXPECT(Call(admin, "/api/index/create", CreateJson("c", "cuckoo")).status ==
+         kOk);
+  EXPECT(Call(admin, "/api/index/create", CreateJson("k", "coloring")).status ==
+         kOk);
+  for (const std::string index : {"c", "k"}) {
+    EXPECT(Call(admin, "/api/index/ingest",
+                IngestJson(index, values, 0, kVectors, kDims))
+               .status == kOk);
+    EXPECT(Call(admin, "/api/index/rebuild", IndexJson(index)).status == kOk);
+    const Reply found =
+        Call(search, "/api/index/search", SearchJson(index, values, 5, 10));
+    EXPECT(found.status == kOk);
+    const auto ids = Parse<client::rest::pb::SearchResponse>(found);
+    EXPECT(ids.ids_size() == 10 && ids.ids(0) == 5);
+  }
+  EXPECT(Call(admin, "/api/index/create", CreateJson("odd", "")).status == kOk);
+  for (const std::string index : {"c", "k", "odd"}) {
+    EXPECT(Call(admin, "/api/index/delete", IndexJson(index)).status == kOk);
+  }
+}
+
 std::string Start(brpc::Server& server) {
   brpc::ServerOptions options;
   options.has_builtin_services = false;
@@ -189,6 +221,7 @@ int main() {
   const std::string search_address = Start(search);
 
   TestAdminAndSearch(admin_address, search_address);
+  TestLayouts(admin_address, search_address);
 
   for (brpc::Server* server : {&search, &admin, &rpc}) {
     server->Stop(0);

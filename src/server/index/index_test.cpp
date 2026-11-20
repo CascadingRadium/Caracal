@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -365,13 +366,13 @@ void TestWideIndexHasNoPirDatabase() {
 
 void TestBucketsRoundTrip() {
   const Index index(WriteBytes(SmallBytes()));
-  EXPECT(index.buckets().layout().num_lists() == 3);
-  EXPECT(index.buckets().layout().num_buckets() == 2);
-  EXPECT(std::ranges::equal(index.buckets().bucket_of(),
+  EXPECT(index.buckets()->layout().num_lists() == 3);
+  EXPECT(index.buckets()->layout().num_buckets() == 2);
+  EXPECT(std::ranges::equal(index.buckets()->bucket_of(),
                             SmallBuckets().bucket_of()));
-  EXPECT(std::ranges::equal(index.buckets().lists(0),
+  EXPECT(std::ranges::equal(index.buckets()->lists(0),
                             std::vector<std::uint32_t>{1, 2}));
-  EXPECT(std::ranges::equal(index.buckets().lists(1),
+  EXPECT(std::ranges::equal(index.buckets()->lists(1),
                             std::vector<std::uint32_t>{0}));
 
   const auto table_values = caracal::testing::UniformTable(8, 600, 3);
@@ -379,8 +380,33 @@ void TestBucketsRoundTrip() {
   const auto clusters = KMeans({.num_clusters = 40}).fit(table);
   const ListBuckets assigned = caracal::server::index::AssignBuckets(clusters);
   const Index big(WriteBytes(SerializeBytes(clusters, assigned, table)));
-  EXPECT(big.buckets().layout().num_buckets() == 6);
-  EXPECT(std::ranges::equal(big.buckets().bucket_of(), assigned.bucket_of()));
+  EXPECT(big.buckets()->layout().num_buckets() == 6);
+  EXPECT(std::ranges::equal(big.buckets()->bucket_of(), assigned.bucket_of()));
+}
+
+void TestCuckooIndexHasNoBucketMap() {
+  const auto path = TempDir() / "index_cuckoo.bin";
+  caracal::server::index::WriteIndex(path, SmallClusters(), std::nullopt,
+                                     SmallTable(),
+                                     *caracal::common::quant::MakeQuantizer());
+  const Index index(path);
+  EXPECT(!index.buckets().has_value());
+  EXPECT(index.num_lists() == 3);
+  const Index colored(WriteBytes(SmallBytes()));
+  EXPECT((index.pir_database() == nullptr) ==
+         (colored.pir_database() == nullptr));
+  const auto contents = ReadIndexContents(path);
+  EXPECT(!contents.buckets.has_value());
+  const auto clusters = SmallClusters();
+  for (std::size_t j = 0; j < clusters.size(); ++j) {
+    EXPECT(std::ranges::equal(contents.clusters[j].members(),
+                              clusters[j].members()));
+    EXPECT(std::ranges::equal(index.centroid(j), clusters[j].centroid()));
+  }
+  const Corpus table = SmallTable();
+  for (std::size_t i = 0; i < table.size(); ++i) {
+    EXPECT(std::ranges::equal(contents.corpus.vector(i), table.vector(i)));
+  }
 }
 
 void TestRejectsBucketsForOtherLists() {
@@ -587,6 +613,7 @@ int main() {
   TestPirDatabaseIsThePackedLists();
   TestWideIndexHasNoPirDatabase();
   TestBucketsRoundTrip();
+  TestCuckooIndexHasNoBucketMap();
   TestRejectsBucketsForOtherLists();
   TestRoundTrip();
   TestVectorsViewTheMapping();

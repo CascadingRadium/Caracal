@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@ struct Header {
   std::size_t nc;
   std::size_t n;
   std::size_t d;
+  std::size_t num_buckets;
   PirShape pir;
   Layout layout;
 };
@@ -35,12 +37,21 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
   Header h{.nc = reader.Get<U32>(),
            .n = reader.Get<U32>(),
            .d = reader.Get<U32>(),
+           .num_buckets = 0,
            .pir = {},
            .layout = {}};
   if (h.nc == 0 || h.n == 0 || h.d == 0) {
     throw std::invalid_argument("Index: NC, N and D must all be > 0");
   }
-  const std::size_t pir_header = ComputeLayout(h.nc, h.n, h.d, {}).pir_header;
+  const std::size_t buckets =
+      ComputeLayout(h.nc, h.n, h.d, format::kCuckooBuckets, {}).buckets;
+  if (bytes.size() < buckets + sizeof(U32)) {
+    throw std::invalid_argument(
+        "Index: byte length does not match the NC, N, D header");
+  }
+  h.num_buckets = ByteReader(bytes.subspan(buckets)).Get<U32>();
+  const std::size_t pir_header =
+      ComputeLayout(h.nc, h.n, h.d, h.num_buckets, {}).pir_header;
   if (bytes.size() < pir_header) {
     throw std::invalid_argument(
         "Index: byte length does not match the NC, N, D header");
@@ -49,7 +60,7 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
   h.pir = {.element_coeffs = pir.Get<U32>(),
            .poly_degree = pir.Get<U32>(),
            .num_moduli = pir.Get<U32>()};
-  h.layout = ComputeLayout(h.nc, h.n, h.d, h.pir);
+  h.layout = ComputeLayout(h.nc, h.n, h.d, h.num_buckets, h.pir);
   if (bytes.size() != h.layout.total) {
     throw std::invalid_argument(
         "Index: byte length does not match the NC, N, D and PIR headers");
@@ -95,12 +106,15 @@ std::vector<Cluster> ReadClusters(std::span<const std::uint8_t> bytes,
   return clusters;
 }
 
-ListBuckets ReadBuckets(std::span<const std::uint8_t> bytes, const Header& h) {
-  ByteReader reader(bytes.subspan(h.layout.buckets));
-  const std::size_t num_buckets = reader.Get<U32>();
+std::optional<ListBuckets> ReadBuckets(std::span<const std::uint8_t> bytes,
+                                       const Header& h) {
+  if (h.num_buckets == format::kCuckooBuckets) {
+    return std::nullopt;
+  }
+  ByteReader reader(bytes.subspan(h.layout.buckets + sizeof(U32)));
   std::vector<std::uint32_t> bucket_of(h.nc);
   reader.GetAll(std::span<std::uint32_t>(bucket_of));
-  return ListBuckets(num_buckets, std::move(bucket_of));
+  return ListBuckets(h.num_buckets, std::move(bucket_of));
 }
 
 PirSection ReadPirSection(std::span<const std::uint8_t> bytes,

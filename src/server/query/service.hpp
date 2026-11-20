@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -38,7 +39,16 @@ class QueryService {
       const snapshot::Snapshot& snapshot, const server::he::HeServer& he,
       std::span<const seal::Ciphertext> enc_query) const;
   [[nodiscard]] common::pir::PirParams pir_params() const;
-  [[nodiscard]] const common::pir::BucketLayout& buckets() const noexcept;
+  [[nodiscard]] common::pir::LayoutKind layout() const noexcept {
+    return layout_;
+  }
+  [[nodiscard]] std::size_t num_buckets() const noexcept {
+    return bucket_labels_.size();
+  }
+  [[nodiscard]] std::span<const std::uint32_t> bucket_labels(
+      std::size_t bucket) const {
+    return bucket_labels_.at(bucket);
+  }
   [[nodiscard]] common::pir::PirParams bucket_pir_params() const;
   [[nodiscard]] std::vector<server::pir::Answer> FetchLists(
       const server::pir::PirServer& pir, const snapshot::Snapshot& snapshot,
@@ -57,8 +67,11 @@ class QueryService {
 
   snapshot::IndexHandle handle_;
   query::IndexShape shape_;
-  std::size_t nprobe_;
+  std::size_t nprobe_ = 0;
   std::optional<common::pir::PirParams> pir_params_;
+  common::pir::LayoutKind layout_ = common::pir::LayoutKind::kColoring;
+  std::vector<std::vector<std::uint32_t>> bucket_labels_;
+  std::size_t capacity_ = 0;
 };
 
 }  // namespace caracal::server::query

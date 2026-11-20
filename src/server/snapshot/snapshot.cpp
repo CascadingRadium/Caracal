@@ -82,23 +82,20 @@ std::optional<common::pir::PirParams> Snapshot::pir_params() const {
   return db->params();
 }
 
-Answer Snapshot::pir_select_bucket(const PirServer& pir,
-                                   const common::pir::EncodedSelector& selector,
-                                   std::size_t bucket) const {
+Answer Snapshot::pir_select_bucket(
+    const PirServer& pir, const common::pir::EncodedSelector& selector,
+    std::span<const std::uint32_t> bucket_labels) const {
   const index::PirDatabase* db = index_->pir_database();
-  const common::pir::BucketLayout& layout = index_->buckets().layout();
   const std::size_t capacity = pir.params().num_elements;
-  if (db == nullptr || capacity != layout.capacity()) {
+  if (db == nullptr || bucket_labels.size() >= capacity) {
     throw std::invalid_argument(
-        "Snapshot::pir_select_bucket: PIR not made for this bucket layout");
+        "Snapshot::pir_select_bucket: PIR not made for this bucket");
   }
-  const std::size_t size = layout.bucket_size(bucket);
   std::vector<std::uint32_t> cells(capacity, kEmptyCell);
-  for (std::size_t c = 0; c < size; ++c) {
-    cells[c] =
-        static_cast<std::uint32_t>(real_list_id(layout.label(bucket, c)));
+  for (std::size_t c = 0; c < bucket_labels.size(); ++c) {
+    cells[c] = static_cast<std::uint32_t>(real_list_id(bucket_labels[c]));
   }
-  cells[layout.padding_cell(bucket)] = kPaddingCell;
+  cells[bucket_labels.size()] = kPaddingCell;
   return pir.Respond(pir.DecodeSelector(selector), *db, cells,
                      index_->pir_padding());
 }

@@ -9,6 +9,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
+#include <optional>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -29,6 +32,8 @@ constexpr const char* kDataFile = "data/vectors.fvecs";
 constexpr const char* kIndexFile = "index/index.bin";
 constexpr const char* kIndexTemp = "index/index.bin.tmp";
 constexpr const char* kCorpusTemp = "index/corpus.tmp";
+constexpr const char* kLayoutFile = "layout";
+constexpr const char* kLayoutTemp = "layout.tmp";
 
 bool ValidName(const std::string& name) {
   if (name.empty() || name.size() > kMaxNameLength) {
@@ -73,6 +78,32 @@ void Sync(const std::filesystem::path& path, int flags) {
   }
 }
 
+void WriteLayout(const std::filesystem::path& dir,
+                 common::pir::LayoutKind layout) {
+  const auto temp = dir / kLayoutTemp;
+  {
+    std::ofstream out(temp, std::ios::trunc);
+    out << common::pir::LayoutName(layout) << '\n';
+    out.flush();
+    if (!out) {
+      throw std::runtime_error("IndexStore: cannot write " + temp.string());
+    }
+  }
+  Sync(temp, O_RDONLY);
+  std::filesystem::rename(temp, dir / kLayoutFile);
+  Sync(dir, O_RDONLY | O_DIRECTORY);
+}
+
+common::pir::LayoutKind ReadLayout(const std::filesystem::path& dir) {
+  std::ifstream in(dir / kLayoutFile);
+  if (!in) {
+    return common::pir::LayoutKind::kColoring;
+  }
+  std::string name;
+  in >> name;
+  return common::pir::ParseLayout(name);
+}
+
 class BusyGuard {
  public:
   explicit BusyGuard(std::atomic<bool>& busy) : busy_(busy) {}
@@ -109,6 +140,7 @@ struct IndexStore::Entry {
   std::mutex append_mu;
   int data_fd = -1;
   std::size_t dims = 0;
+  common::pir::LayoutKind layout = common::pir::LayoutKind::kColoring;
   std::atomic<std::uint64_t> committed{0};
   std::atomic<bool> busy{false};
 };
@@ -126,6 +158,8 @@ IndexStore::IndexStore(std::filesystem::path root)
     std::filesystem::create_directories(entry->dir / "index");
     std::filesystem::remove(entry->dir / kIndexTemp);
     std::filesystem::remove(entry->dir / kCorpusTemp);
+    std::filesystem::remove(entry->dir / kLayoutTemp);
+    entry->layout = ReadLayout(entry->dir);
     entry->Open();
     struct stat st {};
     if (::fstat(entry->data_fd, &st) != 0) {
@@ -158,7 +192,8 @@ IndexStore::IndexStore(std::filesystem::path root)
 
 IndexStore::~IndexStore() = default;
 
-void IndexStore::Create(const std::string& name) {
+void IndexStore::Create(const std::string& name,
+                        common::pir::LayoutKind layout) {
   CheckName(name);
   const std::lock_guard lock(mu_);
   if (entries_.contains(name)) {
@@ -167,6 +202,8 @@ void IndexStore::Create(const std::string& name) {
   auto entry = std::make_shared<Entry>(name, root_ / name);
   std::filesystem::create_directories(entry->dir / "data");
   std::filesystem::create_directories(entry->dir / "index");
+  WriteLayout(entry->dir, layout);
+  entry->layout = layout;
   entry->Open();
   entries_.emplace(name, std::move(entry));
 }
@@ -253,7 +290,10 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
                                        .max_iterations = kRebuildIterations})
                             .fit(corpus);
   const auto temp = entry->dir / kIndexTemp;
-  const index::ListBuckets buckets = index::AssignBuckets(clusters);
+  std::optional<index::ListBuckets> buckets;
+  if (entry->layout == common::pir::LayoutKind::kColoring) {
+    buckets.emplace(index::AssignBuckets(clusters));
+  }
   index::WriteIndex(temp, clusters, buckets, corpus, *quantizer_);
   Sync(temp, O_RDONLY);
   std::filesystem::rename(temp, entry->dir / kIndexFile);
@@ -261,7 +301,9 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
   Notify(name);
   return {.num_vectors = corpus.size(),
           .num_lists = clusters.size(),
-          .num_buckets = buckets.layout().num_buckets()};
+          .num_buckets =
+              buckets.has_value() ? buckets->layout().num_buckets() : 0,
+          .layout = entry->layout};
 }
 
 void IndexStore::Delete(const std::string& name) {

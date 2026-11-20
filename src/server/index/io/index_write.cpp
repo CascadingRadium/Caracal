@@ -19,7 +19,8 @@
 namespace caracal::server::index {
 
 void WriteIndex(const std::filesystem::path& path,
-                std::span<const Cluster> clusters, const ListBuckets& buckets,
+                std::span<const Cluster> clusters,
+                const std::optional<ListBuckets>& buckets,
                 const Corpus& corpus,
                 const common::quant::Quantizer& quantizer) {
   using format::U32;
@@ -28,10 +29,13 @@ void WriteIndex(const std::filesystem::path& path,
   const std::size_t n = corpus.size();
   const std::size_t d = corpus.dims();
   format::CheckPartition(clusters, n, d);
-  if (buckets.layout().num_lists() != nc) {
+  if (buckets.has_value() && buckets->layout().num_lists() != nc) {
     throw std::invalid_argument(
         "WriteIndex: the bucket assignment is for another list count");
   }
+  const std::size_t num_buckets =
+      buckets.has_value() ? buckets->layout().num_buckets()
+                          : format::kCuckooBuckets;
   constexpr std::size_t kMax = std::numeric_limits<U32>::max();
   if (nc > kMax || n > kMax || d > kMax) {
     throw std::length_error("WriteIndex: NC, N or D exceeds uint32");
@@ -49,7 +53,8 @@ void WriteIndex(const std::filesystem::path& path,
            .poly_degree = common::pir::kPirPolyDegree,
            .num_moduli = moduli.size()};
   }
-  const format::Layout layout = format::ComputeLayout(nc, n, d, pir);
+  const format::Layout layout =
+      format::ComputeLayout(nc, n, d, num_buckets, pir);
 
   common::io::ByteWriter writer(layout.pir_words);
   writer.Put(static_cast<U32>(nc));
@@ -64,8 +69,10 @@ void WriteIndex(const std::filesystem::path& path,
   for (const Cluster& cluster : clusters) {
     writer.PutAll(cluster.members());
   }
-  writer.Put(static_cast<U32>(buckets.layout().num_buckets()));
-  writer.PutAll(buckets.bucket_of());
+  writer.Put(static_cast<U32>(num_buckets));
+  if (buckets.has_value()) {
+    writer.PutAll(buckets->bucket_of());
+  }
   writer.Put(static_cast<U32>(pir.element_coeffs));
   writer.Put(static_cast<U32>(pir.poly_degree));
   writer.Put(static_cast<U32>(pir.num_moduli));

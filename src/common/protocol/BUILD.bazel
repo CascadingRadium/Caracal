@@ -8,6 +8,7 @@ cc_library(
     name = "messages",
     hdrs = ["messages.hpp"],
     copts = CARACAL_COPTS,
+    deps = ["//src/common/pir:buckets"],
 )
 
 cc_library(

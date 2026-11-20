@@ -36,9 +36,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IndexRequest'
+              $ref: '#/components/schemas/CreateRequest'
             example:
               index: demo
+              layout: coloring
       responses:
         '200':
           $ref: '#/components/responses/Ok'
@@ -233,6 +234,22 @@ components:
       properties:
         index:
           $ref: '#/components/schemas/IndexName'
+    CreateRequest:
+      type: object
+      required: [index]
+      properties:
+        index:
+          $ref: '#/components/schemas/IndexName'
+        layout:
+          type: string
+          enum: [coloring, cuckoo]
+          default: coloring
+          description: >-
+            How the index's lists are spread over batch-PIR buckets.
+            `coloring` stores each list in one bucket, colored from the
+            lists' nearest-neighbor graph. `cuckoo` stores each list in up to
+            three buckets with cuckoo hashing: about 3.4 times the PIR work,
+            and no list is skipped. Fixed when the index is created.
     IngestRequest:
       type: object
       required: [index, dims, vectors]

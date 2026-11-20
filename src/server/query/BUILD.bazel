@@ -31,9 +31,11 @@ cc_library(
     deps = [
         ":query",
         "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
         "//src/server/he",
         "//src/server/index",
         "//src/server/index:cluster",
+        "//src/server/index:list_buckets",
         "//src/server/pir",
         "//src/server/snapshot",
         "//src/server/snapshot:index_handle",

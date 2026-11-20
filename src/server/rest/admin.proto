@@ -8,6 +8,11 @@ message IndexRequest {
   string index = 1;
 }
 
+message CreateRequest {
+  string index = 1;
+  string layout = 2;
+}
+
 message IngestRequest {
   string index = 1;
   repeated float vectors = 2;
@@ -18,7 +23,7 @@ message Empty {
 }
 
 service Admin {
-  rpc Create(IndexRequest) returns (Empty);
+  rpc Create(CreateRequest) returns (Empty);
   rpc Ingest(IngestRequest) returns (Empty);
   rpc Rebuild(IndexRequest) returns (Empty);
   rpc Delete(IndexRequest) returns (Empty);

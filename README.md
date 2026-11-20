@@ -93,6 +93,16 @@ list in one bucket rather than the usual cuckoo hashing's three:
 - **Lower recall:** the skipped lists cost accuracy; recall@10 is 0.86 on
   SIFT-1M and 0.85 on Deep1B-1M, against 0.93 and 0.90 with cuckoo hashing
 
+An index can use cuckoo hashing instead, picked when it is created, so one
+server can hold both and they can be compared side by side:
+
+```bash
+curl -X POST caracal-server:8081/api/index/create -d '{"index": "demo-cuckoo", "layout": "cuckoo"}' # Each list in up to three buckets; no list is skipped
+```
+
+- `layout`: `coloring` (the default, above) or `cuckoo`; fixed for the
+  index's lifetime
+
 Set the candidate lists per query with a server flag:
 
 ```bash

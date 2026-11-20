@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -15,6 +16,7 @@
 #include "src/client/pir/pir.hpp"
 #include "src/common/io/write_io.hpp"
 #include "src/common/pir/buckets.hpp"
+#include "src/common/pir/cuckoo_layout.hpp"
 #include "src/common/pir/pack_layout.hpp"
 #include "src/common/quant/quantizer.hpp"
 #include "src/server/he/he.hpp"
@@ -39,7 +41,9 @@ using caracal::testing::Throws;
 using caracal::client::he::HeClient;
 using caracal::client::pir::PirClient;
 using caracal::common::io::WriteIO;
+using caracal::common::pir::CuckooLayout;
 using caracal::common::pir::kPirPlainBits;
+using caracal::common::pir::LayoutKind;
 using caracal::common::pir::PirHeParams;
 using caracal::common::pir::PirParams;
 using caracal::server::he::HeServer;
@@ -52,13 +56,17 @@ using caracal::server::query::QueryService;
 using caracal::server::testing::IndexContents;
 using caracal::server::testing::ReadIndexContents;
 
-std::filesystem::path WriteIndex(const std::filesystem::path& path) {
+std::filesystem::path WriteIndex(const std::filesystem::path& path,
+                                 bool colored = true) {
   const auto table_values = caracal::testing::UniformTable(16, 2000);
   const Corpus table = caracal::server::testing::TempCorpus(16, table_values);
   const auto clusters = KMeans({.num_clusters = 20}).fit(table);
-  caracal::server::index::WriteIndex(
-      path, clusters, caracal::server::index::AssignBuckets(clusters), table,
-      *caracal::common::quant::MakeQuantizer());
+  std::optional<caracal::server::index::ListBuckets> buckets;
+  if (colored) {
+    buckets.emplace(caracal::server::index::AssignBuckets(clusters));
+  }
+  caracal::server::index::WriteIndex(path, clusters, buckets, table,
+                                     *caracal::common::quant::MakeQuantizer());
   return path;
 }
 
@@ -117,20 +125,19 @@ std::vector<std::size_t> Fetch(const QueryService& service,
                                const caracal::server::snapshot::Snapshot& snap,
                                const IndexContents& reference,
                                const std::vector<std::size_t>& cells) {
-  const caracal::common::pir::BucketLayout& layout = service.buckets();
   std::vector<caracal::common::pir::EncodedSelector> selectors;
-  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+  for (std::size_t b = 0; b < service.num_buckets(); ++b) {
     selectors.push_back(client.EncodeSelector(
-        cells[b] == kPadding ? layout.padding_cell(b) : cells[b]));
+        cells[b] == kPadding ? service.bucket_labels(b).size() : cells[b]));
   }
   const std::vector<Answer> answers =
       service.FetchLists(server, snap, selectors);
-  EXPECT(answers.size() == layout.num_buckets());
+  EXPECT(answers.size() == service.num_buckets());
 
   const std::size_t len = service.bucket_pir_params().element_coeffs;
   constexpr std::uint64_t kT = std::uint64_t{1} << kPirPlainBits;
   std::vector<std::size_t> fetched;
-  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+  for (std::size_t b = 0; b < service.num_buckets(); ++b) {
     const auto share = client.DecodeReply(answers[b].for_client);
     std::vector<std::uint32_t> values(len);
     for (std::size_t i = 0; i < len; ++i) {
@@ -164,11 +171,13 @@ void TestFetchListsAnswersEveryBucket() {
   const auto path = TempDir() / "service_batch.bin";
   const IndexContents reference = ReadIndexContents(WriteIndex(path));
   const QueryService service = QueryService::Open(path);
-  const caracal::common::pir::BucketLayout& layout = service.buckets();
+  EXPECT(service.layout() == LayoutKind::kColoring);
+  const caracal::common::pir::BucketLayout& layout =
+      reference.buckets->layout();
   EXPECT(layout.num_lists() == 20);
   EXPECT(layout.num_buckets() == 4);
   EXPECT(layout.capacity() == 6);
-  EXPECT(reference.buckets.layout().num_buckets() == 4);
+  EXPECT(service.num_buckets() == 4);
   const PirParams params = service.bucket_pir_params();
   EXPECT(params.num_elements == layout.capacity());
   EXPECT(params.element_coeffs == service.pir_params().element_coeffs);
@@ -195,8 +204,9 @@ void TestFetchListsAnswersEveryBucket() {
   }
   std::set<std::size_t> real_buckets;
   for (const std::size_t fake : {0UL, 2UL}) {
-    const std::size_t real = reference.buckets.bucket_of()[*seen[fake].begin()];
-    const auto lists = reference.buckets.lists(real);
+    const std::size_t real =
+        reference.buckets->bucket_of()[*seen[fake].begin()];
+    const auto lists = reference.buckets->lists(real);
     EXPECT(seen[fake] == std::set<std::size_t>(lists.begin(), lists.end()));
     EXPECT(real_buckets.insert(real).second);
   }
@@ -229,7 +239,48 @@ void TestNprobeOverride() {
   (void)WriteIndex(path);
   const QueryService service = QueryService::Open(path, {.nprobe = 7});
   EXPECT(service.nprobe() == 7);
-  EXPECT(service.buckets().num_buckets() == 4);
+  EXPECT(service.num_buckets() == 4);
+}
+
+void TestCuckooIndex() {
+  const auto path = TempDir() / "service_cuckoo.bin";
+  const IndexContents reference = ReadIndexContents(WriteIndex(path, false));
+  EXPECT(!reference.buckets.has_value());
+  const QueryService service = QueryService::Open(path);
+  EXPECT(service.layout() == LayoutKind::kCuckoo);
+  EXPECT(service.nprobe() == 4);
+  const CuckooLayout layout(20, 4);
+  EXPECT(service.num_buckets() == layout.num_buckets());
+  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+    EXPECT(std::ranges::equal(service.bucket_labels(b), layout.bucket(b)));
+  }
+  const PirParams params = service.bucket_pir_params();
+  EXPECT(params.num_elements == layout.capacity());
+
+  const auto he_params = PirHeParams();
+  HeClient pir_he0(he_params[0]);
+  HeClient pir_he1(he_params[1]);
+  const HeServer pir_server_he0(he_params[0], pir_he0.public_key_bytes());
+  const HeServer pir_server_he1(he_params[1], pir_he1.public_key_bytes());
+  PirClient client(params, pir_he0, pir_he1);
+  const auto galois = client.GaloisKeysBytes();
+  const PirServer server(params, pir_server_he0, pir_server_he1, galois[0],
+                         galois[1]);
+  const caracal::server::snapshot::Snapshot snapshot = service.NewSnapshot();
+  std::vector<std::size_t> cells(layout.num_buckets(), kPadding);
+  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+    if (!layout.bucket(b).empty()) {
+      cells[b] = layout.bucket(b).size() - 1;
+    }
+  }
+  const std::vector<std::size_t> fetched =
+      Fetch(service, server, client, snapshot, reference, cells);
+  for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
+    EXPECT((cells[b] == kPadding) == (fetched[b] == kPadding));
+  }
+
+  const QueryService wider = QueryService::Open(path, {.nprobe = 7});
+  EXPECT(wider.num_buckets() == CuckooLayout(20, 7).num_buckets());
 }
 
 void TestErrors() {
@@ -259,6 +310,7 @@ int main() {
   TestNprobeClampedToListCount();
   TestFetchListsAnswersEveryBucket();
   TestNprobeOverride();
+  TestCuckooIndex();
   TestErrors();
   std::puts("query_service_test: all checks passed");
   return 0;

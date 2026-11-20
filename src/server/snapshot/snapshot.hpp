@@ -44,7 +44,8 @@ class Snapshot {
   [[nodiscard]] std::optional<common::pir::PirParams> pir_params() const;
   [[nodiscard]] server::pir::Answer pir_select_bucket(
       const server::pir::PirServer& pir,
-      const common::pir::EncodedSelector& selector, std::size_t bucket) const;
+      const common::pir::EncodedSelector& selector,
+      std::span<const std::uint32_t> bucket_labels) const;
 
  private:
   [[nodiscard]] std::size_t num_lists() const noexcept {

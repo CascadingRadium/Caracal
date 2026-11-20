@@ -17,13 +17,18 @@ cc_library(
     ],
 )
 
-# Keeps the best-ranked selected label in each bucket.
+# Places the selected labels in buckets: the best-ranked label per bucket for
+# the one-bucket layout, psi's cuckoo index for the cuckoo layout.
 cc_library(
     name = "bucket_placement",
     srcs = ["bucket_placement.cpp"],
     hdrs = ["bucket_placement.hpp"],
     copts = CARACAL_COPTS,
-    deps = ["//src/common/pir:buckets"],
+    deps = [
+        "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
+        "@psi//psi/utils:cuckoo_index",
+    ],
 )
 
 cc_test(
@@ -33,6 +38,7 @@ cc_test(
     deps = [
         ":bucket_placement",
         "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
         "//src/testing:check",
     ],
 )

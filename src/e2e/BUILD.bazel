@@ -67,6 +67,7 @@ cc_test(
         "//src/client/pir",
         "//src/common/io:write_io",
         "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/quant",
@@ -94,6 +95,8 @@ cc_test(
     deps = [
         "//src/client",
         "//src/common/mpc:session",
+        "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
         "//src/common/protocol:channel",
         "//src/common/protocol:messages",
         "//src/common/quant",

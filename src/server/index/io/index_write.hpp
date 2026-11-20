@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 
 #include "src/common/quant/quantizer.hpp"
@@ -11,7 +12,8 @@
 namespace caracal::server::index {
 
 void WriteIndex(const std::filesystem::path& path,
-                std::span<const Cluster> clusters, const ListBuckets& buckets,
+                std::span<const Cluster> clusters,
+                const std::optional<ListBuckets>& buckets,
                 const Corpus& corpus,
                 const common::quant::Quantizer& quantizer);
 

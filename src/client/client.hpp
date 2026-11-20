@@ -9,6 +9,7 @@
 #include <span>
 #include <stdexcept>
 #include <stdfloat>
+#include <variant>
 #include <vector>
 
 #include "src/client/he/he.hpp"
@@ -16,6 +17,7 @@
 #include "src/client/pir/pir.hpp"
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/buckets.hpp"
+#include "src/common/pir/cuckoo_layout.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/protocol/messages.hpp"
 #include "src/common/quant/quantizer.hpp"
@@ -64,7 +66,9 @@ class Client {
   std::unique_ptr<const common::quant::Quantizer> quantizer_;
   client::he::HeClient he_;
   std::array<std::unique_ptr<client::he::HeClient>, 2> pir_he_;
-  std::optional<common::pir::BucketLayout> buckets_;
+  using Layout =
+      std::variant<common::pir::BucketLayout, common::pir::CuckooLayout>;
+  std::optional<Layout> buckets_;
   std::unique_ptr<client::pir::PirClient> pir_;
   std::optional<common::protocol::DatabaseInfo> info_;
   std::vector<std::uint32_t> query8_;

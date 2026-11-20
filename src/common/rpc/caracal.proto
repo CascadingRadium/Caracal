@@ -55,6 +55,11 @@ message Request {
   }
 }
 
+enum BucketLayout {
+  COLORING = 0;
+  CUCKOO = 1;
+}
+
 message DatabaseInfo {
   uint64 dims = 1;
   uint64 num_vectors = 2;
@@ -62,6 +67,7 @@ message DatabaseInfo {
   uint64 nprobe = 4;
   uint64 pir_element_size = 5;
   uint64 num_buckets = 6;
+  BucketLayout layout = 7;
 }
 
 message HelloResponse {

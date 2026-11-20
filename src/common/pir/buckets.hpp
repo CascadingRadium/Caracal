@@ -2,8 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace caracal::common::pir {
+
+enum class LayoutKind : std::uint8_t { kColoring, kCuckoo };
+
+[[nodiscard]] std::string_view LayoutName(LayoutKind kind);
+[[nodiscard]] LayoutKind ParseLayout(std::string_view name);
 
 class BucketLayout {
  public:

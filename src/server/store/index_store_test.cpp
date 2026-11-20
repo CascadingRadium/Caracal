@@ -18,6 +18,7 @@
 
 namespace {
 
+using caracal::common::pir::LayoutKind;
 using caracal::server::index::Index;
 using caracal::server::store::IndexConflict;
 using caracal::server::store::IndexNotFound;
@@ -178,6 +179,30 @@ void TestRecovery() {
   EXPECT(Throws<IndexConflict>([&] { store.Create("v"); }));
 }
 
+void TestLayouts() {
+  const auto root = FreshRoot();
+  {
+    IndexStore store(root);
+    store.Create("colored");
+    store.Create("cuckoo", LayoutKind::kCuckoo);
+    (void)store.Ingest("colored", Rows(2000, 14), kDims);
+    (void)store.Ingest("cuckoo", Rows(2000, 14), kDims);
+    const auto colored = store.Rebuild("colored");
+    EXPECT(colored.layout == LayoutKind::kColoring && colored.num_buckets > 0);
+    const auto cuckoo = store.Rebuild("cuckoo");
+    EXPECT(cuckoo.layout == LayoutKind::kCuckoo && cuckoo.num_buckets == 0);
+    EXPECT(Index(store.IndexFile("colored")).buckets().has_value());
+    EXPECT(!Index(store.IndexFile("cuckoo")).buckets().has_value());
+  }
+  std::filesystem::remove(root / "colored" / "layout");
+  IndexStore store(root);
+  EXPECT(store.Rebuild("colored").layout == LayoutKind::kColoring);
+  EXPECT(store.Rebuild("cuckoo").layout == LayoutKind::kCuckoo);
+
+  std::ofstream(root / "cuckoo" / "layout") << "bogus\n";
+  EXPECT(Throws<std::invalid_argument>([&] { IndexStore again(root); }));
+}
+
 void TestDelete() {
   const auto root = FreshRoot();
   IndexStore store(root);
@@ -225,6 +250,7 @@ int main() {
   TestIngestDuringRebuild();
   TestConcurrentRebuilds();
   TestRecovery();
+  TestLayouts();
   TestDelete();
   TestWatch();
   std::puts("index_store_test: all checks passed");

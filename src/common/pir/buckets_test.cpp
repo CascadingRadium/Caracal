@@ -83,11 +83,25 @@ void TestRejects() {
   EXPECT(Throws<std::out_of_range>([&] { (void)layout.cell_of(10); }));
 }
 
+void TestLayoutNames() {
+  using caracal::common::pir::LayoutKind;
+  using caracal::common::pir::LayoutName;
+  using caracal::common::pir::ParseLayout;
+  for (const LayoutKind kind : {LayoutKind::kColoring, LayoutKind::kCuckoo}) {
+    EXPECT(ParseLayout(LayoutName(kind)) == kind);
+  }
+  EXPECT(LayoutName(LayoutKind::kColoring) == "coloring");
+  EXPECT(LayoutName(LayoutKind::kCuckoo) == "cuckoo");
+  EXPECT(Throws<std::invalid_argument>([] { (void)ParseLayout(""); }));
+  EXPECT(Throws<std::invalid_argument>([] { (void)ParseLayout("Cuckoo"); }));
+}
+
 }  // namespace
 
 int main() {
   TestLayouts();
   TestSizesArePublic();
   TestRejects();
+  TestLayoutNames();
   return 0;
 }

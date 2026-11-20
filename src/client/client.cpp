@@ -20,6 +20,7 @@
 namespace caracal::client {
 
 using client::he::HeClient;
+using client::pir::CellOf;
 using client::pir::kNoLabel;
 using client::pir::PirClient;
 using client::pir::PlaceLabels;
@@ -87,9 +88,16 @@ void Client::Hello() {
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
   }
-  common::pir::BucketLayout buckets(info.num_lists, info.num_buckets);
-  const common::pir::PirParams params{.num_elements = buckets.capacity(),
-                                      .element_coeffs = info.pir_element_size};
+  Layout buckets =
+      info.layout == common::pir::LayoutKind::kCuckoo
+          ? Layout(std::in_place_type<common::pir::CuckooLayout>,
+                   info.num_lists, info.nprobe)
+          : Layout(std::in_place_type<common::pir::BucketLayout>,
+                   info.num_lists, info.num_buckets);
+  const common::pir::PirParams params{
+      .num_elements =
+          std::visit([](const auto& l) { return l.capacity(); }, buckets),
+      .element_coeffs = info.pir_element_size};
   auto pir = std::make_unique<PirClient>(params, *pir_he_[0], *pir_he_[1]);
   const auto galois = pir->GaloisKeysBytes();
 
@@ -113,18 +121,23 @@ void Client::EndQuery() { (void)Call<EndQueryResponse>(EndQueryRequest{}); }
 
 std::vector<std::vector<std::uint32_t>> Client::FetchLists(
     std::span<const std::uint32_t> labels) {
-  const common::pir::BucketLayout& layout = *buckets_;
-  const std::vector<std::uint32_t> placed = PlaceLabels(layout, labels);
-  const std::size_t buckets = layout.num_buckets();
+  const Layout& layout = *buckets_;
+  const std::vector<std::uint32_t> placed = std::visit(
+      [&](const auto& l) { return PlaceLabels(l, labels); }, layout);
+  const std::size_t buckets =
+      std::visit([](const auto& l) { return l.num_buckets(); }, layout);
   FetchListsRequest request;
   request.selectors.resize(buckets);
   std::exception_ptr error;
 #pragma omp parallel for schedule(dynamic, 1)
   for (std::size_t b = 0; b < buckets; ++b) {
     try {
-      const std::size_t cell = placed[b] == kNoLabel
-                                   ? layout.padding_cell(b)
-                                   : layout.cell_of(placed[b]);
+      const std::size_t cell = std::visit(
+          [&](const auto& l) {
+            return placed[b] == kNoLabel ? l.padding_cell(b)
+                                         : CellOf(l, b, placed[b]);
+          },
+          layout);
       request.selectors[b] = pir_->EncodeSelector(cell).ToBytes();
     } catch (...) {
 #pragma omp critical(caracal_fetch_error)

@@ -35,8 +35,8 @@ class Index {
   [[nodiscard]] const common::quant::Quantizer& quantizer() const noexcept {
     return *quantizer_;
   }
-  [[nodiscard]] const ListBuckets& buckets() const noexcept {
-    return *buckets_;
+  [[nodiscard]] const std::optional<ListBuckets>& buckets() const noexcept {
+    return buckets_;
   }
   [[nodiscard]] const PirDatabase* pir_database() const noexcept {
     return pir_.has_value() ? &*pir_ : nullptr;

@@ -20,6 +20,7 @@ cc_library(
         "//src/common/mpc:secure_topk",
         "//src/common/mpc:session",
         "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/protocol:channel",

@@ -11,7 +11,7 @@ class IndexAdmin final : public pb::Admin {
   explicit IndexAdmin(store::IndexStore& store);
 
   void Create(google::protobuf::RpcController* controller,
-              const pb::IndexRequest* request, pb::Empty* response,
+              const pb::CreateRequest* request, pb::Empty* response,
               google::protobuf::Closure* done) override;
   void Ingest(google::protobuf::RpcController* controller,
               const pb::IngestRequest* request, pb::Empty* response,

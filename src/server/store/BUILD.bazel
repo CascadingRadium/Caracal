@@ -12,6 +12,7 @@ cc_library(
     copts = CARACAL_COPTS,
     linkopts = CARACAL_OPENMP_LINKOPTS,
     deps = [
+        "//src/common/pir:buckets",
         "//src/common/pir:pack_layout",
         "//src/common/quant",
         "//src/server/index/io:index_write",
@@ -28,6 +29,7 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":index_store",
+        "//src/common/pir:buckets",
         "//src/server/index",
         "//src/testing:check",
         "//src/testing:data",

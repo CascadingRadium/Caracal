@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 #include "src/server/index/cluster.hpp"
@@ -11,7 +12,7 @@ namespace caracal::server::testing {
 
 struct IndexContents {
   std::vector<index::Cluster> clusters;
-  index::ListBuckets buckets;
+  std::optional<index::ListBuckets> buckets;
   index::Corpus corpus;
 };
 

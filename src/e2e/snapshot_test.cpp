@@ -38,7 +38,8 @@ constexpr std::size_t kLists = 20;
 
 std::filesystem::path BuildIndexFile(std::size_t dims = kDims,
                                      std::size_t num_vecs = 2000,
-                                     std::size_t num_lists = kLists) {
+                                     std::size_t num_lists = kLists,
+                                     bool colored = true) {
   static int next = 0;
   const auto path =
       testing::TempDir() / ("snapshot_" + std::to_string(next++) + ".bin");
@@ -47,8 +48,11 @@ std::filesystem::path BuildIndexFile(std::size_t dims = kDims,
       server::testing::TempCorpus(dims, table_values);
   const auto clusters =
       server::index::KMeans({.num_clusters = num_lists}).fit(table);
-  server::index::WriteIndex(path, clusters,
-                            server::index::AssignBuckets(clusters), table,
+  std::optional<server::index::ListBuckets> buckets;
+  if (colored) {
+    buckets.emplace(server::index::AssignBuckets(clusters));
+  }
+  server::index::WriteIndex(path, clusters, buckets, table,
                             *common::quant::MakeQuantizer());
   return path;
 }
@@ -163,7 +167,7 @@ void TestLabelsKeepBucketsTogether() {
   const IndexHandle handle(path);
   const auto contents = server::testing::ReadIndexContents(path);
   const auto centroids = QuantizedCentroids(path);
-  const common::pir::BucketLayout& layout = handle.layout();
+  const common::pir::BucketLayout& layout = handle.buckets()->layout();
   EXPECT(layout.num_lists() == kLists);
   EXPECT(layout.num_buckets() == 4);
   Prober prober;
@@ -190,7 +194,7 @@ void TestLabelsKeepBucketsTogether() {
     std::vector<std::size_t> list_of_label(kLists);
     for (std::size_t real = 0; real < kLists; ++real) {
       const std::size_t fake = layout.bucket_of(label_of[real]);
-      const std::size_t bucket = contents.buckets.bucket_of()[real];
+      const std::size_t bucket = contents.buckets->bucket_of()[real];
       EXPECT(real_bucket_of_fake[fake] == kLists ||
              real_bucket_of_fake[fake] == bucket);
       real_bucket_of_fake[fake] = bucket;
@@ -200,6 +204,35 @@ void TestLabelsKeepBucketsTogether() {
   }
   EXPECT(label_orders.size() > 1);
   EXPECT(list_of_labels.size() > 1);
+}
+
+void TestCuckooLabelsAreAFreshPermutation() {
+  const auto path = BuildIndexFile(kDims, 2000, kLists, false);
+  const IndexHandle handle(path);
+  EXPECT(!handle.buckets().has_value());
+  const auto centroids = QuantizedCentroids(path);
+  Prober prober;
+  std::set<std::vector<std::uint32_t>> label_of_lists;
+  for (int trial = 0; trial < 4; ++trial) {
+    const Snapshot snap = handle.NewSnapshot();
+    std::vector<std::uint32_t> label_of(kLists);
+    for (std::size_t real = 0; real < kLists; ++real) {
+      const auto result =
+          prober.Evaluate(snap, prober.Encrypt(centroids[real]));
+      const auto dist = prober.Distances(result, centroids[real]);
+      const auto row = static_cast<std::size_t>(std::ranges::min_element(dist) -
+                                                dist.begin());
+      EXPECT(dist[row] <= 2);
+      label_of[real] = result.labels[row];
+    }
+    std::vector<std::uint32_t> sorted = label_of;
+    std::ranges::sort(sorted);
+    for (std::size_t i = 0; i < kLists; ++i) {
+      EXPECT(sorted[i] == i);
+    }
+    label_of_lists.insert(label_of);
+  }
+  EXPECT(label_of_lists.size() > 1);
 }
 
 void TestEncryptedCentroidDistancesReconstruct() {
@@ -287,6 +320,7 @@ void TestConcurrentSnapshots() {
 int main() {
   TestEachSnapshotShufflesTheLists();
   TestLabelsKeepBucketsTogether();
+  TestCuckooLabelsAreAFreshPermutation();
   TestEncryptedCentroidDistancesReconstruct();
   TestSnapshotOutlivesHandle();
   TestPirOnlyForIndexesThatFitTheLayout();

@@ -12,6 +12,7 @@
 #include <stdfloat>
 #include <string>
 
+#include "src/common/pir/buckets.hpp"
 #include "src/common/quant/quantizer.hpp"
 
 namespace caracal::server::store {
@@ -30,6 +31,7 @@ struct RebuildResult {
   std::size_t num_vectors;
   std::size_t num_lists;
   std::size_t num_buckets;
+  common::pir::LayoutKind layout;
 };
 
 class IndexStore {
@@ -41,7 +43,8 @@ class IndexStore {
   IndexStore& operator=(IndexStore&&) = delete;
   ~IndexStore();
 
-  void Create(const std::string& name);
+  void Create(const std::string& name, common::pir::LayoutKind layout =
+                                           common::pir::LayoutKind::kColoring);
   std::size_t Ingest(const std::string& name,
                      std::span<const std::float32_t> values, std::size_t dims);
   RebuildResult Rebuild(const std::string& name);

@@ -17,6 +17,7 @@ using U64 = std::uint64_t;
 
 inline constexpr std::size_t kPirAlignment = 4096;
 inline constexpr std::size_t kMaxPirModuli = 16;
+inline constexpr U32 kCuckooBuckets = 0;
 
 inline std::size_t CheckedMul(std::size_t a, std::size_t b) {
   if (a != 0 && b > std::numeric_limits<std::size_t>::max() / a) {
@@ -51,7 +52,7 @@ struct Layout {
 };
 
 inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
-                            const PirShape& pir) {
+                            std::size_t num_buckets, const PirShape& pir) {
   const bool none = pir.element_coeffs == 0;
   if (none ? (pir.poly_degree != 0 || pir.num_moduli != 0)
            : (pir.poly_degree == 0 || pir.num_moduli == 0 ||
@@ -64,8 +65,10 @@ inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
       layout.centroids, CheckedMul(CheckedMul(nc, d), sizeof(std::float32_t)));
   layout.ids = CheckedAdd(layout.sizes, CheckedMul(nc, sizeof(U32)));
   layout.buckets = CheckedAdd(layout.ids, CheckedMul(n, sizeof(U32)));
-  layout.pir_header = CheckedAdd(
-      layout.buckets, CheckedAdd(sizeof(U32), CheckedMul(nc, sizeof(U32))));
+  const std::size_t bucket_map =
+      num_buckets == kCuckooBuckets ? 0 : CheckedMul(nc, sizeof(U32));
+  layout.pir_header =
+      CheckedAdd(layout.buckets, CheckedAdd(sizeof(U32), bucket_map));
   const std::size_t header_end =
       CheckedAdd(layout.pir_header,
                  3 * sizeof(U32) + CheckedMul(pir.num_moduli, sizeof(U64)));

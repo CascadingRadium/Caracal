@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -19,7 +20,7 @@ struct PirSection {
 
 struct ParsedIndex {
   std::vector<Cluster> clusters;
-  ListBuckets buckets;
+  std::optional<ListBuckets> buckets;
   std::size_t dims = 0;
   std::size_t vectors_offset = 0;
   std::span<const std::uint32_t> ids;

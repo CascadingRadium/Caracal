@@ -2,8 +2,25 @@
 
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 namespace caracal::common::pir {
+
+std::string_view LayoutName(LayoutKind kind) {
+  return kind == LayoutKind::kCuckoo ? "cuckoo" : "coloring";
+}
+
+LayoutKind ParseLayout(std::string_view name) {
+  if (name == "coloring") {
+    return LayoutKind::kColoring;
+  }
+  if (name == "cuckoo") {
+    return LayoutKind::kCuckoo;
+  }
+  throw std::invalid_argument(
+      "layout must be \"coloring\" or \"cuckoo\", not \"" + std::string(name) +
+      "\"");
+}
 
 BucketLayout::BucketLayout(std::size_t num_lists, std::size_t num_buckets)
     : num_lists_(num_lists), num_buckets_(num_buckets) {
