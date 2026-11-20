@@ -166,9 +166,7 @@ paths:
       summary: Privately search an index for the k nearest vectors
       description: |
         The server learns neither the query nor the result. Searches are
-        served one at a time in arrival order. The first search on an index
-        (or after switching index) opens a session and takes about 10 s;
-        later searches on the same index take well under a second.
+        served one at a time in arrival order.
       operationId: search
       servers:
         - url: http://caracal-client:8080
