@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -11,10 +12,19 @@
 namespace caracal::server::index {
 namespace {
 
-constexpr std::size_t kPasses = 2;
-constexpr double kRankScale = 30.0;
+constexpr std::size_t kPasses = 4;
+constexpr std::size_t kSwapTargets = 2;
 constexpr double kMinGain = 1e-9;
 constexpr std::uint32_t kUnplaced = std::numeric_limits<std::uint32_t>::max();
+
+std::vector<float> RankWeights(std::size_t m) {
+  std::vector<float> weight(m);
+  for (std::size_t r = 0; r < m; ++r) {
+    weight[r] =
+        static_cast<float>(1.0 / std::log(static_cast<double>(r) + 2.0));
+  }
+  return weight;
+}
 
 std::vector<std::size_t> Capacities(const common::pir::BucketLayout& layout) {
   std::vector<std::size_t> capacity(layout.num_buckets());
@@ -47,22 +57,32 @@ std::vector<std::uint32_t> GreedyBuckets(
   }
   const std::vector<std::size_t> capacity = Capacities(layout);
   std::vector<std::size_t> load(m, 0);
-  std::vector<std::size_t> score(m);
-  std::vector<std::size_t> seen(n, n);
+  const std::vector<float> weight = RankWeights(m);
+  std::vector<std::uint32_t> order(n);
+  std::iota(order.begin(), order.end(), std::uint32_t{0});
+  std::ranges::stable_sort(order, [&](std::uint32_t x, std::uint32_t y) {
+    return rev_start[x + 1] - rev_start[x] > rev_start[y + 1] - rev_start[y];
+  });
+  std::vector<double> score(m);
   std::vector<std::uint32_t> bucket_of(n, kUnplaced);
-  for (std::size_t i = 0; i < n; ++i) {
-    std::ranges::fill(score, 0);
-    const auto count = [&](std::uint32_t j) {
-      if (seen[j] != i && bucket_of[j] != kUnplaced) {
-        ++score[bucket_of[j]];
+  for (const std::uint32_t i : order) {
+    std::ranges::fill(score, 0.0);
+    const auto count_row = [&](std::size_t row) {
+      const ListNeighbor* cells = &table[row * m];
+      std::size_t rank = 0;
+      while (cells[rank].list != i) {
+        ++rank;
       }
-      seen[j] = i;
+      for (std::size_t r = 0; r < m; ++r) {
+        const std::uint32_t u = cells[r].list;
+        if (u != i && bucket_of[u] != kUnplaced) {
+          score[bucket_of[u]] += static_cast<double>(weight[rank]) * weight[r];
+        }
+      }
     };
-    for (std::size_t r = 1; r < m; ++r) {
-      count(table[i * m + r].list);
-    }
+    count_row(i);
     for (std::size_t e = rev_start[i]; e < rev_start[i + 1]; ++e) {
-      count(rev[e]);
+      count_row(rev[e]);
     }
     std::size_t best = m;
     for (std::size_t b = 0; b < m; ++b) {
@@ -86,11 +106,7 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
   if (m < 2) {
     return;
   }
-  std::vector<float> rank_weight(m);
-  for (std::size_t r = 0; r < m; ++r) {
-    rank_weight[r] =
-        static_cast<float>(1.0 / (1.0 + static_cast<double>(r) / kRankScale));
-  }
+  const std::vector<float> rank_weight = RankWeights(m);
   std::vector<std::size_t> start(n + 1, 0);
   for (const ListNeighbor& cell : table) {
     ++start[cell.list + 1];
@@ -129,7 +145,9 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
   };
   std::vector<double> gain(m);
   std::vector<float> own(n, 0.0F);
+  std::vector<std::size_t> targets;
   for (std::size_t pass = 0; pass < kPasses; ++pass) {
+    std::size_t swapped = 0;
     for (std::size_t j = 0; j < n; ++j) {
       const std::size_t a = bucket_of[j];
       std::ranges::fill(gain, 0.0);
@@ -140,14 +158,21 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
           gain[c] += w * row[c];
         }
       }
-      std::size_t target = a == 0 ? 1 : 0;
+      targets.clear();
       for (std::size_t c = 0; c < m; ++c) {
-        if (c != a && gain[c] < gain[target]) {
-          target = c;
+        if (c != a) {
+          targets.push_back(c);
         }
       }
+      const std::size_t keep = std::min(kSwapTargets, targets.size());
+      std::partial_sort(targets.begin(), targets.begin() + keep, targets.end(),
+                        [&](std::size_t x, std::size_t y) {
+                          return gain[x] < gain[y] ||
+                                 (gain[x] == gain[y] && x < y);
+                        });
+      targets.resize(keep);
       const double leave = self[j] - gain[a];
-      if (gain[target] + leave >= 0.0) {
+      if (gain[targets.front()] + leave >= 0.0) {
         continue;
       }
       for (std::size_t e = start[j]; e < start[j + 1]; ++e) {
@@ -155,16 +180,20 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
       }
       double best = -kMinGain;
       std::uint32_t partner = kUnplaced;
-      for (const std::uint32_t k : members[target]) {
-        double delta = gain[target] + leave;
-        for (std::size_t e = start[k]; e < start[k + 1]; ++e) {
-          const float* row = &sums[row_of[e] * m];
-          delta += weight_of[e] * (row[a] - row[target] + weight_of[e] -
-                                   2.0F * own[row_of[e]]);
-        }
-        if (delta < best) {
-          best = delta;
-          partner = k;
+      std::size_t target = a;
+      for (const std::size_t t : targets) {
+        for (const std::uint32_t k : members[t]) {
+          double delta = gain[t] + leave;
+          for (std::size_t e = start[k]; e < start[k + 1]; ++e) {
+            const float* row = &sums[row_of[e] * m];
+            delta += weight_of[e] *
+                     (row[a] - row[t] + weight_of[e] - 2.0F * own[row_of[e]]);
+          }
+          if (delta < best) {
+            best = delta;
+            partner = k;
+            target = t;
+          }
         }
       }
       for (std::size_t e = start[j]; e < start[j + 1]; ++e) {
@@ -173,12 +202,16 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
       if (partner == kUnplaced) {
         continue;
       }
+      ++swapped;
       move(static_cast<std::uint32_t>(j), a, target);
       move(partner, target, a);
       std::swap(members[a][position[j]], members[target][position[partner]]);
       std::swap(position[j], position[partner]);
       bucket_of[j] = static_cast<std::uint32_t>(target);
       bucket_of[partner] = static_cast<std::uint32_t>(a);
+    }
+    if (swapped == 0) {
+      break;
     }
   }
 }
