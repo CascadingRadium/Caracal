@@ -36,25 +36,25 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateRequest'
+              $ref: "#/components/schemas/CreateRequest"
             example:
               index: demo
               layout: coloring
       responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '409':
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
           description: An index with this name already exists
           content:
             text/plain:
               schema:
                 type: string
-        '500':
-          $ref: '#/components/responses/InternalError'
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/index/ingest:
     post:
       tags: [admin]
@@ -72,15 +72,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IngestRequest'
+              $ref: "#/components/schemas/IngestRequest"
             example:
               index: demo
               dims: 3
               vectors: [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]
       responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '400':
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
           description: |
             Bad name, `dims` outside 1 to 4090, `vectors` empty or not a
             multiple of `dims`, a non-finite value, or `dims` differs from the
@@ -89,12 +89,12 @@ paths:
             text/plain:
               schema:
                 type: string
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '500':
-          $ref: '#/components/responses/InternalError'
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/index/rebuild:
     post:
       tags: [admin]
@@ -111,26 +111,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IndexRequest'
+              $ref: "#/components/schemas/IndexRequest"
             example:
               index: demo
       responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '400':
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
           description: Bad name, or the index has no vectors
           content:
             text/plain:
               schema:
                 type: string
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '409':
-          $ref: '#/components/responses/Busy'
-        '500':
-          $ref: '#/components/responses/InternalError'
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Busy"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/index/delete:
     post:
       tags: [admin]
@@ -144,22 +144,22 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IndexRequest'
+              $ref: "#/components/schemas/IndexRequest"
             example:
               index: demo
       responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '409':
-          $ref: '#/components/responses/Busy'
-        '500':
-          $ref: '#/components/responses/InternalError'
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Busy"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/index/search:
     post:
       tags: [search]
@@ -177,21 +177,21 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SearchRequest'
+              $ref: "#/components/schemas/SearchRequest"
             example:
               index: demo
               vector: [0.12, 0.53, 0.12]
               k: 1
       responses:
-        '200':
+        "200":
           description: IDs of the k nearest vectors, nearest first
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SearchResponse'
+                $ref: "#/components/schemas/SearchResponse"
               example:
                 ids: [0]
-        '400':
+        "400":
           description: |
             Bad name, `vector` length differs from the index's dimension, or
             `k` outside 1 to the number of indexed vectors
@@ -199,15 +199,15 @@ paths:
             text/plain:
               schema:
                 type: string
-        '404':
+        "404":
           description: No index with this name, or it has never been rebuilt
           content:
             text/plain:
               schema:
                 type: string
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '502':
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "502":
           description: >-
             The search failed, e.g. the server is down or busy with another
             client
@@ -215,7 +215,7 @@ paths:
             text/plain:
               schema:
                 type: string
-        '503':
+        "503":
           description: >-
             The search did not start within the client's queue timeout
             (default 120 s)
@@ -227,19 +227,19 @@ components:
   schemas:
     IndexName:
       type: string
-      pattern: '^[A-Za-z0-9_-]{1,64}$'
+      pattern: "^[A-Za-z0-9_-]{1,64}$"
     IndexRequest:
       type: object
       required: [index]
       properties:
         index:
-          $ref: '#/components/schemas/IndexName'
+          $ref: "#/components/schemas/IndexName"
     CreateRequest:
       type: object
       required: [index]
       properties:
         index:
-          $ref: '#/components/schemas/IndexName'
+          $ref: "#/components/schemas/IndexName"
         layout:
           type: string
           enum: [coloring, cuckoo]
@@ -255,7 +255,7 @@ components:
       required: [index, dims, vectors]
       properties:
         index:
-          $ref: '#/components/schemas/IndexName'
+          $ref: "#/components/schemas/IndexName"
         dims:
           type: integer
           format: uint32
@@ -274,7 +274,7 @@ components:
       required: [index, vector, k]
       properties:
         index:
-          $ref: '#/components/schemas/IndexName'
+          $ref: "#/components/schemas/IndexName"
         vector:
           type: array
           description: Query vector, as long as the index's dimension
@@ -297,7 +297,7 @@ components:
     Ok:
       description: Done; the body is empty
     BadRequest:
-      description: Bad index name
+      description: Bad index configuration or request body
       content:
         text/plain:
           schema:
