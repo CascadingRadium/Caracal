@@ -78,7 +78,7 @@ void TestFileBackedWithOffset() {
   EXPECT(Throws<std::invalid_argument>(
       [&] { Corpus(caracal::common::io::ReadIO(path), 2, 6); }));
   EXPECT(Throws<std::invalid_argument>(
-      [&] { Corpus(caracal::common::io::ReadIO(path), 2, 8); }));
+      [&] { Corpus(caracal::common::io::ReadIO(path), 2, 12); }));
 }
 
 void TestIdsMapVectors() {
