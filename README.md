@@ -71,49 +71,6 @@ On the client host, point the client at the server and pick a REST port:
 docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 <registry>/caracal-client
 ```
 
-## One-bucket batch PIR
-
-Each search fetches the cluster lists nearest the query with batch PIR. The
-lists are spread over buckets and the client sends one PIR query to every
-bucket, so the server can't tell which lists it fetched. Caracal stores each
-list in one bucket rather than the usual cuckoo hashing's three:
-
-- **One bucket per list:** each list is stored once, in round(√lists) buckets
-  of near-equal size, a third of cuckoo hashing's PIR work
-- **Neighbors kept apart:** each rebuild colors the lists' nearest-neighbor
-  graph, so lists close to each other land in different buckets
-- **Nearest list wins:** when probed lists still share a bucket, the client
-  fetches the nearest and skips the rest, about a quarter of the probed lists
-- **Shuffled per query:** the server renames buckets of equal size and
-  reorders the lists inside each bucket for every query
-- **Server learns nothing new:** it still gets one query per bucket
-- **Layout shows to the client:** a list's label names its bucket, so the
-  client learns which of its candidate lists share one; the code marks this
-  INSECURE-POC
-- **Lower recall:** the skipped lists cost accuracy; recall@10 is 0.86 on
-  SIFT-1M and 0.85 on Deep1B-1M, against 0.93 and 0.90 with cuckoo hashing
-
-An index can use cuckoo hashing instead, picked when it is created, so one
-server can hold both and they can be compared side by side:
-
-```bash
-curl -X POST caracal-server:8081/api/index/create -d '{"index": "demo-cuckoo", "layout": "cuckoo"}' # Each list in up to three buckets; no list is skipped
-```
-
-- `layout`: `coloring` (the default, above) or `cuckoo`; fixed for the
-  index's lifetime
-
-Set the candidate lists per query with a server flag:
-
-```bash
-docker run -d -p 50051:50051 -p 8081:8081 -v caracal-data:/opt/caracal <registry>/caracal-server \
-  --nprobe=225 # 225 candidate lists per query
-```
-
-- `--nprobe`: candidate lists per query; defaults to the bucket count,
-  round(√lists). Each bucket still returns one list, so a larger value only
-  fills buckets that would otherwise return nothing
-
 ## Dependencies
 
 - [SecretFlow SPU](https://github.com/secretflow/spu)
