@@ -22,9 +22,6 @@ cc_library(
     ],
 )
 
-# The lists in PIR form: packed (src/common/pir/pack_layout.hpp) and
-# NTT-encoded. The index build writes it into the index file; the server
-# reads it from the file's mapping.
 cc_library(
     name = "pir_database",
     srcs = ["pir_database.cpp"],
@@ -37,7 +34,7 @@ cc_library(
         "//src/common/pir:pack_layout",
         "//src/common/pir:pir_params",
         "//src/common/quant",
-        "@seal//:seal",
+        "@seal",
     ],
 )
 
@@ -53,9 +50,6 @@ cc_test(
         ":kmeans",
         ":list_buckets",
         ":pir_database",
-        "//src/server/testing:index_contents",
-        "//src/server/testing:reference_search",
-        "//src/server/testing:temp_corpus",
         "//src/common/he:bfv",
         "//src/common/io:read_io",
         "//src/common/io:write_io",
@@ -64,9 +58,12 @@ cc_test(
         "//src/common/quant",
         "//src/common/util:distance",
         "//src/server/index/io:index_write",
+        "//src/server/testing:index_contents",
+        "//src/server/testing:reference_search",
+        "//src/server/testing:temp_corpus",
         "//src/testing:check",
         "//src/testing:data",
-        "@seal//:seal",
+        "@seal",
     ],
 )
 
@@ -90,7 +87,9 @@ cc_test(
     srcs = ["cluster_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
-        "//src/testing:check",":cluster"],
+        ":cluster",
+        "//src/testing:check",
+    ],
 )
 
 cc_test(
@@ -105,8 +104,6 @@ cc_test(
     ],
 )
 
-# Reads the first `end` bytes of an fvecs file into a Corpus (the index
-# rebuild's input; see //src/server/store).
 cc_library(
     name = "import",
     srcs = ["import.cpp"],
@@ -115,7 +112,6 @@ cc_library(
     deps = [
         ":corpus",
         "//src/common/io:read_io",
-        "//src/common/io:write_io",
     ],
 )
 
@@ -129,7 +125,6 @@ cc_test(
     ],
 )
 
-# Clustering for the index build (//src/server/store rebuilds).
 cc_library(
     name = "kmeans",
     srcs = ["kmeans.cpp"],
@@ -144,8 +139,6 @@ cc_library(
     ],
 )
 
-# Each list's num_buckets nearest list centroids (itself first): row i stands
-# in for a query that lands near list i.
 cc_library(
     name = "list_knn",
     srcs = ["list_knn.cpp"],
@@ -167,17 +160,11 @@ cc_test(
     ],
 )
 
-# Which batch-PIR bucket each list sits in: a coloring of the list_knn table
-# (one-pass greedy, then rank-weighted swaps) that keeps each row's lists in
-# distinct buckets where it can, and fills every bucket to the public layout's
-# size.
 cc_library(
     name = "list_buckets",
     srcs = ["list_buckets.cpp"],
     hdrs = ["list_buckets.hpp"],
     copts = CARACAL_COPTS,
-    # std::sqrt / std::lround in DefaultNumBuckets (libm); .bazelrc's static
-    # libstdc++ link line does not pull libm in on its own.
     linkopts = ["-lm"],
     deps = [
         ":cluster",
@@ -207,8 +194,8 @@ cc_test(
         ":cluster",
         ":corpus",
         ":kmeans",
-        "//src/server/testing:temp_corpus",
         "//src/common/pir:pack_layout",
+        "//src/server/testing:temp_corpus",
         "//src/testing:check",
         "//src/testing:data",
     ],

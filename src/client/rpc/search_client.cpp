@@ -201,9 +201,9 @@ void SearchClient::Run(Job& job) {
       throw std::invalid_argument("vector must have " +
                                   std::to_string(info.dims) + " dimensions");
     }
-    if (!std::ranges::all_of(
-            job.vector,
-            [](std::float32_t v) { return v >= 0.0F32 && v <= 1.0F32; })) {
+    if (!std::ranges::all_of(job.vector, [](std::float32_t v) {
+          return v >= 0.0F32 && v <= 1.0F32;
+        })) {
       throw std::invalid_argument("vector values must be between 0 and 1");
     }
     // The server can rank only the points one search fetches: one list per

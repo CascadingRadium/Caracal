@@ -35,7 +35,9 @@ index::Corpus TempCorpus(std::size_t dims,
   try {
     common::io::ReadIO file(path);
     std::filesystem::remove(path, ignored);
-    return index::Corpus(std::move(file), dims);
+    return index::Corpus(
+        std::move(file), dims,
+        {.num_rows = values.size() / dims, .stride = dims, .offset = 0});
   } catch (...) {
     std::filesystem::remove(path, ignored);
     throw;

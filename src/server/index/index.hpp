@@ -44,9 +44,8 @@ class Index {
     return pir_padding_.has_value() ? &*pir_padding_ : nullptr;
   }
   [[nodiscard]] query::IndexShape shape() const noexcept {
-    return {.dims = dims(),
-            .num_vectors = num_vectors_,
-            .num_lists = num_lists()};
+    return {
+        .dims = dims(), .num_vectors = num_vectors_, .num_lists = num_lists()};
   }
   [[nodiscard]] std::span<const std::float32_t> centroid(
       std::size_t list_id) const;

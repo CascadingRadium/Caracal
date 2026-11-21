@@ -172,12 +172,10 @@ void TestRecovery() {
                        std::ios::binary | std::ios::app);
     data.write("torn!!!", 7);
     std::ofstream(root / "v" / "index" / "index.bin.tmp") << "stale";
-    std::ofstream(root / "v" / "index" / "corpus.tmp") << "stale";
   }
   std::filesystem::create_directories(root / "not a name");
   IndexStore store(root);
   EXPECT(!std::filesystem::exists(root / "v" / "index" / "index.bin.tmp"));
-  EXPECT(!std::filesystem::exists(root / "v" / "index" / "corpus.tmp"));
   EXPECT(store.Ingest("v", Rows(1, 9), kDims) == 4);
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)store.Ingest("v", std::vector<std::float32_t>(4), 4); }));

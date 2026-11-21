@@ -30,7 +30,6 @@ constexpr std::size_t kRebuildIterations = 10;
 constexpr const char* kDataFile = "data/vectors.fvecs";
 constexpr const char* kIndexFile = "index/index.bin";
 constexpr const char* kIndexTemp = "index/index.bin.tmp";
-constexpr const char* kCorpusTemp = "index/corpus.tmp";
 constexpr const char* kLayoutFile = "layout";
 constexpr const char* kLayoutTemp = "layout.tmp";
 
@@ -156,7 +155,6 @@ IndexStore::IndexStore(std::filesystem::path root)
     std::filesystem::create_directories(entry->dir / "data");
     std::filesystem::create_directories(entry->dir / "index");
     std::filesystem::remove(entry->dir / kIndexTemp);
-    std::filesystem::remove(entry->dir / kCorpusTemp);
     std::filesystem::remove(entry->dir / kLayoutTemp);
     entry->layout = ReadLayout(entry->dir);
     entry->Open();
@@ -283,8 +281,7 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
   if (end == 0) {
     throw std::invalid_argument("index " + name + " has no vectors");
   }
-  const index::Corpus corpus =
-      index::Import(entry->dir / kDataFile, end, entry->dir / kCorpusTemp);
+  const index::Corpus corpus = index::Import(entry->dir / kDataFile, end);
   const auto clusters = index::KMeans({.num_clusters = index::DefaultNumLists(
                                            corpus.size(), corpus.dims()),
                                        .max_iterations = kRebuildIterations})

@@ -36,10 +36,9 @@ Index::Index(const std::filesystem::path& path)
     throw std::invalid_argument(
         "Index: PIR database lists are not a whole number of points");
   }
-  pir_.emplace(
-      common::pir::PirParams{.num_elements = clusters_.size(),
-                             .element_coeffs = section.element_coeffs},
-      section.words);
+  pir_.emplace(common::pir::PirParams{.num_elements = clusters_.size(),
+                                      .element_coeffs = section.element_coeffs},
+               section.words);
   std::vector<std::uint32_t> values(section.element_coeffs);
   PackPadding(dims_, values);
   pir_padding_.emplace(
