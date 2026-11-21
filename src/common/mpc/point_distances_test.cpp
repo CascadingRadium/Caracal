@@ -25,6 +25,9 @@ namespace {
 using caracal::testing::Throws;
 
 using namespace caracal::common::mpc;
+using caracal::common::pir::kIdBytes;
+using caracal::common::pir::kMaxDims;
+using caracal::common::pir::kNormBytes;
 using caracal::common::pir::kPaddingId;
 using caracal::common::pir::PackedPointValues;
 using caracal::common::pir::PadValue;
@@ -54,9 +57,10 @@ struct Point {
   std::uint32_t id = 0;
 };
 
-void PutBytes(std::uint32_t value, std::size_t at, Vec& out) {
-  for (std::size_t b = 0; b < 3; ++b) {
-    out[at + b] = PadValue((value >> (8 * (2 - b))) & 0xFF);
+void PutBytes(std::uint32_t value, std::size_t count, std::size_t at,
+              Vec& out) {
+  for (std::size_t b = 0; b < count; ++b) {
+    out[at + b] = PadValue((value >> (8 * (count - 1 - b))) & 0xFF);
   }
 }
 
@@ -95,14 +99,16 @@ Outcome Run(const std::vector<Point>& points, const Vec& query,
       for (std::size_t i = 0; i < d; ++i) {
         packed[at + i] = PadValue(points[p].coords[i]);
       }
-      PutBytes(points[p].id, at + d, packed);
-      PutBytes(SquaredNorm(points[p].coords), at + d + 3, packed);
+      PutBytes(points[p].id, kIdBytes, at + d, packed);
+      PutBytes(SquaredNorm(points[p].coords), kNormBytes, at + d + kIdBytes,
+               packed);
     } else {
       for (std::size_t i = 0; i < d; ++i) {
         packed[at + i] = PadValue(0);
       }
-      PutBytes(kPaddingId, at + d, packed);
-      PutBytes(static_cast<std::uint32_t>(255 * 255 * d), at + d + 3, packed);
+      PutBytes(kPaddingId, kIdBytes, at + d, packed);
+      PutBytes(static_cast<std::uint32_t>(255 * 255 * d), kNormBytes,
+               at + d + kIdBytes, packed);
     }
   }
 
@@ -217,7 +223,7 @@ void TestRandomPoints() {
 }
 
 void TestExtremes() {
-  const std::size_t d = 129;
+  const std::size_t d = kMaxDims;
   const Vec zeros(d, 0), full(d, 255);
   const std::vector<Point> points = {
       {zeros, 0}, {full, kPaddingId - 1}, {full, 12345}, {zeros, 1}};

@@ -23,7 +23,7 @@ using caracal::common::he::SaveSeal;
 using caracal::common::he::ScaleRound;
 
 void TestPlainModulus() {
-  EXPECT(PlainModulus({}) == (std::uint64_t{1} << 24));
+  EXPECT(PlainModulus({}) == (std::uint64_t{1} << 29));
   EXPECT(PlainModulus({.plain_bits = 12}) == 4096);
   EXPECT(PlainModulus({.plain_bits = 12, .plain_modulus = 65537}) == 65537);
 }
@@ -36,7 +36,7 @@ void TestScaleRound() {
   EXPECT(ScaleRound(97, 16, 100) == 0);
 
   const std::uint64_t q = (std::uint64_t{1} << 54) - 33;
-  const std::uint64_t t = std::uint64_t{1} << 24;
+  const std::uint64_t t = std::uint64_t{1} << 29;
   EXPECT(ScaleRound(q >> 1, t, q) == t / 2);
   EXPECT(ScaleRound(q - 1, t, q) == 0);
 }
@@ -48,7 +48,7 @@ void TestDefaultContext() {
   EXPECT(data.parms().poly_modulus_degree() == 2048);
   EXPECT(data.parms().coeff_modulus().size() == 1);
   EXPECT(data.total_coeff_modulus_bit_count() == 54);
-  EXPECT(data.parms().plain_modulus().value() == (std::uint64_t{1} << 24));
+  EXPECT(data.parms().plain_modulus().value() == (std::uint64_t{1} << 29));
 }
 
 void TestRejectsBadParams() {
@@ -78,7 +78,7 @@ void TestCiphertextAndPublicKeyRoundTrip() {
   seal::Encryptor encryptor(context, loaded_key);
   seal::Plaintext plain(2048);
   plain[0] = 12345;
-  plain[7] = (std::uint64_t{1} << 24) - 1;
+  plain[7] = (std::uint64_t{1} << 29) - 1;
   seal::Ciphertext ct;
   encryptor.encrypt(plain, ct);
 
@@ -87,7 +87,7 @@ void TestCiphertextAndPublicKeyRoundTrip() {
   seal::Plaintext out;
   decryptor.decrypt(loaded, out);
   EXPECT(out[0] == 12345);
-  EXPECT(out[7] == (std::uint64_t{1} << 24) - 1);
+  EXPECT(out[7] == (std::uint64_t{1} << 29) - 1);
 }
 
 void TestGaloisKeysRoundTrip() {

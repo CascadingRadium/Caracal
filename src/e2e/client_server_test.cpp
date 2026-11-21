@@ -19,6 +19,7 @@
 #include "src/common/mpc/session.hpp"
 #include "src/common/pir/buckets.hpp"
 #include "src/common/pir/cuckoo_layout.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/common/protocol/channel.hpp"
 #include "src/common/quant/quantizer.hpp"
 #include "src/server/index/corpus.hpp"
@@ -47,6 +48,7 @@ using namespace std::chrono_literals;
 constexpr std::size_t kDims = 16;
 constexpr std::size_t kVectors = 2000;
 constexpr std::size_t kK = 10;
+constexpr std::size_t kWideVectors = 200;
 
 std::filesystem::path IndexPath() {
   return caracal::testing::TempDir() / "client_server.bin";
@@ -54,6 +56,10 @@ std::filesystem::path IndexPath() {
 
 std::filesystem::path CuckooIndexPath() {
   return caracal::testing::TempDir() / "client_server_cuckoo.bin";
+}
+
+std::filesystem::path MaxDimsIndexPath() {
+  return caracal::testing::TempDir() / "client_server_max_dims.bin";
 }
 
 void WriteIndexes() {
@@ -65,6 +71,16 @@ void WriteIndexes() {
                             server::index::AssignBuckets(clusters), table,
                             *common::quant::MakeQuantizer());
   server::index::WriteIndex(CuckooIndexPath(), clusters, std::nullopt, table,
+                            *common::quant::MakeQuantizer());
+
+  constexpr std::size_t kWideDims = common::pir::kMaxDims;
+  const auto wide_values = testing::UniformTable(kWideDims, kWideVectors);
+  const server::index::Corpus wide =
+      server::testing::TempCorpus(kWideDims, wide_values);
+  const auto wide_clusters =
+      server::index::KMeans({.num_clusters = 20}).fit(wide);
+  server::index::WriteIndex(MaxDimsIndexPath(), wide_clusters,
+                            server::index::AssignBuckets(wide_clusters), wide,
                             *common::quant::MakeQuantizer());
 }
 
@@ -180,18 +196,19 @@ void TestLifecycleOrder() {
   EXPECT(pair.client().PrivateSearch(query, kK).size() == kK);
 }
 
-void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
+void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path,
+                                       std::size_t dims, std::size_t vectors) {
   const auto contents = server::testing::ReadIndexContents(path);
-  const auto table = testing::UniformTable(kDims, kVectors);
-  const auto random = testing::UniformTable(kDims, 5, 71);
+  const auto table = testing::UniformTable(dims, vectors);
+  const auto random = testing::UniformTable(dims, 5, 71);
   std::vector<std::vector<std::float32_t>> queries;
   for (std::size_t q = 0; q < 5; ++q) {
-    queries.emplace_back(random.begin() + q * kDims,
-                         random.begin() + (q + 1) * kDims);
+    queries.emplace_back(random.begin() + q * dims,
+                         random.begin() + (q + 1) * dims);
   }
-  for (const std::size_t row : {0UL, 777UL, 1999UL}) {
-    queries.emplace_back(table.begin() + row * kDims,
-                         table.begin() + (row + 1) * kDims);
+  for (const std::size_t row : {0UL, vectors * 777 / 2000, vectors - 1}) {
+    queries.emplace_back(table.begin() + row * dims,
+                         table.begin() + (row + 1) * dims);
   }
 
   Pair pair(path);
@@ -211,8 +228,8 @@ void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
     std::vector<std::uint32_t> sorted = ids;
     std::ranges::sort(sorted);
     EXPECT(std::ranges::adjacent_find(sorted) == sorted.end());
-    EXPECT(std::ranges::all_of(ids,
-                               [](std::uint32_t id) { return id < kVectors; }));
+    EXPECT(std::ranges::all_of(
+        ids, [vectors](std::uint32_t id) { return id < vectors; }));
     for (const auto& n : expected) {
       overlap += std::ranges::count(ids, n.id);
     }
@@ -234,8 +251,10 @@ int main() {
   TestServerFailureUnblocksClient();
   TestPrivateSearchNeedsHello();
   TestLifecycleOrder();
-  TestPrivateSearchMatchesPlaintext(IndexPath());
-  TestPrivateSearchMatchesPlaintext(CuckooIndexPath());
+  TestPrivateSearchMatchesPlaintext(IndexPath(), kDims, kVectors);
+  TestPrivateSearchMatchesPlaintext(CuckooIndexPath(), kDims, kVectors);
+  TestPrivateSearchMatchesPlaintext(MaxDimsIndexPath(), common::pir::kMaxDims,
+                                    kWideVectors);
   std::puts("client_server_test: all checks passed");
   return 0;
 }

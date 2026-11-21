@@ -145,14 +145,14 @@ void TestDefaultNumLists() {
   using caracal::server::index::DefaultNumLists;
   EXPECT(DefaultNumLists(1'000'000, 128) == 33'334);
   EXPECT(DefaultNumLists(100'000, 128) == 3'334);
-  EXPECT(DefaultNumLists(10'000'000, 96) == 250'000);
+  EXPECT(DefaultNumLists(10'000'000, 96) == 256'411);
   EXPECT(DefaultNumLists(100, 96) == 3);
   EXPECT(DefaultNumLists(1, 128) == 1);
   EXPECT(DefaultNumLists(0, 128) == 1);
   EXPECT(DefaultNumLists(10'000'000, 96) <
          (kPirPolyDegree - 1) * (kPirPolyDegree - 1));
   EXPECT(
-      Throws<std::invalid_argument>([] { (void)DefaultNumLists(100, 4091); }));
+      Throws<std::invalid_argument>([] { (void)DefaultNumLists(100, 4090); }));
 }
 
 void TestHundredThousandVectors() {

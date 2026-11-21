@@ -75,8 +75,9 @@ static_assert(SecureTopKOptions{}.compare_radix >= 1 &&
 static_assert(MaxQuantizedDistance(128) < kCompareLimit);
 static_assert(MaxQuantizedDistance(96) < kCompareLimit &&
               MaxQuantizedDistance(50) < kCompareLimit);
-static_assert(MaxQuantizedDistance(129) < kCompareLimit &&
-              MaxQuantizedDistance(130) >= kCompareLimit);
+static_assert(MaxQuantizedDistance(kMaxDims) < kCompareLimit);
+static_assert(kDefaultShareBits == 29);
+static_assert(8 * kIdBytes <= kDefaultShareBits);
 static_assert(kCompareLimit < (std::uint64_t{1} << kDefaultShareBits) - 1);
 
 static_assert(BfvParams{}.poly_degree == 2048);
@@ -92,9 +93,8 @@ static_assert(kCodeMax < kPirPlainModulus && 0xFF < kPirPlainModulus);
 static_assert(kIdBytes <= 4);
 static_assert(10'000'000 < kPaddingId);
 static_assert(MaxQuantizedDistance(128) < kNormLimit);
-static_assert(MaxQuantizedDistance(258) < kNormLimit &&
-              MaxQuantizedDistance(259) >= kNormLimit);
-static_assert(kMaxDims == 4090);
+static_assert(MaxQuantizedDistance(kMaxDims) < kNormLimit);
+static_assert(kMaxDims == 4089);
 static_assert(kUnpaddedBits == 10 && kPadPattern == 1 && kPadBits == 2);
 static_assert(8 + 1 < kUnpaddedBits);
 static_assert(((0xFFU << kPadBits) | kPadPattern) + 1 < kPirPlainModulus);

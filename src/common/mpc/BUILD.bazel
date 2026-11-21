@@ -33,6 +33,8 @@ cc_library(
     ],
     deps = [
         ":session",
+        "//src/common/pir:pack_layout",
+        "//src/common/quant",
         "@emp-sh2pc",
         "@spulib//libspu/core:context",
         "@spulib//libspu/core:ndarray_ref",

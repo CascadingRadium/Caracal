@@ -11,7 +11,7 @@ namespace caracal::common::he {
 
 struct BfvParams {
   std::size_t poly_degree = 2048;
-  std::size_t plain_bits = 24;
+  std::size_t plain_bits = 29;
   std::vector<int> coeff_modulus_bits = {};
   std::uint64_t plain_modulus = 0;
 };

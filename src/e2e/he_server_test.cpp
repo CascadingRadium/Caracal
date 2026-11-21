@@ -10,6 +10,7 @@
 #include "seal/seal.h"
 #include "src/client/he/he.hpp"
 #include "src/common/he/bfv.hpp"
+#include "src/common/pir/pack_layout.hpp"
 #include "src/server/he/he.hpp"
 #include "src/testing/check.hpp"
 
@@ -19,6 +20,7 @@ using caracal::testing::Throws;
 
 using caracal::client::he::HeClient;
 using namespace caracal::common::he;
+using caracal::common::pir::kMaxDims;
 using caracal::server::he::HeServer;
 
 std::uint64_t ModDistance(std::uint64_t a, std::uint64_t b, std::uint64_t t) {
@@ -119,6 +121,42 @@ void TestDistanceSharesLikePanther() {
   }
 }
 
+void TestDistanceSharesAtMaxDims() {
+  HeClient client;
+  const HeServer server({}, client.public_key_bytes());
+  const std::uint64_t t = client.plain_modulus();
+
+  constexpr std::size_t kRows = 64;
+  std::mt19937_64 rng(6);
+  std::vector<std::uint32_t> q(kMaxDims, 255), rows(kRows * kMaxDims, 0);
+  for (std::size_t r = 1; r < kRows; ++r) {
+    for (std::size_t j = 0; j < kMaxDims; ++j) {
+      rows[r * kMaxDims + j] = r == 1 ? 255 : rng() % 256;
+    }
+  }
+
+  auto cts = server.InnerProducts(EncryptQuery(client, q), rows, kMaxDims);
+  const auto ip_server = server.H2A(cts, kRows);
+  const auto ip_client = client.Decrypt(cts[0]);
+
+  std::uint64_t q2 = 0;
+  for (auto v : q) q2 += std::uint64_t{v} * v;
+  for (std::size_t r = 0; r < kRows; ++r) {
+    std::uint64_t c2 = 0, dist = 0;
+    for (std::size_t j = 0; j < kMaxDims; ++j) {
+      const std::uint64_t c = rows[r * kMaxDims + j];
+      c2 += c * c;
+      const std::int64_t diff = std::int64_t{q[j]} - std::int64_t(c);
+      dist += static_cast<std::uint64_t>(diff * diff);
+    }
+    EXPECT(dist < t / 2);
+    const std::uint64_t d_client = (q2 - 2 * ip_client[r]) & (t - 1);
+    const std::uint64_t d_server =
+        (c2 - 2 * std::uint64_t{ip_server[r]}) & (t - 1);
+    EXPECT(ModDistance((d_client + d_server) & (t - 1), dist, t) <= 2);
+  }
+}
+
 void TestZeroRowsGiveZero() {
   HeClient client;
   const HeServer server({}, client.public_key_bytes());
@@ -141,7 +179,7 @@ void TestRejectsBadInput() {
     (void)server.InnerProducts(enc, std::vector<std::uint32_t>{}, 3);
   }));
   EXPECT(Throws<std::invalid_argument>([&] {
-    (void)server.InnerProducts(enc, std::vector<std::uint32_t>{1, 2, 1u << 24},
+    (void)server.InnerProducts(enc, std::vector<std::uint32_t>{1, 2, 1u << 29},
                                3);
   }));
 
@@ -222,6 +260,7 @@ int main() {
   TestInnerProductsPackAcrossCiphertexts();
   TestH2AReconstructs();
   TestDistanceSharesLikePanther();
+  TestDistanceSharesAtMaxDims();
   TestZeroRowsGiveZero();
   TestRejectsBadInput();
   TestCiphertextBytesRoundTrip();

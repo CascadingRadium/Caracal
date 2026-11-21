@@ -291,7 +291,7 @@ void TestExactDemoSize() {
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
           .count();
   EXPECT(got.values == PlainTopK(values, 18));
-  std::printf("ExactTopK n=3334 k=18 bits=24: %.2f s, server sent %.1f MB\n",
+  std::printf("ExactTopK n=3334 k=18 bits=29: %.2f s, server sent %.1f MB\n",
               seconds, static_cast<double>(got.server_bytes) / 1e6);
 }
 
