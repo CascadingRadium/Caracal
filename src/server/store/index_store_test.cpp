@@ -72,10 +72,16 @@ void TestIngestChecks() {
   bad[7] = std::numeric_limits<std::float32_t>::quiet_NaN();
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)store.Ingest("v", bad, kDims); }));
-  bad[7] = std::numeric_limits<std::float32_t>::infinity();
-  EXPECT(Throws<std::invalid_argument>(
-      [&] { (void)store.Ingest("v", bad, kDims); }));
-  EXPECT(store.Ingest("v", rows, kDims) == 3);
+  for (const std::float32_t out_of_range :
+       {std::numeric_limits<std::float32_t>::infinity(), -0.01F32, 1.01F32}) {
+    bad[7] = out_of_range;
+    EXPECT(Throws<std::invalid_argument>(
+        [&] { (void)store.Ingest("v", bad, kDims); }));
+  }
+  auto edges = rows;
+  edges[0] = 0.0F32;
+  edges[1] = 1.0F32;
+  EXPECT(store.Ingest("v", edges, kDims) == 3);
   EXPECT(store.Ingest("v", Rows(2, 3), kDims) == 5);
   EXPECT(Throws<std::invalid_argument>(
       [&] { (void)store.Ingest("v", std::vector<std::float32_t>(8), 8); }));

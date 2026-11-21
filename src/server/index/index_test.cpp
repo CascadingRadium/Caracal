@@ -184,9 +184,6 @@ void TestShapeAndLists() {
   const auto contents = ReadIndexContents(path);
   EXPECT(contents.clusters[2].size() == 2);
   EXPECT(contents.clusters[2].members()[1] == 3);
-  EXPECT(contents.corpus.vector(4)[1] == 11.0F32);
-  EXPECT(contents.corpus.size() == 5);
-  EXPECT(Throws<std::out_of_range>([&] { (void)contents.corpus.vector(5); }));
   EXPECT(Throws<std::out_of_range>([&] { (void)index.centroid(3); }));
 }
 
@@ -263,8 +260,7 @@ void TestFullProbeMatchesBruteForce() {
 void TestSerializedLayoutIsExact() {
   const Bytes bytes = SmallBytes();
   constexpr std::size_t kWordsAt = 4096;
-  constexpr std::size_t kVectorsAt = kWordsAt + 3 * 2 * 4096 * 8;
-  EXPECT(bytes.size() == kVectorsAt + 10 * 4);
+  EXPECT(bytes.size() == kWordsAt + 3 * 2 * 4096 * 8);
 
   EXPECT(U32At(bytes, 0) == 3);
   EXPECT(U32At(bytes, 1) == 5);
@@ -298,11 +294,6 @@ void TestSerializedLayoutIsExact() {
   EXPECT(U64At(bytes, 104) == moduli[1]);
   EXPECT(std::all_of(bytes.begin() + 112, bytes.begin() + kWordsAt,
                      [](std::uint8_t b) { return b == 0; }));
-
-  const std::float32_t vectors[] = {1, 0, 0, 0, 10, 0, 0, 11, 0, 10};
-  for (std::size_t w = 0; w < 10; ++w) {
-    EXPECT(F32At(bytes, kVectorsAt / 4 + w) == vectors[w]);
-  }
 }
 
 void TestPirDatabaseIsThePackedLists() {
@@ -403,10 +394,6 @@ void TestCuckooIndexHasNoBucketMap() {
                               clusters[j].members()));
     EXPECT(std::ranges::equal(index.centroid(j), clusters[j].centroid()));
   }
-  const Corpus table = SmallTable();
-  for (std::size_t i = 0; i < table.size(); ++i) {
-    EXPECT(std::ranges::equal(contents.corpus.vector(i), table.vector(i)));
-  }
 }
 
 void TestRejectsBucketsForOtherLists() {
@@ -431,39 +418,6 @@ void TestRoundTrip() {
                               clusters[j].members()));
     EXPECT(std::ranges::equal(loaded.centroid(j), clusters[j].centroid()));
   }
-  for (std::size_t i = 0; i < table.size(); ++i) {
-    EXPECT(std::ranges::equal(contents.corpus.vector(i), table.vector(i)));
-  }
-}
-
-void TestVectorsViewTheMapping() {
-  const auto path = TempDir() / "index_small.bin";
-  caracal::server::index::WriteIndex(path, SmallClusters(), SmallBuckets(),
-                                     SmallTable(),
-                                     *caracal::common::quant::MakeQuantizer());
-  const auto contents = ReadIndexContents(path);
-  const Corpus& corpus = contents.corpus;
-
-  const std::size_t dims = corpus.dims();
-  const std::size_t vector_bytes = dims * sizeof(float);
-  const ReadIO file(path);
-  const std::uint8_t* block =
-      file.bytes().data() + file.size() - corpus.size() * vector_bytes;
-  std::size_t position = 0;
-  for (const Cluster& cluster : contents.clusters) {
-    const auto members = cluster.members();
-    for (std::size_t m = 0; m < members.size(); ++m, ++position) {
-      EXPECT(corpus.vector(members[m]).data() ==
-             corpus.vector(members[0]).data() + m * dims);
-      EXPECT(std::memcmp(block + position * vector_bytes,
-                         corpus.vector(members[m]).data(), vector_bytes) == 0);
-    }
-  }
-
-  EXPECT(Throws<std::runtime_error>(
-      [&] { Index missing(TempDir() / "index_missing.bin"); }));
-  const auto bad = WriteBytes(Bytes{1, 2, 3});
-  EXPECT(Throws<std::invalid_argument>([&] { Index broken(bad); }));
 }
 
 void TestRejectsMalformedBytes() {
@@ -473,6 +427,9 @@ void TestRejectsMalformedBytes() {
         [&] { Index index(WriteBytes(bytes)); });
   };
 
+  EXPECT(Throws<std::runtime_error>(
+      [&] { Index missing(TempDir() / "index_missing.bin"); }));
+  EXPECT(rejects(Bytes{1, 2, 3}));
   EXPECT(rejects(Bytes{}));
   EXPECT(rejects(Bytes(good.begin(), good.end() - 1)));
 
@@ -560,8 +517,7 @@ void TestHundredThousandVectorPipeline() {
   const std::size_t head =
       (3 + 316 * 128 + 316 + 100'000 + 1 + 316 + 3) * 4 + 2 * 8;
   const std::size_t words_at = (head + 4095) / 4096 * 4096;
-  EXPECT(bytes.size() ==
-         words_at + 316 * slices * 2 * 4096 * 8 + 100'000 * 128 * 4);
+  EXPECT(bytes.size() == words_at + 316 * slices * 2 * 4096 * 8);
 
   const auto path = TempDir() / "index_100k.bin";
   {
@@ -616,7 +572,6 @@ int main() {
   TestCuckooIndexHasNoBucketMap();
   TestRejectsBucketsForOtherLists();
   TestRoundTrip();
-  TestVectorsViewTheMapping();
   TestRejectsMalformedBytes();
   TestHundredThousandVectorPipeline();
   std::puts("index_test: all checks passed");

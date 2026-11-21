@@ -6,7 +6,6 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
-#include <stdfloat>
 #include <utility>
 #include <vector>
 
@@ -94,28 +93,6 @@ void WriteIndex(const std::filesystem::path& path,
                  words.size() * sizeof(U64)});
     }
   }
-
-  const std::size_t vector_bytes = d * sizeof(std::float32_t);
-  std::size_t run_start = 0;
-  std::size_t run_length = 0;
-  const auto flush = [&] {
-    if (run_length > 0) {
-      out.CopyFrom(corpus.fd(), corpus.offset() + run_start * vector_bytes,
-                   run_length * vector_bytes);
-    }
-  };
-  for (const Cluster& cluster : clusters) {
-    for (const std::uint32_t id : cluster.members()) {
-      if (run_length > 0 && id == run_start + run_length) {
-        ++run_length;
-      } else {
-        flush();
-        run_start = id;
-        run_length = 1;
-      }
-    }
-  }
-  flush();
   out.Close();
 }
 

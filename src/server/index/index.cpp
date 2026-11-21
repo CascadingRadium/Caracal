@@ -15,57 +15,38 @@
 
 namespace caracal::server::index {
 
-namespace {
-
-Corpus OpenCorpus(const std::filesystem::path& path,
-                  const common::quant::Quantizer& quantizer,
-                  std::vector<Cluster>& clusters,
-                  std::optional<ListBuckets>& buckets,
-                  std::optional<PirDatabase>& pir,
-                  std::optional<PirDatabase>& pir_padding) {
-  common::io::ReadIO file(path);
-  ParsedIndex parsed = ReadIndex(file.bytes());
-  clusters = std::move(parsed.clusters);
-  buckets = std::move(parsed.buckets);
-  const PirSection& section = parsed.pir;
-  if (section.element_coeffs != 0) {
-    if (section.poly_degree != common::pir::kPirPolyDegree ||
-        section.moduli != PirEncoder().moduli()) {
-      throw std::invalid_argument(
-          "Index: PIR database built for other PIR parameters; rebuild the "
-          "index");
-    }
-    pir.emplace(
-        common::pir::PirParams{.num_elements = clusters.size(),
-                               .element_coeffs = section.element_coeffs},
-        section.words);
-  }
-  const std::size_t dims = parsed.dims;
-  Corpus corpus(std::move(file), dims, parsed.vectors_offset, parsed.ids);
-  if (pir.has_value()) {
-    const std::size_t point_values = common::pir::PackedPointValues(dims);
-    if (section.element_coeffs % point_values != 0) {
-      throw std::invalid_argument(
-          "Index: PIR database lists are not a whole number of points");
-    }
-    const std::size_t points = section.element_coeffs / point_values;
-    std::vector<std::uint32_t> values(section.element_coeffs);
-    PackList(Cluster(std::vector<std::float32_t>(dims), {}), corpus, quantizer,
-             points, values);
-    pir_padding.emplace(
-        common::pir::PirParams{.num_elements = 1,
-                               .element_coeffs = section.element_coeffs},
-        std::span<const std::uint32_t>(values));
-  }
-  return corpus;
-}
-
-}  // namespace
-
 Index::Index(const std::filesystem::path& path)
-    : quantizer_(common::quant::MakeQuantizer()),
-      corpus_(OpenCorpus(path, *quantizer_, clusters_, buckets_, pir_,
-                         pir_padding_)) {}
+    : quantizer_(common::quant::MakeQuantizer()), file_(path) {
+  ParsedIndex parsed = ReadIndex(file_.bytes());
+  clusters_ = std::move(parsed.clusters);
+  buckets_ = std::move(parsed.buckets);
+  dims_ = parsed.dims;
+  num_vectors_ = parsed.num_vectors;
+  const PirSection& section = parsed.pir;
+  if (section.element_coeffs == 0) {
+    return;
+  }
+  if (section.poly_degree != common::pir::kPirPolyDegree ||
+      section.moduli != PirEncoder().moduli()) {
+    throw std::invalid_argument(
+        "Index: PIR database built for other PIR parameters; rebuild the "
+        "index");
+  }
+  if (section.element_coeffs % common::pir::PackedPointValues(dims_) != 0) {
+    throw std::invalid_argument(
+        "Index: PIR database lists are not a whole number of points");
+  }
+  pir_.emplace(
+      common::pir::PirParams{.num_elements = clusters_.size(),
+                             .element_coeffs = section.element_coeffs},
+      section.words);
+  std::vector<std::uint32_t> values(section.element_coeffs);
+  PackPadding(dims_, values);
+  pir_padding_.emplace(
+      common::pir::PirParams{.num_elements = 1,
+                             .element_coeffs = section.element_coeffs},
+      std::span<const std::uint32_t>(values));
+}
 
 const Cluster& Index::at(std::size_t list_id) const {
   if (list_id >= clusters_.size()) {

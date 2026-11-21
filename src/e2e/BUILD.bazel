@@ -131,6 +131,7 @@ cc_test(
         "//src/server/store:index_store",
         "//src/server/testing:index_contents",
         "//src/server/testing:reference_search",
+        "//src/server/testing:temp_corpus",
         "//src/testing:check",
         "//src/testing:data",
         "@brpc",

@@ -47,7 +47,6 @@ struct Layout {
   std::size_t pir_header = 0;
   std::size_t pir_words = 0;
   std::size_t pir_word_count = 0;
-  std::size_t vectors = 0;
   std::size_t total = 0;
 };
 
@@ -81,10 +80,8 @@ inline Layout ComputeLayout(std::size_t nc, std::size_t n, std::size_t d,
     layout.pir_word_count = CheckedMul(
         CheckedMul(CheckedMul(nc, slices), pir.num_moduli), pir.poly_degree);
   }
-  layout.vectors = CheckedAdd(layout.pir_words,
-                              CheckedMul(layout.pir_word_count, sizeof(U64)));
-  layout.total = CheckedAdd(
-      layout.vectors, CheckedMul(CheckedMul(n, d), sizeof(std::float32_t)));
+  layout.total = CheckedAdd(layout.pir_words,
+                            CheckedMul(layout.pir_word_count, sizeof(U64)));
   return layout;
 }
 

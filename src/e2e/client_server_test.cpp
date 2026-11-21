@@ -183,6 +183,8 @@ void TestLifecycleOrder() {
 void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
   const auto contents = server::testing::ReadIndexContents(path);
   const auto table = testing::UniformTable(kDims, kVectors);
+  const server::index::Corpus corpus =
+      server::testing::TempCorpus(kDims, table);
   const auto random = testing::UniformTable(kDims, 5, 71);
   std::vector<std::vector<std::float32_t>> queries;
   for (std::size_t q = 0; q < 5; ++q) {
@@ -202,11 +204,11 @@ void TestPrivateSearchMatchesPlaintext(const std::filesystem::path& path) {
         pair.client().PrivateSearch(queries[q], kK);
     const auto expected =
         contents.buckets.has_value()
-            ? server::testing::ReferenceSearch(
-                  contents.clusters, *contents.buckets, contents.corpus,
-                  queries[q], 4, kK)
-            : server::testing::ReferenceSearch(
-                  contents.clusters, contents.corpus, queries[q], 4, kK);
+            ? server::testing::ReferenceSearch(contents.clusters,
+                                               *contents.buckets, corpus,
+                                               queries[q], 4, kK)
+            : server::testing::ReferenceSearch(contents.clusters, corpus,
+                                               queries[q], 4, kK);
     EXPECT(ids.size() == kK);
     std::vector<std::uint32_t> sorted = ids;
     std::ranges::sort(sorted);

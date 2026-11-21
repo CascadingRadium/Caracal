@@ -19,6 +19,7 @@
 #include "src/server/store/index_store.hpp"
 #include "src/server/testing/index_contents.hpp"
 #include "src/server/testing/reference_search.hpp"
+#include "src/server/testing/temp_corpus.hpp"
 #include "src/testing/check.hpp"
 #include "src/testing/data.hpp"
 
@@ -42,6 +43,11 @@ std::vector<std::float32_t> BuildIndex(server::store::IndexStore& store) {
   return values;
 }
 
+// Rows TestRebuildDuringSession appends after the first kVectors.
+std::vector<std::float32_t> MoreRows() {
+  return testing::UniformTable(kDims, 100, 7);
+}
+
 std::vector<std::float32_t> Row(const std::vector<std::float32_t>& values,
                                 std::size_t row) {
   return {values.begin() + row * kDims, values.begin() + (row + 1) * kDims};
@@ -63,6 +69,14 @@ void TestPrivateSearch(const std::string& address,
       [&] { (void)searcher.Search(kIndex, Row(values, 5), 0); }));
   EXPECT(testing::Throws<std::invalid_argument>(
       [&] { (void)searcher.Search(kIndex, Row(values, 5), kVectors + 1); }));
+  // One search fetches far fewer than kVectors points, so this k is refused
+  // up front rather than by the server after the fetch.
+  EXPECT(testing::Throws<std::invalid_argument>(
+      [&] { (void)searcher.Search(kIndex, Row(values, 5), kVectors); }));
+  std::vector<std::float32_t> outside = Row(values, 5);
+  outside[0] = 1.5F32;
+  EXPECT(testing::Throws<std::invalid_argument>(
+      [&] { (void)searcher.Search(kIndex, outside, kK); }));
   const std::vector<std::uint32_t> again =
       searcher.Search(kIndex, Row(values, 42), kK);
   EXPECT(again.size() == kK && again[0] == 42);
@@ -92,15 +106,14 @@ void TestUnknownIndexes(const std::string& address,
 
 void TestRebuildDuringSession(const std::string& address,
                               server::store::IndexStore& store) {
-  const auto more = testing::UniformTable(kDims, 100, 7);
+  const auto more = MoreRows();
   client::rpc::RemoteServer remote(address, kIndex);
   client::Client client(remote.channel(), remote.mpc_link());
-  EXPECT(client.Info().num_vectors == kVectors);
-  client.Hello();
+  EXPECT(client.Hello().num_vectors == kVectors);
   EXPECT(store.Ingest(kIndex, more, kDims) == kVectors + 100);
   EXPECT(store.Rebuild(kIndex).num_vectors == kVectors + 100);
   EXPECT(client.Info().num_vectors == kVectors + 100);
-  client.Hello();
+  EXPECT(client.Hello().num_vectors == kVectors + 100);
   const std::vector<std::float32_t> row(more.begin() + 3 * kDims,
                                         more.begin() + 4 * kDims);
   const std::vector<std::uint32_t> ids = client.PrivateSearch(row, kK);
@@ -113,6 +126,10 @@ void TestConcurrentSearches(const std::string& address,
   client::rpc::SearchClient searcher(address, kQueueTimeout);
   EXPECT(searcher.Search(kIndex, Row(values, 9), kK)[0] == 9);
   const auto contents = server::testing::ReadIndexContents(index_path);
+  std::vector<std::float32_t> indexed = values;
+  const auto more = MoreRows();
+  indexed.insert(indexed.end(), more.begin(), more.end());
+  const auto table = server::testing::TempCorpus(kDims, indexed);
   const std::vector<std::size_t> rows = {11, 222, 333, 1444};
   std::vector<std::uint32_t> first(rows.size());
   std::vector<std::thread> threads;
@@ -126,8 +143,8 @@ void TestConcurrentSearches(const std::string& address,
   }
   for (std::size_t i = 0; i < rows.size(); ++i) {
     const auto expected = server::testing::ReferenceSearch(
-        contents.clusters, *contents.buckets, contents.corpus,
-        Row(values, rows[i]), kNprobe, kK);
+        contents.clusters, *contents.buckets, table, Row(values, rows[i]),
+        kNprobe, kK);
     if (expected[0].distance == 0.0F32) {
       EXPECT(first[i] == expected[0].id);
     }

@@ -62,32 +62,6 @@ void WriteIO::Write(std::span<const std::uint8_t> bytes) {
   }
 }
 
-void WriteIO::CopyFrom(int source_fd, std::size_t source_offset,
-                       std::size_t length) {
-  if (fd_ < 0) {
-    Fail("copy after close", path_);
-  }
-  auto offset = static_cast<off64_t>(source_offset);
-  while (length > 0) {
-    const ssize_t done =
-        ::copy_file_range(source_fd, &offset, fd_, nullptr, length, 0);
-    if (done < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      if (errno == ENOSYS || errno == EXDEV || errno == EINVAL ||
-          errno == EOPNOTSUPP) {
-        Fail("copy_file_range not supported by kernel or filesystem", path_);
-      }
-      Fail("copy failed", path_, errno);
-    }
-    if (done == 0) {
-      Fail("source is shorter than the requested range", path_);
-    }
-    length -= static_cast<std::size_t>(done);
-  }
-}
-
 void WriteIO::Close() {
   if (fd_ < 0) {
     Fail("close twice", path_);

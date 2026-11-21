@@ -83,7 +83,7 @@ T Client::Call(Request request) {
 
 DatabaseInfo Client::Info() { return Call<DatabaseInfo>(InfoRequest{}); }
 
-void Client::Hello() {
+DatabaseInfo Client::Hello() {
   const DatabaseInfo info = Info();
   if (info.pir_element_size == 0) {
     throw ServerError("the database does not support PIR");
@@ -110,6 +110,7 @@ void Client::Hello() {
   buckets_ = std::move(buckets);
   pir_ = std::move(pir);
   info_ = info;
+  return info;
 }
 
 void Client::BeginQuery() {

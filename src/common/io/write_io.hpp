@@ -15,7 +15,6 @@ class WriteIO {
   ~WriteIO();
 
   void Write(std::span<const std::uint8_t> bytes);
-  void CopyFrom(int source_fd, std::size_t source_offset, std::size_t length);
   void Close();
 
  private:

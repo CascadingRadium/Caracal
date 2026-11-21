@@ -83,8 +83,8 @@ paths:
         "400":
           description: |
             Bad name, `dims` outside 1 to 4090, `vectors` empty or not a
-            multiple of `dims`, a non-finite value, or `dims` differs from the
-            index's dimension
+            multiple of `dims`, a value outside 0 to 1, or `dims` differs from
+            the index's dimension
           content:
             text/plain:
               schema:
@@ -191,8 +191,9 @@ paths:
                 ids: [0]
         "400":
           description: |
-            Bad name, `vector` length differs from the index's dimension, or
-            `k` outside 1 to the number of indexed vectors
+            Bad name, `vector` length differs from the index's dimension, a
+            `vector` value outside 0 to 1, or `k` outside 1 to the number of
+            points one search fetches (at most the number of indexed vectors)
           content:
             text/plain:
               schema:
@@ -267,6 +268,8 @@ components:
           items:
             type: number
             format: float
+            minimum: 0
+            maximum: 1
     SearchRequest:
       type: object
       required: [index, vector, k]
@@ -279,6 +282,8 @@ components:
           items:
             type: number
             format: float
+            minimum: 0
+            maximum: 1
         k:
           type: integer
           format: uint32

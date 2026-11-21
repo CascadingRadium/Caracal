@@ -94,62 +94,6 @@ void TestUnclosedLeavesNothing() {
   EXPECT(!std::filesystem::exists(path));
 }
 
-void TestWriteWithCopiedTail() {
-  const auto source_path = TempDir() / "copy_source.bin";
-  std::vector<std::uint8_t> source(3'000'000);
-  for (std::size_t i = 0; i < source.size(); ++i) {
-    source[i] = static_cast<std::uint8_t>(i * 13 + 5);
-  }
-  {
-    WriteIO out(source_path);
-    out.Write(source);
-    out.Close();
-  }
-  const ReadIO file(source_path);
-  EXPECT(file.fd() >= 0);
-
-  const std::vector<std::uint8_t> head = {1, 2, 3, 4};
-  const std::size_t offset = 1000;
-  const std::size_t length = 2'500'000;
-  const auto path = TempDir() / "copy_dest.bin";
-  {
-    WriteIO out(path);
-    out.Write(head);
-    out.CopyFrom(file.fd(), offset, length);
-    out.Close();
-  }
-
-  std::vector<std::uint8_t> expected = head;
-  expected.insert(expected.end(), source.begin() + offset,
-                  source.begin() + offset + length);
-  const ReadIO out(path);
-  EXPECT(std::vector<std::uint8_t>(out.bytes().begin(), out.bytes().end()) ==
-         expected);
-  EXPECT(file.size() == source.size());
-}
-
-void TestCopiedTailPastEndThrows() {
-  const auto source_path = TempDir() / "copy_short.bin";
-  {
-    WriteIO out(source_path);
-    out.Write(std::vector<std::uint8_t>(100, 7));
-    out.Close();
-  }
-  const ReadIO file(source_path);
-  const auto path = TempDir() / "copy_short_dest.bin";
-  bool threw = false;
-  try {
-    WriteIO out(path);
-    out.Write(std::vector<std::uint8_t>{1});
-    out.CopyFrom(file.fd(), 50, 100);
-    out.Close();
-  } catch (const std::runtime_error&) {
-    threw = true;
-  }
-  EXPECT(threw);
-  EXPECT(!std::filesystem::exists(path));
-}
-
 }  // namespace
 
 int main() {
@@ -159,8 +103,6 @@ int main() {
   TestMissingDirectoryThrows();
   TestAppends();
   TestUnclosedLeavesNothing();
-  TestWriteWithCopiedTail();
-  TestCopiedTailPastEndThrows();
   std::puts("write_io_test: all checks passed");
   return 0;
 }

@@ -56,10 +56,15 @@ using caracal::server::query::QueryService;
 using caracal::server::testing::IndexContents;
 using caracal::server::testing::ReadIndexContents;
 
+const Corpus& Table() {
+  static const Corpus table = caracal::server::testing::TempCorpus(
+      16, caracal::testing::UniformTable(16, 2000));
+  return table;
+}
+
 std::filesystem::path WriteIndex(const std::filesystem::path& path,
                                  bool colored = true) {
-  const auto table_values = caracal::testing::UniformTable(16, 2000);
-  const Corpus table = caracal::server::testing::TempCorpus(16, table_values);
+  const Corpus& table = Table();
   const auto clusters = KMeans({.num_clusters = 20}).fit(table);
   std::optional<caracal::server::index::ListBuckets> buckets;
   if (colored) {
@@ -154,7 +159,7 @@ std::vector<std::size_t> Fetch(const QueryService& service,
       const std::size_t real = ListWithMembers(reference.clusters, values);
       EXPECT(real < reference.clusters.size());
       caracal::server::index::PackList(
-          reference.clusters[real], reference.corpus,
+          reference.clusters[real], Table(),
           *caracal::common::quant::MakeQuantizer(),
           caracal::server::index::PaddedListSize(reference.clusters), want);
       fetched.push_back(real);

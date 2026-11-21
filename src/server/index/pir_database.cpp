@@ -31,6 +31,12 @@ void PutBytes(std::uint64_t value, std::size_t bytes, std::uint32_t* out) {
   }
 }
 
+void PutPadding(std::size_t d, std::uint32_t* point) {
+  std::fill_n(point, d, PadValue(0));
+  PutBytes(kPaddingId, kIdBytes, point + d);
+  PutBytes(MaxQuantizedDistance(d), kNormBytes, point + d + kIdBytes);
+}
+
 bool FitsPackLayout(std::size_t num_vectors, std::size_t dims) {
   return num_vectors < kPaddingId && MaxQuantizedDistance(dims) < kNormLimit;
 }
@@ -85,10 +91,19 @@ void PackList(const Cluster& cluster, const Corpus& corpus,
       PutBytes(members[i], kIdBytes, point + d);
       PutBytes(common::quant::SquaredNorm(q), kNormBytes, point + d + kIdBytes);
     } else {
-      std::fill_n(point, d, PadValue(0));
-      PutBytes(kPaddingId, kIdBytes, point + d);
-      PutBytes(MaxQuantizedDistance(d), kNormBytes, point + d + kIdBytes);
+      PutPadding(d, point);
     }
+  }
+}
+
+void PackPadding(std::size_t dims, std::span<std::uint32_t> out) {
+  const std::size_t point_values = PackedPointValues(dims);
+  if (out.empty() || out.size() % point_values != 0) {
+    throw std::invalid_argument(
+        "PackPadding: out must hold a whole, non-zero number of points");
+  }
+  for (std::size_t at = 0; at < out.size(); at += point_values) {
+    PutPadding(dims, out.data() + at);
   }
 }
 

@@ -100,8 +100,6 @@ cc_test(
     deps = [
         ":corpus",
         "//src/server/testing:temp_corpus",
-        "//src/common/io:read_io",
-        "//src/common/io:write_io",
         "//src/testing:check",
         "//src/testing:data",
     ],

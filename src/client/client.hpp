@@ -44,7 +44,7 @@ class Client {
   Client& operator=(const Client&) = delete;
 
   [[nodiscard]] common::protocol::DatabaseInfo Info();
-  void Hello();
+  common::protocol::DatabaseInfo Hello();
   [[nodiscard]] std::vector<std::uint32_t> PrivateSearch(
       std::span<const std::float32_t> query, std::size_t k);
 

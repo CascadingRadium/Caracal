@@ -6,7 +6,6 @@
 
 #include <atomic>
 #include <cerrno>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -221,8 +220,9 @@ std::size_t IndexStore::Ingest(const std::string& name,
         "vectors must hold a positive whole number of dims-long rows");
   }
   for (const std::float32_t v : values) {
-    if (!std::isfinite(v)) {
-      throw std::invalid_argument("vectors must be finite");
+    // The quantizer maps 0..1 to 0..255 and would silently clamp the rest.
+    if (!(v >= 0.0F32 && v <= 1.0F32)) {
+      throw std::invalid_argument("vector values must be between 0 and 1");
     }
   }
   const std::size_t rows = values.size() / dims;

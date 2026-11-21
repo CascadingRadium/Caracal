@@ -23,6 +23,9 @@ void PackList(const Cluster& cluster, const Corpus& corpus,
               const common::quant::Quantizer& quantizer, std::size_t points,
               std::span<std::uint32_t> out);
 
+// Fills `out` with padding points, as PackList pads a short list.
+void PackPadding(std::size_t dims, std::span<std::uint32_t> out);
+
 class PirEncoder {
  public:
   PirEncoder();

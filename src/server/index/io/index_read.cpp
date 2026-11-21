@@ -63,7 +63,8 @@ Header ReadHeader(std::span<const std::uint8_t> bytes) {
   h.layout = ComputeLayout(h.nc, h.n, h.d, h.num_buckets, h.pir);
   if (bytes.size() != h.layout.total) {
     throw std::invalid_argument(
-        "Index: byte length does not match the NC, N, D and PIR headers");
+        "Index: byte length does not match the NC, N, D and PIR headers; "
+        "rebuild the index");
   }
   return h;
 }
@@ -145,10 +146,7 @@ ParsedIndex ReadIndex(std::span<const std::uint8_t> bytes) {
   return {.clusters = ReadClusters(bytes, h),
           .buckets = ReadBuckets(bytes, h),
           .dims = h.d,
-          .vectors_offset = h.layout.vectors,
-          .ids = {reinterpret_cast<const std::uint32_t*>(bytes.data() +
-                                                         h.layout.ids),
-                  h.n},
+          .num_vectors = h.n,
           .pir = ReadPirSection(bytes, h)};
 }
 

@@ -27,6 +27,7 @@ cc_library(
     deps = [
         ":remote_server",
         "//src/client",
+        "//src/common/pir:pack_layout",
         "//src/common/protocol:messages",
     ],
 )
