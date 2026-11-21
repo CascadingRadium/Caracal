@@ -20,7 +20,7 @@ using caracal::client::he::HeClient;
 void TestDefaultsArePantherParameters() {
   const HeClient he;
   EXPECT(he.poly_degree() == 2048);
-  EXPECT(he.plain_modulus() == (std::uint64_t{1} << 24));
+  EXPECT(he.plain_modulus() == (std::uint64_t{1} << 29));
   EXPECT(he.context().parameters_set());
   EXPECT(he.context().first_context_data()->parms().scheme() ==
          seal::scheme_type::bfv);

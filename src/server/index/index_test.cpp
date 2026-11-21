@@ -285,7 +285,7 @@ void TestSerializedLayoutIsExact() {
   EXPECT(U32At(bytes, 19) == 0);
   EXPECT(U32At(bytes, 20) == 0);
 
-  EXPECT(U32At(bytes, 21) == 16);
+  EXPECT(U32At(bytes, 21) == 18);
   EXPECT(U32At(bytes, 22) == 4096);
   EXPECT(U32At(bytes, 23) == 2);
   const std::vector<std::uint64_t> moduli = PirEncoder().moduli();
@@ -303,17 +303,17 @@ void TestPirDatabaseIsThePackedLists() {
   const PirDatabase* db = index.pir_database();
   EXPECT(db != nullptr);
   EXPECT(db->params().num_elements == 3);
-  EXPECT(db->params().element_coeffs == 16);
+  EXPECT(db->params().element_coeffs == 18);
 
   const std::vector<std::uint32_t> packed = PackLists(clusters, table);
-  EXPECT(packed.size() == 3 * 16);
+  EXPECT(packed.size() == 3 * 18);
   const seal::SEALContext context = caracal::common::he::MakeBfvContext(
       caracal::common::pir::PirHeParams()[0]);
   const seal::Evaluator evaluator(context);
   for (std::size_t e = 0; e < 3; ++e) {
     seal::Plaintext pt(4096);
-    for (std::size_t i = 0; i < 16; ++i) {
-      pt[i] = packed[e * 16 + i];
+    for (std::size_t i = 0; i < 18; ++i) {
+      pt[i] = packed[e * 18 + i];
     }
     evaluator.transform_to_ntt_inplace(pt, context.first_parms_id());
     const auto slice = db->slice(e, 0);
@@ -324,35 +324,15 @@ void TestPirDatabaseIsThePackedLists() {
   const PirDatabase* padding = index.pir_padding();
   EXPECT(padding != nullptr);
   EXPECT(padding->params().num_elements == 1);
-  EXPECT(padding->params().element_coeffs == 16);
-  const std::uint32_t point[] = {1, 1, 0x3FD, 0x3FD, 0x3FD, 5, 0x3F1, 9};
+  EXPECT(padding->params().element_coeffs == 18);
+  const std::uint32_t point[] = {1, 1, 0x3FD, 0x3FD, 0x3FD, 1, 5, 0x3F1, 9};
   seal::Plaintext pt(4096);
-  for (std::size_t i = 0; i < 16; ++i) {
-    pt[i] = point[i % 8];
+  for (std::size_t i = 0; i < 18; ++i) {
+    pt[i] = point[i % 9];
   }
   evaluator.transform_to_ntt_inplace(pt, context.first_parms_id());
   const auto slice = padding->slice(0, 0);
   EXPECT(std::equal(slice.begin(), slice.end(), pt.data()));
-}
-
-void TestWideIndexHasNoPirDatabase() {
-  const auto values = caracal::testing::UniformTable(259, 4, 5);
-  const Corpus table = caracal::server::testing::TempCorpus(259, values);
-  std::vector<Cluster> clusters;
-  clusters.emplace_back(std::vector<std::float32_t>(259, 0.25F32),
-                        std::vector<std::uint32_t>{0, 1});
-  clusters.emplace_back(std::vector<std::float32_t>(259, 0.75F32),
-                        std::vector<std::uint32_t>{2, 3});
-  const Bytes bytes = SerializeBytes(clusters, table);
-  EXPECT(bytes.size() == (3 + 2 * 259 + 2 + 4 + 3 + 3 + 4 * 259) * 4);
-  EXPECT(U32At(bytes, 3 + 2 * 259 + 2 + 4) == 1);
-  EXPECT(U32At(bytes, 3 + 2 * 259 + 2 + 4 + 3) == 0);
-
-  const Index index(WriteBytes(bytes));
-  EXPECT(index.pir_database() == nullptr);
-  EXPECT(index.pir_padding() == nullptr);
-  const auto nearest = ReferenceSearch(clusters, table, table.vector(2), 2, 1);
-  EXPECT(nearest.size() == 1 && nearest[0].id == 2);
 }
 
 void TestBucketsRoundTrip() {
@@ -513,7 +493,7 @@ void TestHundredThousandVectorPipeline() {
   for (const Cluster& cluster : clusters) {
     longest = std::max(longest, cluster.size());
   }
-  const std::size_t slices = (longest * (128 + 6) + 4095) / 4096;
+  const std::size_t slices = (longest * (128 + 7) + 4095) / 4096;
   const std::size_t head =
       (3 + 316 * 128 + 316 + 100'000 + 1 + 316 + 3) * 4 + 2 * 8;
   const std::size_t words_at = (head + 4095) / 4096 * 4096;
@@ -567,7 +547,6 @@ int main() {
   TestFullProbeMatchesBruteForce();
   TestSerializedLayoutIsExact();
   TestPirDatabaseIsThePackedLists();
-  TestWideIndexHasNoPirDatabase();
   TestBucketsRoundTrip();
   TestCuckooIndexHasNoBucketMap();
   TestRejectsBucketsForOtherLists();

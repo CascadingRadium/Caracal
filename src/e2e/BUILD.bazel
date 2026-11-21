@@ -11,6 +11,7 @@ cc_test(
     deps = [
         "//src/client/he",
         "//src/common/he:bfv",
+        "//src/common/pir:pack_layout",
         "//src/server/he",
         "//src/testing:check",
         "@seal",
@@ -93,6 +94,7 @@ cc_test(
     srcs = ["client_server_test.cpp"],
     copts = CARACAL_COPTS,
     deps = [
+        "//src/common/pir:pack_layout",
         "//src/client",
         "//src/common/mpc:session",
         "//src/common/pir:buckets",

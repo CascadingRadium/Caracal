@@ -285,9 +285,9 @@ void TestSnapshotOutlivesHandle() {
   EXPECT(*std::ranges::min_element(dist) <= 2);
 }
 
-void TestPirOnlyForIndexesThatFitTheLayout() {
-  const IndexHandle wide(BuildIndexFile(259, 10, 2));
-  EXPECT(!wide.NewSnapshot().pir_params().has_value());
+void TestWideIndexHasPir() {
+  const IndexHandle wide(BuildIndexFile(4089, 10, 2));
+  EXPECT(wide.NewSnapshot().pir_params().has_value());
   EXPECT(IndexHandle(BuildIndexFile()).NewSnapshot().pir_params().has_value());
 }
 
@@ -323,7 +323,7 @@ int main() {
   TestCuckooLabelsAreAFreshPermutation();
   TestEncryptedCentroidDistancesReconstruct();
   TestSnapshotOutlivesHandle();
-  TestPirOnlyForIndexesThatFitTheLayout();
+  TestWideIndexHasPir();
   TestConcurrentSnapshots();
   std::puts("snapshot_test: all checks passed");
   return 0;

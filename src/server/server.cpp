@@ -3,6 +3,7 @@
 #include <exception>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <variant>
 
@@ -236,7 +237,9 @@ Response Server::Handle(const NearestPointsRequest& r) {
   }
   const std::size_t bits = s.he->params().plain_bits;
   if (bits != common::mpc::kDefaultShareBits) {
-    throw std::runtime_error("NearestPoints needs 24-bit distance shares");
+    throw std::runtime_error("NearestPoints needs " +
+                             std::to_string(common::mpc::kDefaultShareBits) +
+                             "-bit distance shares");
   }
   const std::size_t dims = service_.dims();
   std::vector<std::uint32_t> shares;

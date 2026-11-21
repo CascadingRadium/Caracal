@@ -6,10 +6,21 @@
 #include <vector>
 
 #include "src/common/mpc/session.hpp"
+#include "src/common/pir/pack_layout.hpp"
+#include "src/common/quant/quantizer.hpp"
 
 namespace caracal::common::mpc {
 
-inline constexpr std::size_t kDefaultShareBits = 24;
+[[nodiscard]] constexpr std::size_t ShareBitsFor(std::uint64_t max_value) {
+  std::size_t bits = 2;
+  while (max_value >= (std::uint64_t{1} << (bits - 1)) - 1) {
+    ++bits;
+  }
+  return bits;
+}
+
+inline constexpr std::size_t kDefaultShareBits =
+    ShareBitsFor(quant::MaxQuantizedDistance(pir::kMaxDims));
 
 struct SharedPairs {
   std::vector<std::uint32_t> values;

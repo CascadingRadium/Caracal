@@ -18,17 +18,17 @@ using caracal::common::pir::PadValue;
 using caracal::common::pir::PointsPerPlaintext;
 
 void TestPackedPointValues() {
-  EXPECT(PackedPointValues(1) == 7);
-  EXPECT(PackedPointValues(50) == 56);
-  EXPECT(PackedPointValues(96) == 102);
-  EXPECT(PackedPointValues(128) == 134);
+  EXPECT(PackedPointValues(1) == 8);
+  EXPECT(PackedPointValues(50) == 57);
+  EXPECT(PackedPointValues(96) == 103);
+  EXPECT(PackedPointValues(128) == 135);
   EXPECT(PackedPointValues(kMaxDims) == kPirPolyDegree);
 }
 
 void TestPointsPerPlaintext() {
-  EXPECT(PointsPerPlaintext(1) == 585);
-  EXPECT(PointsPerPlaintext(50) == 73);
-  EXPECT(PointsPerPlaintext(96) == 40);
+  EXPECT(PointsPerPlaintext(1) == 512);
+  EXPECT(PointsPerPlaintext(50) == 71);
+  EXPECT(PointsPerPlaintext(96) == 39);
   EXPECT(PointsPerPlaintext(128) == 30);
   EXPECT(PointsPerPlaintext(kMaxDims) == 1);
 }

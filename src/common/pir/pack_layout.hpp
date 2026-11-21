@@ -8,7 +8,7 @@
 namespace caracal::common::pir {
 
 inline constexpr std::size_t kIdBytes = 3;
-inline constexpr std::size_t kNormBytes = 3;
+inline constexpr std::size_t kNormBytes = 4;
 inline constexpr std::uint32_t kPaddingId =
     (std::uint32_t{1} << (8 * kIdBytes)) - 1;
 inline constexpr std::uint64_t kNormLimit = std::uint64_t{1}

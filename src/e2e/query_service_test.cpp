@@ -152,7 +152,7 @@ std::vector<std::size_t> Fetch(const QueryService& service,
     std::vector<std::uint32_t> want(len);
     if (cells[b] == kPadding) {
       for (std::size_t i = 0; i < len; ++i) {
-        want[i] = caracal::testing::PaddingValue(i % (16 + 6), 16);
+        want[i] = caracal::testing::PaddingValue(i % (16 + 7), 16);
       }
       fetched.push_back(kPadding);
     } else {
