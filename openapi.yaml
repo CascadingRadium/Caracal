@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Caracal REST API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Two services. The server (`caracal-server`, port 8081) holds named indexes
     and serves the admin endpoints. The client (`caracal-client`, port 8080)
@@ -58,12 +58,25 @@ paths:
   /api/index/ingest:
     post:
       tags: [admin]
-      summary: Append vectors to an index
+      summary: Append, update or delete vectors
       description: |
-        Vectors are appended in order and get IDs in ingest order, starting at
-        0. The first ingest fixes the index's dimension; later ingests must
-        match it. Ingested vectors become searchable after the next rebuild.
-        The request body is limited to 64 MB.
+        One endpoint for every change to an index's vectors, picked by
+        `operator`:
+
+        - absent or empty: append `vectors`. They get IDs in ingest order,
+          starting at 0. The first ingest fixes the index's dimension; later
+          ingests must match it.
+        - `update`: replace the vector of each ID in `ids` with the matching
+          row of `vectors` (row `i` belongs to `ids[i]`). Updating a deleted
+          ID brings it back.
+        - `delete`: remove each ID in `ids`. IDs are never reused: the
+          remaining vectors keep their IDs.
+
+        Every ID must already have been ingested; if any is not, the whole
+        request is rejected and nothing changes. Changes are applied in the
+        order they arrive, so the latest update or delete of an ID wins.
+        Every change becomes visible to search after the next rebuild. The
+        request body is limited to 64 MB.
       operationId: ingestVectors
       servers:
         - url: http://caracal-server:8081
@@ -73,18 +86,39 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/IngestRequest"
-            example:
-              index: demo
-              dims: 3
-              vectors: [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]
+            examples:
+              ingest:
+                summary: Append two 3-dimensional vectors (IDs 0 and 1)
+                value:
+                  index: demo
+                  dims: 3
+                  vectors: [0.12, 0.53, 0.12, 0.90, 0.10, 0.44]
+              update:
+                summary: Replace the vector with ID 1
+                value:
+                  index: demo
+                  operator: update
+                  dims: 3
+                  ids: [1]
+                  vectors: [0.31, 0.75, 0.02]
+              delete:
+                summary: Delete the vector with ID 0
+                value:
+                  index: demo
+                  operator: delete
+                  ids: [0]
       responses:
         "200":
           $ref: "#/components/responses/Ok"
         "400":
           description: |
-            Bad name, `dims` outside 1 to 4089, `vectors` empty or not a
-            multiple of `dims`, a value outside 0 to 1, or `dims` differs from
-            the index's dimension
+            Missing or bad name; an `operator` other than `update` or
+            `delete`; for an ingest, `ids` given, `dims` outside 1 to 4089,
+            `vectors` empty or not a multiple of `dims`; for an update,
+            `ids` empty or `vectors` not one `dims`-long row per ID; for a
+            delete, `ids` empty or `vectors` given; any value outside 0 to 1;
+            `dims` differs from the index's dimension; or an ID that has not
+            been ingested
           content:
             text/plain:
               schema:
@@ -98,11 +132,13 @@ paths:
   /api/index/rebuild:
     post:
       tags: [admin]
-      summary: Build the searchable index from all vectors ingested so far
+      summary: Build the searchable index from the vectors as they are now
       description: |
-        Clusters the vectors ingested so far and atomically replaces the index
-        file. Searches already running keep using the old index; new sessions
-        see the new one.
+        Takes every vector ingested so far, applies every update and delete
+        received so far (the latest one per ID wins), clusters the vectors
+        that are left and atomically replaces the index file. Searches
+        already running keep using the old index; new sessions see the new
+        one.
       operationId: rebuildIndex
       servers:
         - url: http://caracal-server:8081
@@ -118,7 +154,9 @@ paths:
         "200":
           $ref: "#/components/responses/Ok"
         "400":
-          description: Bad name, or the index has no vectors
+          description: >-
+            Bad name, the index has no vectors, or every vector has been
+            deleted
           content:
             text/plain:
               schema:
@@ -182,7 +220,9 @@ paths:
               k: 1
       responses:
         "200":
-          description: IDs of the k nearest vectors, nearest first
+          description: >-
+            IDs of the k nearest vectors, nearest first. IDs are the ones
+            assigned at ingest; deleted vectors never appear.
           content:
             application/json:
               schema:
@@ -193,7 +233,8 @@ paths:
           description: |
             Bad name, `vector` length differs from the index's dimension, a
             `vector` value outside 0 to 1, or `k` outside 1 to the number of
-            points one search fetches (at most the number of indexed vectors)
+            points one search fetches (at most the number of vectors left
+            after deletes)
           content:
             text/plain:
               schema:
@@ -250,26 +291,76 @@ components:
             three buckets with cuckoo hashing: about 3.4 times the PIR work,
             and no list is skipped. Fixed when the index is created.
     IngestRequest:
+      oneOf:
+        - $ref: "#/components/schemas/IngestVectors"
+        - $ref: "#/components/schemas/UpdateVectors"
+        - $ref: "#/components/schemas/DeleteVectors"
+    Vectors:
+      type: array
+      description: >-
+        Row-major float32 values, a whole number of `dims`-long rows
+      minItems: 1
+      items:
+        type: number
+        format: float
+        minimum: 0
+        maximum: 1
+    VectorIds:
+      type: array
+      description: IDs from earlier ingests (0-based, in ingest order)
+      minItems: 1
+      items:
+        type: integer
+        format: uint64
+        minimum: 0
+    Dims:
+      type: integer
+      format: uint32
+      minimum: 1
+      maximum: 4089
+    IngestVectors:
       type: object
+      description: Append vectors
       required: [index, dims, vectors]
       properties:
         index:
           $ref: "#/components/schemas/IndexName"
+        operator:
+          type: string
+          enum: [""]
+          description: Absent or empty
         dims:
-          type: integer
-          format: uint32
-          minimum: 1
-          maximum: 4089
+          $ref: "#/components/schemas/Dims"
         vectors:
-          type: array
-          description: >-
-            Row-major float32 values, a whole number of `dims`-long rows
-          minItems: 1
-          items:
-            type: number
-            format: float
-            minimum: 0
-            maximum: 1
+          $ref: "#/components/schemas/Vectors"
+    UpdateVectors:
+      type: object
+      description: Replace the vectors of existing IDs
+      required: [index, operator, dims, ids, vectors]
+      properties:
+        index:
+          $ref: "#/components/schemas/IndexName"
+        operator:
+          const: update
+        dims:
+          $ref: "#/components/schemas/Dims"
+        ids:
+          $ref: "#/components/schemas/VectorIds"
+        vectors:
+          allOf:
+            - $ref: "#/components/schemas/Vectors"
+          description: One `dims`-long row per entry of `ids`, in the same order
+    DeleteVectors:
+      type: object
+      description: Delete existing IDs
+      required: [index, operator, ids]
+      properties:
+        index:
+          $ref: "#/components/schemas/IndexName"
+        operator:
+          const: delete
+        ids:
+          $ref: "#/components/schemas/VectorIds"
     SearchRequest:
       type: object
       required: [index, vector, k]
