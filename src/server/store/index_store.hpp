@@ -47,6 +47,11 @@ class IndexStore {
                                            common::pir::LayoutKind::kColoring);
   std::size_t Ingest(const std::string& name,
                      std::span<const std::float32_t> values, std::size_t dims);
+  std::size_t Update(const std::string& name,
+                     std::span<const std::uint64_t> ids,
+                     std::span<const std::float32_t> values, std::size_t dims);
+  std::size_t Remove(const std::string& name,
+                     std::span<const std::uint64_t> ids);
   RebuildResult Rebuild(const std::string& name);
   void Delete(const std::string& name);
   [[nodiscard]] std::filesystem::path IndexFile(const std::string& name) const;
@@ -61,6 +66,8 @@ class IndexStore {
     std::function<void()> on_change;
   };
   [[nodiscard]] std::shared_ptr<Entry> Find(const std::string& name) const;
+  std::size_t Mutate(Entry& entry, std::span<const std::uint64_t> ids,
+                     std::span<const std::float32_t> values, std::size_t dims);
   void Notify(const std::string& name);
   std::filesystem::path root_;
   std::unique_ptr<const common::quant::Quantizer> quantizer_;

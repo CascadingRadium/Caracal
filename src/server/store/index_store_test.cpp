@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/server/index/index.hpp"
+#include "src/server/index/kmeans.hpp"
 #include "src/testing/check.hpp"
 #include "src/testing/data.hpp"
 
@@ -115,6 +116,52 @@ void TestRebuildAndSwap() {
     ++files;
   }
   EXPECT(files == 1);
+}
+
+void TestMutations() {
+  const auto root = FreshRoot();
+  IndexStore store(root);
+  store.Create("v");
+  const std::vector<std::uint64_t> first{0};
+  EXPECT(
+      Throws<std::invalid_argument>([&] { (void)store.Remove("v", first); }));
+  (void)store.Ingest("v", Rows(2000, 6), kDims);
+
+  const std::vector<std::uint64_t> past_end{1999, 2000};
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Remove("v", past_end); }));
+  EXPECT(Throws<std::invalid_argument>([&] { (void)store.Remove("v", {}); }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Update("v", first, Rows(1, 7), kDims + 1); }));
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Update("v", first, Rows(2, 7), kDims); }));
+  std::vector<std::float32_t> outside = Rows(1, 7);
+  outside[0] = 2.0F32;
+  EXPECT(Throws<std::invalid_argument>(
+      [&] { (void)store.Update("v", first, outside, kDims); }));
+  EXPECT(Throws<IndexNotFound>([&] { (void)store.Remove("w", first); }));
+  EXPECT(std::filesystem::file_size(root / "v" / "data" / "mutations.log") ==
+         0);
+
+  std::vector<std::uint64_t> doomed(100);
+  for (std::size_t i = 0; i < doomed.size(); ++i) {
+    doomed[i] = i;
+  }
+  EXPECT(store.Remove("v", doomed) == 100);
+  const auto pruned = store.Rebuild("v");
+  EXPECT(pruned.num_vectors == 1900);
+  EXPECT(pruned.num_lists ==
+         caracal::server::index::DefaultNumLists(1900, kDims));
+  EXPECT(pruned.num_lists <
+         caracal::server::index::DefaultNumLists(2000, kDims));
+  EXPECT(Index(store.IndexFile("v")).shape().num_vectors == 1900);
+
+  const std::vector<std::uint64_t> revived{5, 1500};
+  EXPECT(store.Update("v", revived, Rows(2, 8), kDims) == 2);
+  EXPECT(store.Rebuild("v").num_vectors == 1901);
+
+  IndexStore again(root);
+  EXPECT(again.Rebuild("v").num_vectors == 1901);
 }
 
 void TestIngestDuringRebuild() {
@@ -251,6 +298,7 @@ int main() {
   TestNames();
   TestIngestChecks();
   TestRebuildAndSwap();
+  TestMutations();
   TestIngestDuringRebuild();
   TestConcurrentRebuilds();
   TestRecovery();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -90,26 +91,22 @@ inline void CheckPartition(std::span<const Cluster> clusters, std::size_t n,
   if (clusters.empty()) {
     throw std::invalid_argument("Index: needs at least one cluster");
   }
-  std::vector<bool> seen(n);
-  std::size_t listed = 0;
+  std::vector<std::uint32_t> listed;
+  listed.reserve(n);
   for (const Cluster& cluster : clusters) {
     if (cluster.dims() != d) {
       throw std::invalid_argument(
           "Index: centroid dimension differs from the vectors'");
     }
-    for (const std::uint32_t id : cluster.members()) {
-      if (id >= n) {
-        throw std::invalid_argument("Index: listed ID is not a vector row");
-      }
-      if (seen[id]) {
-        throw std::invalid_argument("Index: vector ID in more than one list");
-      }
-      seen[id] = true;
-      ++listed;
-    }
+    listed.insert(listed.end(), cluster.members().begin(),
+                  cluster.members().end());
   }
-  if (listed != n) {
+  if (listed.size() != n) {
     throw std::invalid_argument("Index: lists must cover every vector");
+  }
+  std::sort(listed.begin(), listed.end());
+  if (std::adjacent_find(listed.begin(), listed.end()) != listed.end()) {
+    throw std::invalid_argument("Index: vector ID in more than one list");
   }
 }
 

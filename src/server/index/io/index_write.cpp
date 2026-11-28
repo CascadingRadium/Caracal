@@ -24,7 +24,7 @@ void WriteIndex(const std::filesystem::path& path,
   using format::U32;
   using format::U64;
   const std::size_t nc = clusters.size();
-  const std::size_t n = corpus.size();
+  const std::size_t n = corpus.live_ids().size();
   const std::size_t d = corpus.dims();
   format::CheckPartition(clusters, n, d);
   if (buckets.has_value() && buckets->layout().num_lists() != nc) {

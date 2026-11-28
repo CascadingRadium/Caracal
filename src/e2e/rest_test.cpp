@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <stdfloat>
 #include <string>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "src/client/rest/caracal_client.hpp"
 #include "src/client/rest/http.pb.h"
 #include "src/client/rpc/search_client.hpp"
+#include "src/server/index/index.hpp"
 #include "src/server/rest/admin.pb.h"
 #include "src/server/rest/index_admin.hpp"
 #include "src/server/rpc/search_server.hpp"
@@ -28,6 +30,7 @@ using namespace caracal;
 
 constexpr std::size_t kDims = 16;
 constexpr std::size_t kVectors = 2000;
+constexpr std::size_t kOneListVectors = 180;
 constexpr int kOk = 200;
 
 struct Reply {
@@ -88,6 +91,25 @@ std::string IngestJson(const std::string& index,
   request.set_dims(static_cast<std::uint32_t>(dims));
   for (std::size_t i = first * dims; i < (first + rows) * dims; ++i) {
     request.add_vectors(static_cast<float>(values[i]));
+  }
+  return Json(request);
+}
+
+std::string MutationJson(const std::string& index, const std::string& op,
+                         const std::vector<std::uint64_t>& ids,
+                         const std::vector<std::float32_t>& values,
+                         std::size_t first) {
+  server::rest::pb::IngestRequest request;
+  request.set_index(index);
+  request.set_operator_(op);
+  for (const std::uint64_t id : ids) {
+    request.add_ids(id);
+  }
+  if (op == "update") {
+    request.set_dims(static_cast<std::uint32_t>(kDims));
+    for (std::size_t i = first * kDims; i < (first + ids.size()) * kDims; ++i) {
+      request.add_vectors(static_cast<float>(values[i]));
+    }
   }
   return Json(request);
 }
@@ -183,6 +205,87 @@ void TestLayouts(const std::string& admin, const std::string& search) {
   }
 }
 
+std::vector<std::uint64_t> Search(const std::string& search,
+                                  const std::vector<std::float32_t>& values,
+                                  std::size_t row) {
+  const Reply found =
+      Call(search, "/api/index/search", SearchJson("m", values, row, 10));
+  EXPECT(found.status == kOk);
+  const auto ids = Parse<client::rest::pb::SearchResponse>(found);
+  return {ids.ids().begin(), ids.ids().end()};
+}
+
+std::size_t LiveVectors(const server::store::IndexStore& store) {
+  return server::index::Index(store.IndexFile("m")).shape().num_vectors;
+}
+
+void TestMutations(const std::string& admin, const std::string& search,
+                   const server::store::IndexStore& store) {
+  const auto base = testing::UniformTable(kDims, kOneListVectors);
+  const auto fresh = testing::UniformTable(kDims, 8, 99);
+  const auto post = [&](const std::string& body) {
+    return Call(admin, "/api/index/ingest", body).status;
+  };
+  EXPECT(Call(admin, "/api/index/create", IndexJson("m")).status == kOk);
+  EXPECT(post(MutationJson("m", "delete", {0}, {}, 0)) == 400);
+  EXPECT(post(IngestJson("m", base, 0, kOneListVectors, kDims)) == kOk);
+
+  server::rest::pb::IngestRequest with_ids;
+  with_ids.set_index("m");
+  with_ids.set_dims(kDims);
+  with_ids.add_ids(3);
+  for (std::size_t i = 0; i < kDims; ++i) {
+    with_ids.add_vectors(0.5F);
+  }
+  EXPECT(post(Json(with_ids)) == 400);
+  with_ids.set_operator_("upsert");
+  EXPECT(post(Json(with_ids)) == 400);
+  with_ids.set_operator_("delete");
+  EXPECT(post(Json(with_ids)) == 400);
+  with_ids.clear_index();
+  with_ids.set_operator_("update");
+  EXPECT(post(Json(with_ids)) == 400);
+  EXPECT(post(MutationJson("m", "update", {3, 4}, fresh, 0)) == kOk);
+  EXPECT(post(MutationJson("m", "delete", {}, {}, 0)) == 400);
+  EXPECT(post(MutationJson("m", "delete", {5, kOneListVectors}, {}, 0)) == 400);
+  EXPECT(post(MutationJson("nope", "delete", {5}, {}, 0)) == 404);
+
+  std::vector<std::uint64_t> doomed;
+  for (std::uint64_t id = 0; id < 40; ++id) {
+    doomed.push_back(id);
+  }
+  EXPECT(post(MutationJson("m", "delete", doomed, {}, 0)) == kOk);
+  EXPECT(post(MutationJson("m", "update", {100, 101, 102}, fresh, 0)) == kOk);
+  EXPECT(post(MutationJson("m", "delete", {150}, {}, 0)) == kOk);
+  EXPECT(post(MutationJson("m", "update", {150}, fresh, 3)) == kOk);
+  EXPECT(post(MutationJson("m", "update", {1}, fresh, 4)) == kOk);
+  EXPECT(Call(admin, "/api/index/rebuild", IndexJson("m")).status == kOk);
+  EXPECT(LiveVectors(store) == kOneListVectors - 40 + 1);
+
+  std::set<std::uint64_t> gone(doomed.begin(), doomed.end());
+  gone.erase(1);
+  for (std::size_t row = 2; row < 12; ++row) {
+    for (const std::uint64_t id : Search(search, base, row)) {
+      EXPECT(!gone.contains(id));
+    }
+  }
+  for (std::size_t i = 0; i < 3; ++i) {
+    EXPECT(Search(search, fresh, i).front() == 100 + i);
+    EXPECT(Search(search, base, 100 + i).front() != 100 + i);
+  }
+  EXPECT(Search(search, fresh, 3).front() == 150);
+  EXPECT(Search(search, fresh, 4).front() == 1);
+  EXPECT(Search(search, base, 50).front() == 50);
+
+  EXPECT(post(MutationJson("m", "delete", {100}, {}, 0)) == kOk);
+  EXPECT(Call(admin, "/api/index/rebuild", IndexJson("m")).status == kOk);
+  EXPECT(LiveVectors(store) == kOneListVectors - 40);
+  for (const std::uint64_t id : Search(search, fresh, 0)) {
+    EXPECT(id != 100);
+  }
+  EXPECT(Call(admin, "/api/index/delete", IndexJson("m")).status == kOk);
+}
+
 std::string Start(brpc::Server& server) {
   brpc::ServerOptions options;
   options.has_builtin_services = false;
@@ -222,6 +325,7 @@ int main() {
 
   TestAdminAndSearch(admin_address, search_address);
   TestLayouts(admin_address, search_address);
+  TestMutations(admin_address, search_address, store);
 
   for (brpc::Server* server : {&search, &admin, &rpc}) {
     server->Stop(0);

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <stdexcept>
@@ -96,11 +97,35 @@ void IndexAdmin::Ingest(google::protobuf::RpcController* controller,
                         google::protobuf::Closure* done) {
   brpc::ClosureGuard guard(done);
   Serve(controller, "ingest", request->index(), [&] {
+    if (request->index().empty()) {
+      throw std::invalid_argument("index is required");
+    }
+    const std::string& op = request->operator_();
     const std::vector<std::float32_t> vectors(request->vectors().begin(),
                                               request->vectors().end());
-    const std::size_t total =
-        store_.Ingest(request->index(), vectors, request->dims());
-    return std::to_string(total) + " vectors";
+    const std::vector<std::uint64_t> ids(request->ids().begin(),
+                                         request->ids().end());
+    if (op.empty()) {
+      if (!ids.empty()) {
+        throw std::invalid_argument("ingest takes no ids");
+      }
+      const std::size_t total =
+          store_.Ingest(request->index(), vectors, request->dims());
+      return std::to_string(total) + " vectors";
+    }
+    if (op == "update") {
+      const std::size_t count =
+          store_.Update(request->index(), ids, vectors, request->dims());
+      return std::to_string(count) + " updates";
+    }
+    if (op == "delete") {
+      if (!vectors.empty()) {
+        throw std::invalid_argument("delete takes no vectors");
+      }
+      const std::size_t count = store_.Remove(request->index(), ids);
+      return std::to_string(count) + " deletes";
+    }
+    throw std::invalid_argument("operator must be absent, update or delete");
   });
 }
 

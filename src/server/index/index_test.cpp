@@ -429,9 +429,9 @@ void TestRejectsMalformedBytes() {
   SetU32(bad_sizes, 9, 3);
   EXPECT(rejects(bad_sizes));
 
-  Bytes id_out_of_range = good;
-  SetU32(id_out_of_range, 12, 99);
-  EXPECT(rejects(id_out_of_range));
+  Bytes sparse_id = good;
+  SetU32(sparse_id, 12, 99);
+  EXPECT(!rejects(sparse_id));
 
   Bytes duplicate_id = good;
   SetU32(duplicate_id, 13, 1);

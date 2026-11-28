@@ -152,6 +152,7 @@ cc_test(
         "//src/client/rest:caracal_client",
         "//src/client/rest:http_cc_proto",
         "//src/client/rpc:search_client",
+        "//src/server/index",
         "//src/server/rest:admin_cc_proto",
         "//src/server/rest:index_admin",
         "//src/server/rpc:search_server",

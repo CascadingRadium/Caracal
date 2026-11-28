@@ -17,6 +17,8 @@ message IngestRequest {
   string index = 1;
   repeated float vectors = 2;
   uint32 dims = 3;
+  string operator = 4;
+  repeated uint64 ids = 5;
 }
 
 message Empty {

@@ -31,6 +31,7 @@ cc_test(
         ":index_store",
         "//src/common/pir:buckets",
         "//src/server/index",
+        "//src/server/index:kmeans",
         "//src/testing:check",
         "//src/testing:data",
     ],

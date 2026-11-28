@@ -195,7 +195,8 @@ KMeans::KMeans(KMeansOptions options) : options_(options) {
 
 std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
   (void)common::pir::PointsPerPlaintext(corpus.dims());
-  const std::size_t n = corpus.size();
+  const std::span<const std::uint32_t> live = corpus.live_ids();
+  const std::size_t n = live.size();
   const std::size_t t =
       options_.num_clusters.value_or(DefaultNumLists(n, corpus.dims()));
   if (t > n) {
@@ -217,9 +218,9 @@ std::vector<Cluster> KMeans::fit(const Corpus& corpus) const {
     std::size_t num_lists;
   };
   std::vector<Node> level;
-  level.push_back(
-      {.ids = std::vector<std::uint32_t>(n), .first_list = 0, .num_lists = t});
-  std::iota(level.back().ids.begin(), level.back().ids.end(), std::uint32_t{0});
+  level.push_back({.ids = std::vector<std::uint32_t>(live.begin(), live.end()),
+                   .first_list = 0,
+                   .num_lists = t});
 
   std::vector<std::vector<std::uint32_t>> members(t);
   while (!level.empty()) {
