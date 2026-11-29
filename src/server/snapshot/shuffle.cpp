@@ -20,7 +20,6 @@ std::vector<std::uint32_t> ShuffleWithinBuckets(
   std::shuffle(real_bucket.begin(), real_bucket.begin() + large, rng);
   std::shuffle(real_bucket.begin() + large, real_bucket.end(), rng);
 
-  // INSECURE-POC: lists keep their bucket, so same-bucket ranks show.
   std::vector<std::uint32_t> shuffled_to_real(layout.num_lists());
   std::vector<std::uint32_t> lists;
   for (std::size_t fake = 0; fake < num_buckets; ++fake) {

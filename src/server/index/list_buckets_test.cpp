@@ -19,15 +19,15 @@
 
 namespace {
 
+using caracal::common::pir::CuckooNumBuckets;
 using caracal::server::index::AssignBuckets;
 using caracal::server::index::Cluster;
-using caracal::common::pir::CuckooNumBuckets;
 using caracal::server::index::DefaultNprobe;
 using caracal::server::index::DefaultNumBuckets;
-using caracal::server::index::NumBucketsFor;
 using caracal::server::index::ListBuckets;
 using caracal::server::index::ListNeighbor;
 using caracal::server::index::NearestLists;
+using caracal::server::index::NumBucketsFor;
 using caracal::testing::Throws;
 
 std::vector<Cluster> Points(const std::vector<std::vector<float>>& points) {

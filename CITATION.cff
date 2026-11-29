@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Caracal: Efficient Private Vector Search over Disaggregated Storage"
+abstract: "A vector database with private search: it can't read your query, and you can't see its data."
+authors:
+  - family-names: Rampure
+    given-names: Rahul Sanjay
+    affiliation: University of Massachusetts Amherst
+  - family-names: Mondal
+    given-names: Aryan
+    affiliation: University of Massachusetts Amherst
+repository-code: "https://github.com/CascadingRadium/Caracal"
+license: Apache-2.0
+keywords:
+  - private nearest neighbor search
+  - vector search
+  - homomorphic encryption
+  - secure two-party computation
+  - private information retrieval

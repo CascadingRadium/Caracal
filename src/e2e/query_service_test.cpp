@@ -226,8 +226,8 @@ void TestFetchListsAnswersEveryBucket() {
   std::set<std::size_t> first_cells;
   for (int trial = 0; trial < 24; ++trial) {
     const auto fresh = service.NewSnapshot();
-    first_cells.insert(Fetch(service, server, client, fresh, reference,
-                             pick(0, kPadding))[0]);
+    first_cells.insert(
+        Fetch(service, server, client, fresh, reference, pick(0, kPadding))[0]);
   }
   EXPECT(first_cells.size() > 1);
 

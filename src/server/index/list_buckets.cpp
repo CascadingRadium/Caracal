@@ -275,10 +275,9 @@ ListBuckets AssignBuckets(std::span<const Cluster> clusters,
   if (num_lists == 0) {
     throw std::invalid_argument("AssignBuckets: needs at least one list");
   }
-  const std::size_t num_buckets =
-      options.num_buckets.value_or(
-          options.nprobe.has_value() ? NumBucketsFor(num_lists, *options.nprobe)
-                                     : DefaultNumBuckets(num_lists));
+  const std::size_t num_buckets = options.num_buckets.value_or(
+      options.nprobe.has_value() ? NumBucketsFor(num_lists, *options.nprobe)
+                                 : DefaultNumBuckets(num_lists));
   if (num_buckets == 0 || num_buckets > num_lists) {
     throw std::invalid_argument(
         "AssignBuckets: needs 0 < num_buckets <= num_lists");
