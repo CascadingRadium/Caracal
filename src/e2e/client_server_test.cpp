@@ -128,7 +128,7 @@ void TestInfo() {
   EXPECT(info.dims == kDims);
   EXPECT(info.num_vectors == kVectors);
   EXPECT(info.num_lists == 20);
-  EXPECT(info.num_buckets == 4);
+  EXPECT(info.num_buckets == 12);
   EXPECT(info.nprobe == 4);
   EXPECT(info.pir_element_size > 0);
   EXPECT(info.layout == common::pir::LayoutKind::kColoring);

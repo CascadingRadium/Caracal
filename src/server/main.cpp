@@ -32,7 +32,7 @@ int Run(std::span<char* const> args) {
     options.nprobe = std::stoul(*nprobe);
   }
 
-  caracal::server::store::IndexStore store(data_dir);
+  caracal::server::store::IndexStore store(data_dir, options.nprobe);
   std::fprintf(stderr, "caracal: data directory %s\n", data_dir.c_str());
 
   caracal::server::rpc::SearchServer search_server(store, options, kSlotWait);

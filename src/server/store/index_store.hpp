@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <stdfloat>
@@ -36,7 +37,8 @@ struct RebuildResult {
 
 class IndexStore {
  public:
-  explicit IndexStore(std::filesystem::path root);
+  explicit IndexStore(std::filesystem::path root,
+                      std::optional<std::size_t> nprobe = std::nullopt);
   IndexStore(const IndexStore&) = delete;
   IndexStore& operator=(const IndexStore&) = delete;
   IndexStore(IndexStore&&) = delete;
@@ -71,6 +73,7 @@ class IndexStore {
   void Notify(const std::string& name);
   std::filesystem::path root_;
   std::unique_ptr<const common::quant::Quantizer> quantizer_;
+  std::optional<std::size_t> nprobe_;
   mutable std::mutex mu_;
   std::map<std::string, std::shared_ptr<Entry>> entries_;
   std::mutex watch_mu_;

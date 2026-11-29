@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "src/common/pir/cuckoo_layout.hpp"
 #include "src/server/index/list_knn.hpp"
 
 namespace caracal::server::index {
@@ -218,10 +219,21 @@ void ImproveBuckets(std::span<const ListNeighbor> table, std::size_t m,
 
 }  // namespace
 
-std::size_t DefaultNumBuckets(std::size_t num_lists) {
+std::size_t DefaultNprobe(std::size_t num_lists) {
   const auto root = static_cast<std::size_t>(
       std::lround(std::sqrt(static_cast<double>(num_lists))));
   return std::max<std::size_t>(root, 1);
+}
+
+std::size_t DefaultNumBuckets(std::size_t num_lists) {
+  return NumBucketsFor(num_lists, DefaultNprobe(num_lists));
+}
+
+std::size_t NumBucketsFor(std::size_t num_lists, std::size_t nprobe) {
+  const std::size_t batch =
+      std::clamp<std::size_t>(nprobe, 1, std::max<std::size_t>(num_lists, 1));
+  return std::max<std::size_t>(
+      std::min(common::pir::CuckooNumBuckets(batch), num_lists), 1);
 }
 
 ListBuckets::ListBuckets(std::size_t num_buckets,
@@ -264,7 +276,9 @@ ListBuckets AssignBuckets(std::span<const Cluster> clusters,
     throw std::invalid_argument("AssignBuckets: needs at least one list");
   }
   const std::size_t num_buckets =
-      options.num_buckets.value_or(DefaultNumBuckets(num_lists));
+      options.num_buckets.value_or(
+          options.nprobe.has_value() ? NumBucketsFor(num_lists, *options.nprobe)
+                                     : DefaultNumBuckets(num_lists));
   if (num_buckets == 0 || num_buckets > num_lists) {
     throw std::invalid_argument(
         "AssignBuckets: needs 0 < num_buckets <= num_lists");

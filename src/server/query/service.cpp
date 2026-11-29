@@ -27,7 +27,9 @@ QueryService::QueryService(snapshot::IndexHandle handle,
   if (assigned.has_value()) {
     const common::pir::BucketLayout& layout = assigned->layout();
     layout_ = common::pir::LayoutKind::kColoring;
-    nprobe_ = std::min(nprobe.value_or(layout.num_buckets()), shape_.num_lists);
+    nprobe_ =
+        std::min(nprobe.value_or(index::DefaultNprobe(shape_.num_lists)),
+                 shape_.num_lists);
     bucket_labels_.resize(layout.num_buckets());
     for (std::size_t b = 0; b < layout.num_buckets(); ++b) {
       for (std::size_t c = 0; c < layout.bucket_size(b); ++c) {
@@ -37,7 +39,7 @@ QueryService::QueryService(snapshot::IndexHandle handle,
   } else {
     layout_ = common::pir::LayoutKind::kCuckoo;
     nprobe_ =
-        std::min(nprobe.value_or(index::DefaultNumBuckets(shape_.num_lists)),
+        std::min(nprobe.value_or(index::DefaultNprobe(shape_.num_lists)),
                  shape_.num_lists);
     const common::pir::CuckooLayout layout(shape_.num_lists, nprobe_);
     bucket_labels_.resize(layout.num_buckets());

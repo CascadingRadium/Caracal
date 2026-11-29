@@ -169,7 +169,7 @@ void TestLabelsKeepBucketsTogether() {
   const auto centroids = QuantizedCentroids(path);
   const common::pir::BucketLayout& layout = handle.buckets()->layout();
   EXPECT(layout.num_lists() == kLists);
-  EXPECT(layout.num_buckets() == 4);
+  EXPECT(layout.num_buckets() == 12);
   Prober prober;
   std::set<std::vector<std::uint32_t>> label_orders;
   std::set<std::vector<std::size_t>> list_of_labels;

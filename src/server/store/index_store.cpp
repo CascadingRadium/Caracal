@@ -180,8 +180,11 @@ struct IndexStore::Entry {
   std::atomic<bool> busy{false};
 };
 
-IndexStore::IndexStore(std::filesystem::path root)
-    : root_(std::move(root)), quantizer_(common::quant::MakeQuantizer()) {
+IndexStore::IndexStore(std::filesystem::path root,
+                       std::optional<std::size_t> nprobe)
+    : root_(std::move(root)),
+      quantizer_(common::quant::MakeQuantizer()),
+      nprobe_(nprobe) {
   std::filesystem::create_directories(root_);
   for (const auto& item : std::filesystem::directory_iterator(root_)) {
     const std::string name = item.path().filename().string();
@@ -389,7 +392,7 @@ RebuildResult IndexStore::Rebuild(const std::string& name) {
   const auto temp = entry->dir / kIndexTemp;
   std::optional<index::ListBuckets> buckets;
   if (entry->layout == common::pir::LayoutKind::kColoring) {
-    buckets.emplace(index::AssignBuckets(clusters));
+    buckets.emplace(index::AssignBuckets(clusters, {.nprobe = nprobe_}));
   }
   index::WriteIndex(temp, clusters, buckets, corpus, *quantizer_);
   Sync(temp, O_RDONLY);

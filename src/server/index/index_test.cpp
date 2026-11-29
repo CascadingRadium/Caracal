@@ -351,7 +351,7 @@ void TestBucketsRoundTrip() {
   const auto clusters = KMeans({.num_clusters = 40}).fit(table);
   const ListBuckets assigned = caracal::server::index::AssignBuckets(clusters);
   const Index big(WriteBytes(SerializeBytes(clusters, assigned, table)));
-  EXPECT(big.buckets()->layout().num_buckets() == 6);
+  EXPECT(big.buckets()->layout().num_buckets() == 15);
   EXPECT(std::ranges::equal(big.buckets()->bucket_of(), assigned.bucket_of()));
 }
 

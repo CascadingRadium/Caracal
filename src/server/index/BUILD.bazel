@@ -170,6 +170,7 @@ cc_library(
         ":cluster",
         ":list_knn",
         "//src/common/pir:buckets",
+        "//src/common/pir:cuckoo_layout",
     ],
 )
 
@@ -179,6 +180,7 @@ cc_test(
     copts = CARACAL_COPTS,
     deps = [
         ":cluster",
+        "//src/common/pir:cuckoo_layout",
         ":list_buckets",
         ":list_knn",
         "//src/testing:check",

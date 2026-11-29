@@ -11,6 +11,8 @@ namespace caracal::common::pir {
 
 inline constexpr std::size_t kBucketHashes = 3;
 
+[[nodiscard]] std::size_t CuckooNumBuckets(std::size_t batch_size);
+
 class CuckooLayout {
  public:
   CuckooLayout(std::size_t num_labels, std::size_t batch_size);

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/common/pir/cuckoo_layout.hpp"
 #include "src/server/index/cluster.hpp"
 #include "src/server/index/list_knn.hpp"
 #include "src/testing/check.hpp"
@@ -20,7 +21,10 @@ namespace {
 
 using caracal::server::index::AssignBuckets;
 using caracal::server::index::Cluster;
+using caracal::common::pir::CuckooNumBuckets;
+using caracal::server::index::DefaultNprobe;
 using caracal::server::index::DefaultNumBuckets;
+using caracal::server::index::NumBucketsFor;
 using caracal::server::index::ListBuckets;
 using caracal::server::index::ListNeighbor;
 using caracal::server::index::NearestLists;
@@ -129,14 +133,35 @@ void CheckMatchesLayout(const ListBuckets& buckets) {
   }
 }
 
+void TestDefaultNprobe() {
+  EXPECT(DefaultNprobe(1) == 1);
+  EXPECT(DefaultNprobe(2) == 1);
+  EXPECT(DefaultNprobe(3) == 2);
+  EXPECT(DefaultNprobe(16) == 4);
+  EXPECT(DefaultNprobe(20) == 4);
+  EXPECT(DefaultNprobe(3'334) == 58);
+  EXPECT(DefaultNprobe(33'334) == 183);
+}
+
 void TestDefaultNumBuckets() {
   EXPECT(DefaultNumBuckets(1) == 1);
-  EXPECT(DefaultNumBuckets(2) == 1);
-  EXPECT(DefaultNumBuckets(3) == 2);
-  EXPECT(DefaultNumBuckets(16) == 4);
-  EXPECT(DefaultNumBuckets(20) == 4);
-  EXPECT(DefaultNumBuckets(3'334) == 58);
-  EXPECT(DefaultNumBuckets(33'334) == 183);
+  EXPECT(DefaultNumBuckets(2) == 2);
+  EXPECT(DefaultNumBuckets(3) == 3);
+  EXPECT(DefaultNumBuckets(16) == 12);
+  EXPECT(DefaultNumBuckets(20) == 12);
+  EXPECT(DefaultNumBuckets(3'334) == 80);
+  EXPECT(DefaultNumBuckets(25'000) == 207);
+  EXPECT(DefaultNumBuckets(33'334) == 239);
+  EXPECT(NumBucketsFor(33'334, 183) == 239);
+  EXPECT(NumBucketsFor(33'334, 150) == 197);
+  EXPECT(NumBucketsFor(33'334, 120) == 159);
+  EXPECT(NumBucketsFor(25'000, 130) == 172);
+  EXPECT(NumBucketsFor(25'000, 105) == 140);
+  EXPECT(NumBucketsFor(20, 1'000) == 20);
+  EXPECT(NumBucketsFor(20, 0) == CuckooNumBuckets(1));
+  for (const std::size_t n : {20, 3'334, 25'000, 33'334}) {
+    EXPECT(DefaultNumBuckets(n) == CuckooNumBuckets(DefaultNprobe(n)));
+  }
   for (std::size_t n = 1; n < 2000; ++n) {
     EXPECT(DefaultNumBuckets(n) >= 1 && DefaultNumBuckets(n) <= n);
   }
@@ -189,6 +214,9 @@ void TestUnevenSizes() {
   const ListBuckets by_default = AssignBuckets(clusters);
   EXPECT(by_default.layout().num_buckets() == DefaultNumBuckets(45));
   CheckMatchesLayout(by_default);
+  const ListBuckets for_nprobe = AssignBuckets(clusters, {.nprobe = 3});
+  EXPECT(for_nprobe.layout().num_buckets() == NumBucketsFor(45, 3));
+  CheckMatchesLayout(for_nprobe);
 }
 
 void TestToyHasAtMostTwoClashes() {
@@ -236,6 +264,7 @@ void TestAssignRejects() {
 }  // namespace
 
 int main() {
+  TestDefaultNprobe();
   TestDefaultNumBuckets();
   TestListBuckets();
   TestListBucketsRejects();

@@ -180,9 +180,10 @@ void TestFetchListsAnswersEveryBucket() {
   const caracal::common::pir::BucketLayout& layout =
       reference.buckets->layout();
   EXPECT(layout.num_lists() == 20);
-  EXPECT(layout.num_buckets() == 4);
-  EXPECT(layout.capacity() == 6);
-  EXPECT(service.num_buckets() == 4);
+  EXPECT(layout.num_buckets() == 12);
+  EXPECT(layout.num_buckets() == CuckooLayout(20, 4).num_buckets());
+  EXPECT(layout.capacity() == 3);
+  EXPECT(service.num_buckets() == 12);
   const PirParams params = service.bucket_pir_params();
   EXPECT(params.num_elements == layout.capacity());
   EXPECT(params.element_coeffs == service.pir_params().element_coeffs);
@@ -198,11 +199,17 @@ void TestFetchListsAnswersEveryBucket() {
                          galois[1]);
 
   const caracal::server::snapshot::Snapshot snapshot = service.NewSnapshot();
+  const auto pick = [&](std::size_t first, std::size_t third) {
+    std::vector<std::size_t> cells(layout.num_buckets(), kPadding);
+    cells[0] = first;
+    cells[2] = third;
+    return cells;
+  };
   std::vector<std::set<std::size_t>> seen(layout.num_buckets());
   for (std::size_t c = 0; c < layout.bucket_size(0); ++c) {
     const std::vector<std::size_t> fetched =
         Fetch(service, server, client, snapshot, reference,
-              {c, kPadding, layout.bucket_size(2) - 1 - c, kPadding});
+              pick(c, layout.bucket_size(2) - 1 - c));
     EXPECT(fetched[1] == kPadding && fetched[3] == kPadding);
     EXPECT(seen[0].insert(fetched[0]).second);
     EXPECT(seen[2].insert(fetched[2]).second);
@@ -217,10 +224,10 @@ void TestFetchListsAnswersEveryBucket() {
   }
 
   std::set<std::size_t> first_cells;
-  for (int trial = 0; trial < 8; ++trial) {
+  for (int trial = 0; trial < 24; ++trial) {
     const auto fresh = service.NewSnapshot();
     first_cells.insert(Fetch(service, server, client, fresh, reference,
-                             {0, kPadding, kPadding, kPadding})[0]);
+                             pick(0, kPadding))[0]);
   }
   EXPECT(first_cells.size() > 1);
 
@@ -244,7 +251,7 @@ void TestNprobeOverride() {
   (void)WriteIndex(path);
   const QueryService service = QueryService::Open(path, {.nprobe = 7});
   EXPECT(service.nprobe() == 7);
-  EXPECT(service.num_buckets() == 4);
+  EXPECT(service.num_buckets() == 12);
 }
 
 void TestCuckooIndex() {

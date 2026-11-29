@@ -11,7 +11,9 @@
 
 namespace caracal::server::index {
 
+[[nodiscard]] std::size_t DefaultNprobe(std::size_t num_lists);
 [[nodiscard]] std::size_t DefaultNumBuckets(std::size_t num_lists);
+[[nodiscard]] std::size_t NumBucketsFor(std::size_t num_lists, std::size_t nprobe);
 
 class ListBuckets {
  public:
@@ -34,6 +36,7 @@ class ListBuckets {
 
 struct BucketOptions {
   std::optional<std::size_t> num_buckets = std::nullopt;
+  std::optional<std::size_t> nprobe = std::nullopt;
 };
 
 [[nodiscard]] ListBuckets AssignBuckets(std::span<const Cluster> clusters,

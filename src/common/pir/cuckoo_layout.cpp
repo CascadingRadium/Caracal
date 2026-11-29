@@ -30,6 +30,14 @@ psi::CuckooIndex::Options CheckedParams(std::size_t num_labels,
 
 }  // namespace
 
+std::size_t CuckooNumBuckets(std::size_t batch_size) {
+  if (batch_size == 0) {
+    throw std::invalid_argument("CuckooNumBuckets: needs batch_size > 0");
+  }
+  return psi::CuckooIndex::SelectParams(batch_size, 0, kBucketHashes)
+      .NumBins();
+}
+
 CuckooLayout::CuckooLayout(std::size_t num_labels, std::size_t batch_size)
     : options_(CheckedParams(num_labels, batch_size)), codes_(num_labels) {
   for (std::size_t s = 0; s < num_labels; ++s) {
