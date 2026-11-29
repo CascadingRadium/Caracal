@@ -11,6 +11,8 @@ authors:
     affiliation: University of Massachusetts Amherst
 repository-code: "https://github.com/CascadingRadium/Caracal"
 license: Apache-2.0
+version: 1.0.0
+date-released: 2026-11-29
 keywords:
   - private nearest neighbor search
   - vector search
