@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "Caracal: Efficient Private Vector Search over Disaggregated Storage"
+title: "Caracal: Private Vector Search for Cloud-Native Databases "
 abstract: "A vector database with private search: it can't read your query, and you can't see its data."
 authors:
   - family-names: Rampure
