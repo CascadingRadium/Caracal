@@ -12,8 +12,7 @@ can't see its data.
 
 - **Private queries:** the server never sees your query or its results
 - **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
-- **Two-process design:** the server holds named indexes and takes ingests
-  over REST; the client serves search over REST and runs it over streaming RPC
+- **Compute–storage split:** the server stores, clients compute and scale independently, each over one reusable session
 - **No accuracy tax:** private search, plain-search results
 
 ## Quick start
