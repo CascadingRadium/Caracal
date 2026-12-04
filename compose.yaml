@@ -1,6 +1,6 @@
 services:
   caracal-server:
-    image: caracal-server
+    image: ghcr.io/cascadingradium/caracal-server:latest
     build:
       context: .
       dockerfile: src/server/Dockerfile
@@ -10,7 +10,7 @@ services:
       - "8081:8081"
 
   caracal-client:
-    image: caracal-client
+    image: ghcr.io/cascadingradium/caracal-client:latest
     build:
       context: .
       dockerfile: src/client/Dockerfile

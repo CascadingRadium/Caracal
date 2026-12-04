@@ -18,15 +18,18 @@ can't see its data.
 
 ## Quick start
 
-Two images: `caracal-server` holds the indexes and serves an admin REST API,
-and `caracal-client` serves the search REST API and runs each search
-privately against the server. The server's directory is `/opt/caracal`.
+Two images, published on GitHub Container Registry:
+[`caracal-server`](https://github.com/CascadingRadium/Caracal/pkgs/container/caracal-server) holds the indexes and
+serves an admin REST API, and
+[`caracal-client`](https://github.com/CascadingRadium/Caracal/pkgs/container/caracal-client) serves the search REST API
+and runs each search privately against the server. The server's directory is `/opt/caracal`.
 
 REST API reference: [openapi.yaml](openapi.yaml).
 
 ### Local deployment
 
 ```bash
+docker compose pull   # or docker compose build, to build the images from source
 docker compose up
 ```
 
@@ -48,27 +51,17 @@ curl -X POST caracal-client:8080/api/index/search \
 
 ### Remote deployment
 
-Build both images and push them to your registry:
-
-```bash
-docker compose build
-docker tag caracal-server <registry>/caracal-server
-docker tag caracal-client <registry>/caracal-client
-docker push <registry>/caracal-server
-docker push <registry>/caracal-client
-```
-
 On the server host, give it a data volume and publish the RPC and admin
 ports:
 
 ```bash
-docker run -d -p 50051:50051 -p 8081:8081 -v caracal-data:/opt/caracal <registry>/caracal-server
+docker run -d -p 50051:50051 -p 8081:8081 -v caracal-data:/opt/caracal ghcr.io/cascadingradium/caracal-server
 ```
 
 On the client host, point the client at the server and pick a REST port:
 
 ```bash
-docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 <registry>/caracal-client
+docker run -d -p 8080:8080 -e CARACAL_SERVER_IP=<server IP> -e CARACAL_REST_PORT=8080 ghcr.io/cascadingradium/caracal-client
 ```
 
 ## Dependencies
