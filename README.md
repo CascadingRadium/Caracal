@@ -12,7 +12,7 @@ can't see its data.
 
 - **Private queries:** the server never sees your query or its results
 - **Private data:** clients see only their top-*k* IDs; no stored vectors or distances
-- **Compute–storage split:** the server stores, clients compute and scale independently, each over one reusable session
+- **Compute–storage split:** the server stores, clients compute and scale independently
 - **No accuracy tax:** private search, plain-search results
 
 ## Quick start
